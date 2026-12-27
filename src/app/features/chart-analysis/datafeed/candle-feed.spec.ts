@@ -439,6 +439,60 @@ describe('CandleFeedService — the stored grid reports failures (CC-14) and for
     expect(await feed.minuteBarsSince('EURUSD', Date.now() - 60_000)).toBeNull();
   });
 
+  it('counts each closed M1 instant once and keeps recorded volume and spread on recovery', async () => {
+    const time = Math.floor(Date.now() / 60000) * 60000 - 180000;
+    const first = {
+      ...row(new Date(time).toISOString(), 1.111111, 1.2, 1, 1.19, 1.25),
+      timeframe: 'M1',
+      spreadPoints: 4,
+    };
+    const second = { ...first, timestamp: new Date(time + 60000).toISOString(), volume: 3.75 };
+    const rows = [
+      { ...second, timestamp: new Date(time + 120000).toISOString(), isClosed: false },
+      second,
+      first,
+      { ...first, id: 2 },
+    ];
+    const feed = storedFeed(() => of({ status: true, data: { data: rows } }));
+    const recovery = await feed.minuteBarsSince('EURUSD', time, new AbortController().signal);
+    expect(recovery).toEqual([toBar(first), toBar(second)]);
+    expect(await feed.minuteBarsSince('EURUSD', time)).toHaveLength(4);
+  });
+
+  it.each([
+    'wrong symbol',
+    'wrong interval',
+    'disagreeing prices',
+    'different volume',
+    'different spread',
+  ])('leaves recovery pending a clean M1 window on %s', async (kind) => {
+    const time = Date.now() - 180000;
+    const first = {
+      ...row(new Date(time).toISOString(), 1.111111, 1.2, 1, 1.19, 1.25),
+      timeframe: 'M1',
+      spreadPoints: 4,
+    };
+    const second = { ...first, id: 2 };
+    if (kind === 'wrong symbol') second.symbol = 'GBPUSD';
+    if (kind === 'wrong interval') second.timeframe = 'M5';
+    if (kind === 'disagreeing prices') second.close = 1.18;
+    if (kind === 'different volume') second.volume = 2;
+    if (kind === 'different spread') second.spreadPoints = 3;
+    const feed = storedFeed(() => of({ status: true, data: { data: [first, second] } }));
+    expect(await feed.minuteBarsSince('EURUSD', time, new AbortController().signal)).toBeNull();
+  });
+
+  it('tests for a truncated page before removing duplicate minutes', async () => {
+    const first = {
+      ...row(new Date(Date.now() - 60000).toISOString(), 1.12, 1.2, 1, 1.19, 1.25),
+      timeframe: 'M1',
+    };
+    const feed = storedFeed(() => of({ status: true, data: { data: Array(20).fill(first) } }));
+    expect(
+      await feed.minuteBarsSince('EURUSD', Date.now() - 120000, new AbortController().signal),
+    ).toBeNull();
+  });
+
   it('unsubscribes from a cancelled recovery poll before it can deliver M1 rows', async () => {
     const rows = new Subject<unknown>();
     const feed = storedFeed(() => rows);

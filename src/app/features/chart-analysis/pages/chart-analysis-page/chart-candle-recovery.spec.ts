@@ -333,3 +333,57 @@ describe('C39 tick ordering', () => {
     expect(store.bars().at(-1)).toMatchObject({ time: 4 * H, close: 1.01, low: 0.8, high: 1.9 });
   });
 });
+
+describe('C39 minute coverage', () => {
+  it('replaces closed tick-built minutes exactly and rejects subsequent prints from those minutes', async () => {
+    const { store, feed, held } = setup();
+    store.resolution.set('1');
+    store.resumeHeld('EURUSD', '1', held, null);
+    store.applyPrice(1.7, 4 * H + 2000);
+    const minute = { ...bar(4), close: 1.1212121, spreadPoints: 4.2 };
+    feed.minuteBarsSince.mockResolvedValue([minute]);
+    await store.syncFormingBars(true);
+    expect(store.bars()).toEqual([...held, minute]);
+    store.applyPrice(1.8, 4 * H + 59000);
+    expect(store.bars().at(-1)).toEqual(minute);
+    store.applyPrice(1.9, 4 * H + 60000);
+    expect(store.bars().at(-1)).toMatchObject({ time: 4 * H + 60000, close: 1.9 });
+  });
+
+  it('retains the exact H1 fold, spread and volume after reconnect then keeps a genuinely newer tick', async () => {
+    const { store, feed, held } = setup();
+    store.applyPrice(1.4, 4 * H + 1000);
+    const early = { ...bar(4), volume: 0.25, spreadPoints: 5 };
+    const later = { ...bar(4), time: 4 * H + 120000, close: 1.1234569, low: 0.97, volume: 8.75 };
+    feed.minuteBarsSince.mockResolvedValue([early, later]);
+    await store.syncFormingBars(true);
+    const exact = { ...early, volume: 9, low: 0.97, close: 1.1234569 };
+    expect(store.bars()).toEqual([...held, exact]);
+    store.applyPrice(1.37, 4 * H + 180000);
+    await store.syncFormingBars();
+    expect(store.bars().at(-1)).toEqual({ ...exact, high: 1.37, close: 1.37 });
+  });
+
+  it('rejects a shorter subsequent response and forgets the coverage on replacement', async () => {
+    const { store, feed, held } = setup();
+    const earlier = bar(4);
+    const latest = { ...earlier, time: 4 * H + 60000, close: 1.16 };
+    feed.minuteBarsSince.mockResolvedValueOnce([earlier, latest]).mockResolvedValue([earlier]);
+    await store.syncFormingBars(true);
+    const full = store.bars();
+    await store.syncFormingBars();
+    expect(store.bars()).toBe(full);
+    store.resumeHeld('EURUSD', '60', held, null);
+    await store.syncFormingBars();
+    expect(store.bars().at(-1)).toEqual(earlier);
+  });
+
+  it('leaves legacy folding and tick precedence intact when disabled', async () => {
+    const { store, feed } = setup(false);
+    store.applyPrice(1.4, 4 * H + 1000);
+    feed.minuteBarsSince.mockResolvedValue([bar(4)]);
+    await store.syncFormingBars(true);
+    expect(store.bars().at(-1)?.close).toBe(1.4);
+    expect(store.bars().at(-1)).not.toHaveProperty('spreadPoints');
+  });
+});

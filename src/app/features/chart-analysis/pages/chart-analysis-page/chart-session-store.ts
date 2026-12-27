@@ -3,6 +3,7 @@ import { computed, signal } from '@angular/core';
 import type { Bar, SessionBar } from '../../datafeed/candle-feed.service';
 import {
   applyStoredTick,
+  bucketStartFor,
   foldBars,
   lastCompleteBarTime,
   mergeForming,
@@ -108,6 +109,8 @@ export class ChartSessionStore {
   /** Ticks applied to the chart's newest bar, ever; against {@link tailMergedAt}: any since the last merge. */
   private ticksApplied = 0;
   private lastTickAt: number | null = null;
+  /** Exclusive end of the newest closed M1 row recovered for these bars. */
+  private minuteThrough = -Infinity;
   /** {@link ticksApplied} when the engine's newest bars were last laid over the chart's. */
   private tailMergedAt = 0;
   /** A timer and a rollover can share a read. A catch-up needs a new one even for the same series. */
@@ -140,6 +143,7 @@ export class ChartSessionStore {
   acceptBars(symbol: string, resolution: TvResolution, bars: Bar[]): void {
     this.accepted = true;
     this.lastTickAt = null;
+    this.minuteThrough = -Infinity;
     this.historyStart.set(null);
     this.bars.set(bars);
     this.barsFor.set({ symbol, resolution });
@@ -264,6 +268,7 @@ export class ChartSessionStore {
     if (stored === null || this.bars().length === 0 || !onScreen()) return;
 
     const feed = this.deps.feed;
+    const tickBefore = this.lastTickAt;
     const cancellation: [AbortSignal] | [] = signal ? [signal] : [];
     const minutes = await feed.minuteBarsSince(symbol, stored + 1, ...cancellation);
     if (!current() || !minutes || minutes.length === 0) return;
@@ -276,8 +281,29 @@ export class ChartSessionStore {
     )
       return;
 
+    const grid = feed.gridOf(symbol);
+    if (!signal) {
+      this.bars.set(mergeForming(this.bars(), foldBars(minutes, resolution, grid), stored));
+      return;
+    }
+    const through = minutes[minutes.length - 1].time + 60_000;
+    if (through < this.minuteThrough) return;
+    this.minuteThrough = through;
+    // A tick arriving during the poll can still move the open bucket.
+    // Closed buckets (including M1 itself) belong to the recovered rows.
+    const tick = this.lastTickAt;
+    const bucket = tick === null ? null : bucketStartFor(resolution, tick, grid);
+    const newer =
+      tick !== null &&
+      (tick >= through ||
+        (tick !== tickBefore && bucket === bucketStartFor(resolution, through, grid)));
     this.bars.set(
-      mergeForming(this.bars(), foldBars(minutes, resolution, feed.gridOf(symbol)), stored),
+      mergeForming(
+        this.bars(),
+        foldBars(minutes, resolution, grid, true),
+        stored,
+        newer ? bucket : null,
+      ),
     );
   }
 
@@ -327,6 +353,7 @@ export class ChartSessionStore {
       this.deps.recovery &&
       (this.liveScope() === null ||
         at < current[current.length - 1].time ||
+        at < this.minuteThrough ||
         (this.lastTickAt !== null && at < this.lastTickAt))
     )
       return;
