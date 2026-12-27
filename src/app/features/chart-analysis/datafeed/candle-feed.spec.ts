@@ -256,6 +256,18 @@ describe('CandleFeedService — session-grid paging and cache', () => {
     expect(chartBars).toHaveBeenCalledTimes(3);
   });
 
+  it('reports current session access refusals only on an enabled recovery read', async () => {
+    const { feed, chartBars } = makeFeed(() => sessions(2));
+    const denied = new ScriptingApiError('No licence', '-403-entitlement');
+    chartBars.mockReturnValue(throwError(() => denied) as never);
+    await expect(feed.sessionTail('EURUSD', '240', WED, new AbortController().signal)).rejects.toBe(
+      denied,
+    );
+    expect(await feed.sessionTail('EURUSD', '240', WED)).toBeNull();
+    chartBars.mockReturnValue(throwError(() => new Error('offline')) as never);
+    expect(await feed.sessionTail('EURUSD', '240', WED, new AbortController().signal)).toBeNull();
+  });
+
   it('a cancelled session tail cannot seed the next selection’s calendar or cache', async () => {
     const { feed, chartBars } = makeFeed(() => sessions(30));
     const abort = new AbortController();
@@ -408,6 +420,24 @@ describe('CandleFeedService — the stored grid reports failures (CC-14) and for
     });
     return runInInjectionContext(injector, () => injector.get(CandleFeedService));
   }
+
+  it.each([
+    { responseCode: '-403-entitlement', message: 'No licence' },
+    { responseCode: '-401' },
+    { status: 403 },
+  ])('keeps a stored refusal for the active history page and M1 poll %j', async (denied) => {
+    const feed = storedFeed(() =>
+      'status' in denied ? throwError(() => denied) : of({ status: false, ...denied }),
+    );
+    const signal = new AbortController().signal;
+    await expect(feed.minuteBarsSince('EURUSD', Date.now() - 60_000, signal)).rejects.toMatchObject(
+      denied,
+    );
+    await expect(feed.getBars('EURUSD', '60', 0, Date.now(), 100, signal)).rejects.toMatchObject(
+      denied,
+    );
+    expect(await feed.minuteBarsSince('EURUSD', Date.now() - 60_000)).toBeNull();
+  });
 
   it('unsubscribes from a cancelled recovery poll before it can deliver M1 rows', async () => {
     const rows = new Subject<unknown>();

@@ -236,7 +236,12 @@ export class ChartSessionStore {
     const read = session
       ? this.fetchSessionTail(current, abort?.signal)
       : this.fetchMinutes(current, abort?.signal);
-    const done: Promise<void> = read.finally(() => {
+    const guarded = this.deps.recovery
+      ? read.catch((error: unknown) => {
+          if (current()) this.deps.recovery?.failed(error);
+        })
+      : read;
+    const done: Promise<void> = guarded.finally(() => {
       if (this.tailInFlight?.done === done) this.tailInFlight = null;
     });
     this.tailInFlight = { series, done, abort };
