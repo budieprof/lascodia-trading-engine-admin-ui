@@ -46,6 +46,18 @@ const find = (name: string, value: string, items = toolbar) => {
 };
 
 describe('C11 chart toolbar', () => {
+  it('marks the current favourite without relying on colour in the row or picker', () => {
+    const favourites = toolbar.filter((el) => attr(el, 'aria-pressed') === 'resolution() === r');
+    expect(favourites).toHaveLength(2);
+    for (const button of favourites) {
+      expect(attr(button, 'style')).toContain('color: var(--tv-ink)');
+      expect(attr(button, 'text-decoration-line')).toBe("resolution() === r ? 'underline' : null");
+    }
+    expect(attr(find('data-testid', 'interval-note'), 'color')).toBe(
+      "readability ? 'inherit' : null",
+    );
+  });
+
   it('groups the primary and workspace commands without changing their tab order', () => {
     const bar = find('class', 'toolbar');
     const groups = toolbar.filter(

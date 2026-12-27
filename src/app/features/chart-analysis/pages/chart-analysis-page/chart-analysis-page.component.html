@@ -198,6 +198,8 @@
                 <button
                   type="button"
                   class="tb-chip"
+                  style="color: var(--tv-ink); min-height: 32px; min-width: 34px"
+                  [style.text-decoration-line]="resolution() === r ? 'underline' : null"
                   [class.on]="resolution() === r"
                   [attr.aria-pressed]="resolution() === r"
                   (click)="selectResolution(r); openMenu.set(null)"
@@ -220,7 +222,12 @@
                 >
                   {{ r.name }}
                   @if (intervalNote(r.id); as note) {
-                    <span class="sym-nodata" data-testid="interval-note">· {{ note }}</span>
+                    <span
+                      class="sym-nodata"
+                      [style.color]="readability ? 'inherit' : null"
+                      data-testid="interval-note"
+                      >· {{ note }}</span
+                    >
                   }
                 </button>
                 <button
@@ -251,6 +258,8 @@
             type="button"
             class="tb-btn"
             [style.width.px]="shortcuts.slotWidth"
+            style="color: var(--tv-ink)"
+            [style.text-decoration-line]="resolution() === r ? 'underline' : null"
             [attr.aria-pressed]="resolution() === r"
             [class.active]="resolution() === r"
             (click)="selectResolution(r)"
