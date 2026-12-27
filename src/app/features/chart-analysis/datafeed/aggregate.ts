@@ -129,6 +129,7 @@ export interface FoldBar {
   low: number;
   close: number;
   volume: number;
+  spreadPoints?: number;
 }
 
 /**
@@ -147,6 +148,7 @@ export function foldBars(
   bars: readonly FoldBar[],
   resolution: TvResolution,
   grid: BarGrid = EPOCH_GRID,
+  recordSpread = false,
 ): FoldBar[] {
   const out: FoldBar[] = [];
   for (const b of bars) {
@@ -158,6 +160,8 @@ export function foldBars(
       tail.low = Math.min(tail.low, b.low);
       tail.close = b.close;
       tail.volume += b.volume;
+      if (recordSpread && b.spreadPoints !== undefined)
+        tail.spreadPoints = Math.max(tail.spreadPoints ?? 0, b.spreadPoints);
     } else {
       out.push({
         time: key,
@@ -166,6 +170,7 @@ export function foldBars(
         low: b.low,
         close: b.close,
         volume: b.volume,
+        ...(recordSpread && b.spreadPoints !== undefined ? { spreadPoints: b.spreadPoints } : {}),
       });
     }
   }
@@ -234,6 +239,9 @@ export function mergeForming(
   current: readonly FoldBar[],
   folded: readonly FoldBar[],
   lastStored: number,
+  // During recovery, only a bucket with a newer tick can overrule the fold.
+  // Omitted for the original path, where every held close wins.
+  liveBucket?: number | null,
 ): FoldBar[] {
   const out = current.filter((b) => b.time <= lastStored).map((b) => ({ ...b }));
   const live = new Map(current.filter((b) => b.time > lastStored).map((b) => [b.time, b]));
@@ -241,7 +249,7 @@ export function mergeForming(
   for (const f of folded) {
     if (f.time <= lastStored) continue;
     const l = live.get(f.time);
-    if (l) {
+    if (l && (liveBucket === undefined || liveBucket === f.time)) {
       out.push({
         time: f.time,
         open: f.open,
@@ -249,11 +257,14 @@ export function mergeForming(
         low: Math.min(f.low, l.low),
         close: l.close,
         volume: Math.max(f.volume, l.volume),
+        ...(liveBucket !== undefined && f.spreadPoints !== undefined
+          ? { spreadPoints: f.spreadPoints }
+          : {}),
       });
-      live.delete(f.time);
     } else {
       out.push({ ...f });
     }
+    live.delete(f.time);
   }
   for (const l of live.values()) out.push({ ...l });
   return out.sort((a, b) => a.time - b.time);

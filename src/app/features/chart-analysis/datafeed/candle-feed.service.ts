@@ -343,7 +343,9 @@ export class CandleFeedService {
     if (signal && !signal.aborted && candleDenial(res)) throw res;
     if (signal?.aborted || !res?.status || !res.data) return null;
 
-    const all = (res.data.data ?? []).map(toBar).filter((b) => Number.isFinite(b.time));
+    const page = res.data.data ?? [];
+    if (signal) return recoveryMinutes(page, symbol, sinceMs, rows);
+    const all = page.map(toBar).filter((b) => Number.isFinite(b.time));
     // A full page whose oldest row is still after `sinceMs` did not reach back far enough.
     if (all.length >= rows && all.every((b) => b.time > sinceMs)) return null;
 
@@ -668,6 +670,44 @@ export function toSessionBar(b: ChartBarDto): SessionBar {
   };
   if (Number.isFinite(b.tc) && b.tc > b.t) bar.closeTime = b.tc;
   return bar;
+}
+
+/** Check coverage against the raw page length before removing duplicates.
+ * A conflicting minute or a mixed page would produce an invented open or
+ * volume. Keep the held series and retry at the next ordinary resync. */
+function recoveryMinutes(
+  page: CandleDto[],
+  symbol: string,
+  sinceMs: number,
+  limit: number,
+): Bar[] | null {
+  const minutes = new Map<number, Bar>();
+  let reached = page.length < limit;
+  for (const row of page) {
+    if (
+      (row.symbol && row.symbol.toUpperCase() !== symbol.toUpperCase()) ||
+      (row.timeframe && row.timeframe.toUpperCase() !== 'M1')
+    )
+      return null;
+    if (row.isClosed === false) continue;
+    const bar = toBar(row);
+    if (!Number.isFinite(bar.time)) return null;
+    if (bar.time <= sinceMs) reached = true;
+    if (bar.time < sinceMs) continue;
+    const prior = minutes.get(bar.time);
+    if (
+      prior &&
+      (prior.open !== bar.open ||
+        prior.high !== bar.high ||
+        prior.low !== bar.low ||
+        prior.close !== bar.close ||
+        prior.volume !== bar.volume ||
+        prior.spreadPoints !== bar.spreadPoints)
+    )
+      return null;
+    minutes.set(bar.time, bar);
+  }
+  return reached ? [...minutes.values()].sort((a, b) => a.time - b.time) : null;
 }
 
 function recoveryFailure(error: unknown, signal?: AbortSignal): null {
