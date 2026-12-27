@@ -259,6 +259,116 @@ describe('C15 and C39 · chart saves between a reader change and navigation', ()
     expect(stored()).toEqual(mine);
   });
 
+  it.each(
+    ['timer', 'retry', 'late failure', 'acknowledged'].flatMap((stage) =>
+      [a, b].map((next) => [stage, next] as const),
+    ),
+  )('recovers waiting drawing batches once for the original reader (%s, %j)', (stage, next) => {
+    const { store, remote } = make();
+    store.setScope('EURUSD', '60');
+    const pending = new Subject<unknown>();
+    if (stage !== 'timer') remote.sync.mockReturnValueOnce(pending);
+    store.remove('line');
+    const added = store.add(
+      'horizontal-line',
+      [{ time: 1, price: 1.25 }],
+      styleFor('horizontal-line'),
+    );
+    if (stage !== 'timer') {
+      vi.advanceTimersByTime(1000);
+      expect(remote.sync).toHaveBeenCalledOnce();
+      remote.sync.mockClear();
+    }
+    if (stage === 'retry') pending.error(new Error('offline'));
+    appStorage.setIdentity(null);
+    if (stage === 'late failure') pending.error(new Error('interrupted'));
+    if (stage === 'acknowledged')
+      pending.next({
+        status: true,
+        data: ['line', added.id].map((clientId) => ({ clientId, code: '00', drawing: null })),
+      });
+    vi.advanceTimersByTime(5000);
+    expect(remote.sync).not.toHaveBeenCalled();
+    appStorage.setIdentity(next);
+    const before = stored();
+    vi.advanceTimersByTime(65000);
+    expect.soft(remote.sync).toHaveBeenCalledTimes(next === a && stage !== 'acknowledged' ? 1 : 0);
+    if (next === a) {
+      expect.soft(store.pending()).toBe(0);
+      expect.soft(readSyncState().outbox).toEqual({});
+      if (stage !== 'acknowledged')
+        expect(remote.sync.mock.calls[0]?.[1]).toMatchObject([
+          { op: 'delete', clientId: 'line' },
+          { op: 'upsert', clientId: added.id },
+        ]);
+    } else expect(stored()).toEqual(before);
+    expect(remote.syncOnUnload).not.toHaveBeenCalled();
+  });
+
+  it.each(
+    ['timer', 'remove', 'retry', 'late failure', 'superseded', 'staged'].flatMap((stage) =>
+      [a, b].map((next) => [stage, next] as const),
+    ),
+  )(
+    'keeps an unsent preference through a session gap and hydration (%s, %j)',
+    async (stage, next) => {
+      const { prefs, remote } = make();
+      const key = stage === 'staged' ? modes : pref;
+      const pending = new Subject<unknown>();
+      if (stage === 'retry' || stage === 'late failure')
+        remote.setPreference.mockReturnValueOnce(pending);
+      if (stage === 'remove') prefs.removeItem(key);
+      else prefs.setItem(key, 'local', stage === 'staged');
+      if (stage === 'staged') prefs.syncStagedModes();
+      if (stage === 'retry' || stage === 'late failure') {
+        vi.advanceTimersByTime(900);
+        expect(remote.setPreference).toHaveBeenCalledOnce();
+        remote.setPreference.mockClear();
+      }
+      if (stage === 'retry') pending.error(new Error('offline'));
+      appStorage.setIdentity(null);
+      if (stage === 'late failure') pending.error(new Error('interrupted'));
+      vi.advanceTimersByTime(17000);
+      expect(remote.setPreference).not.toHaveBeenCalled();
+      appStorage.setIdentity(next);
+      if (next === b) appStorage.setItem(key, 'other');
+      const before = stored();
+      if (stage === 'superseded') prefs.setItem(key, 'newest');
+      remote.preferences.mockReturnValue(of({ status: true, data: [{ key, value: 'server' }] }));
+      await prefs.hydrate();
+      await vi.advanceTimersByTimeAsync(65000);
+      const expected = stage === 'superseded' ? 'newest' : stage === 'remove' ? null : 'local';
+      expect.soft(remote.setPreference.mock.calls).toEqual(next === a ? [[key, expected]] : []);
+      if (next === a) {
+        expect.soft(prefs.getItem(key)).toBe(expected);
+        expect.soft(appStorage.getItem(staged)).toBeNull();
+      } else expect(stored()).toEqual(before);
+      expect(remote.sendOnUnload).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['during gap recovery', 'during hydration'])(
+    'keeps a preference saved before a slow hydration finishes (%s)',
+    async (stage) => {
+      const { prefs, remote } = make();
+      const reply = new Subject<unknown>();
+      remote.preferences.mockReturnValueOnce(reply);
+      if (stage === 'during gap recovery') {
+        prefs.setItem(pref, 'mine');
+        appStorage.setIdentity(null);
+        vi.advanceTimersByTime(900);
+        appStorage.setIdentity(a);
+      }
+      const hydration = prefs.hydrate();
+      if (stage === 'during hydration') prefs.setItem(pref, 'mine');
+      vi.advanceTimersByTime(1800);
+      expect(remote.setPreference).toHaveBeenCalledExactlyOnceWith(pref, 'mine');
+      reply.next({ status: true, data: [{ key: pref, value: 'older' }] });
+      await hydration;
+      expect(prefs.getItem(pref)).toBe('mine');
+    },
+  );
+
   it.each([true, false])('still sends same-reader changes once (readability %s)', (enabled) => {
     const { store, prefs, remote } = make(enabled);
     store.setScope('EURUSD', '60');

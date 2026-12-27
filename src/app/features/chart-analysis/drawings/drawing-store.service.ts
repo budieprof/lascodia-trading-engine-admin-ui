@@ -65,7 +65,8 @@ export class DrawingStore {
   readonly readability =
     inject(FeatureFlagsService, { optional: true })?.isOn('chart-readability') ?? false;
   readonly groups = this.readability ? inject(DrawingGroups) : null;
-  private readonly sameReader = chartStorageReader(this.readability);
+  private readonly reader = chartStorageReader(this.readability);
+  private readonly sameReader = this.reader.current;
   private readonly remote = inject(ChartDrawingsService);
   private readonly realtime = inject(RealtimeService, { optional: true });
 
@@ -814,7 +815,13 @@ export class DrawingStore {
 
   private flush(): void {
     this.syncTimer = null;
-    if (!this.sameReader()) return;
+    if (!this.sameReader()) {
+      if (this.outbox.size && !this.inFlight)
+        this.reader.whenCurrent(() => {
+          if (this.syncTimer === null) this.flush();
+        });
+      return;
+    }
     if (this.inFlight || this.outbox.size === 0) {
       if (!this.outbox.size && !this.inFlight) this.syncState.set('idle');
       return;
@@ -823,24 +830,24 @@ export class DrawingStore {
     this.inFlight = true;
     this.syncState.set('saving');
     this.remote.sync(this.origin, this.opsFor(sent)).subscribe({
-      next: (res) => {
-        this.inFlight = false;
-        if (!this.sameReader()) return;
-        if (!res?.status || !Array.isArray(res.data)) {
-          // The whole request was refused (a concurrent create, a validation failure): try again later.
-          this.retryLater('error');
-          return;
-        }
-        this.retryMs = RETRY_MIN_MS;
-        this.applyResults(sent, res.data);
-        this.syncState.set(this.outbox.size ? 'saving' : 'idle');
-        if (this.outbox.size) this.scheduleSync(0);
-      },
-      error: () => {
-        this.inFlight = false;
-        if (!this.sameReader()) return;
-        this.retryLater('offline');
-      },
+      next: (res) =>
+        this.reader.whenCurrent(() => {
+          this.inFlight = false;
+          if (!res?.status || !Array.isArray(res.data)) {
+            // The whole request was refused (a concurrent create, a validation failure): try again later.
+            this.retryLater('error');
+            return;
+          }
+          this.retryMs = RETRY_MIN_MS;
+          this.applyResults(sent, res.data);
+          this.syncState.set(this.outbox.size ? 'saving' : 'idle');
+          if (this.outbox.size) this.scheduleSync(0);
+        }),
+      error: () =>
+        this.reader.whenCurrent(() => {
+          this.inFlight = false;
+          this.retryLater('offline');
+        }),
     });
   }
 

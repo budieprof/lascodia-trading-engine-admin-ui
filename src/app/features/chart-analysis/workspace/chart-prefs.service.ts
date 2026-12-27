@@ -60,9 +60,14 @@ function local(): Storage | null {
 @Injectable({ providedIn: 'root' })
 export class ChartPrefsService {
   private readonly remote = inject(ChartLayoutsService);
-  private readonly sameReader = chartStorageReader(
-    inject(FeatureFlagsService, { optional: true })?.isOn('chart-readability') ?? false,
-  );
+  private readonly readability =
+    inject(FeatureFlagsService, { optional: true })?.isOn('chart-readability') ?? false;
+  private readonly reader = chartStorageReader(this.readability);
+  private readonly sameReader = this.reader.current;
+  // Hydration runs once per document. Protect local edits even when a
+  // save finishes before an older preference list arrives.
+  // A later edit (even to the same value) retires the old callback.
+  private readonly localEdits = new Map<string, symbol>();
   private readonly pending = new Map<string, string | null>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private hydration: Promise<void> | null = null;
@@ -96,6 +101,7 @@ export class ChartPrefsService {
     if (stage && key === MODES) {
       // An older debounce or pagehide must never publish a superseded selection.
       this.pending.delete(MODES);
+      this.localEdits.delete(MODES);
       const staged = this.getItem(STAGED_MODES);
       try {
         // Mark first so a partial storage write cannot trigger an upload on hydration.
@@ -153,6 +159,7 @@ export class ChartPrefsService {
     }
     const server = new Map((res.data ?? []).map((p) => [p.key, p.value]));
     for (const key of SYNCED_PREF_KEYS) {
+      if (this.localEdits.has(key)) continue;
       if (key === MODES && this.getItem(STAGED_MODES)) continue;
       if (server.has(key)) {
         const v = server.get(key);
@@ -171,6 +178,7 @@ export class ChartPrefsService {
   }
 
   private queue(key: string, value: string | null): void {
+    if (this.readability) this.localEdits.set(key, Symbol());
     this.pending.set(key, value);
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => this.push(), PUSH_DEBOUNCE_MS);
@@ -178,32 +186,47 @@ export class ChartPrefsService {
 
   private push(): void {
     this.timer = null;
-    if (!this.sameReader()) return;
-    const batch = [...this.pending];
-    this.pending.clear();
-    for (const [key, value] of batch) {
-      if (!this.sameReader()) return;
+    if (!this.sameReader()) {
+      if (this.pending.size)
+        this.reader.whenCurrent(() => {
+          if (!this.timer && this.pending.size) this.push();
+        });
+      return;
+    }
+    for (const [key, value] of [...this.pending]) {
+      if (!this.sameReader()) {
+        this.reader.whenCurrent(() => this.push());
+        return;
+      }
+      const edit = this.localEdits.get(key);
+      this.pending.delete(key);
+      const retry = () => {
+        if (edit === this.localEdits.get(key) && !this.pending.has(key))
+          this.queueLater(key, value, edit);
+      };
       this.remote.setPreference(key, value).subscribe({
-        next: (r) => {
-          if (!this.sameReader()) return;
-          if (r?.status && key === MODES && this.getItem(MODES) === value)
-            appStorage.removeItem(STAGED_MODES);
-          if (!r?.status && !this.pending.has(key)) this.queueLater(key, value);
-        },
-        error: () => {
-          if (this.sameReader() && !this.pending.has(key)) this.queueLater(key, value);
-        },
+        next: (r) =>
+          this.reader.whenCurrent(() => {
+            if (edit !== this.localEdits.get(key)) return;
+            if (!r?.status) return retry();
+            if (key === MODES && this.getItem(MODES) === value) appStorage.removeItem(STAGED_MODES);
+          }),
+        error: () => this.reader.whenCurrent(retry),
       });
     }
   }
 
   /** Retry a failed push after a pause (offline); a newer value queued meanwhile wins. */
-  private queueLater(key: string, value: string | null): void {
-    setTimeout(() => {
-      if (!this.sameReader()) return;
-      if (key === MODES && this.getItem(key) !== value) return;
-      if (!this.pending.has(key)) this.queue(key, value);
-    }, 15_000);
+  private queueLater(key: string, value: string | null, edit: symbol | undefined): void {
+    setTimeout(
+      () =>
+        this.reader.whenCurrent(() => {
+          if (edit !== this.localEdits.get(key)) return;
+          if (key === MODES && this.getItem(key) !== value) return;
+          if (!this.pending.has(key)) this.queue(key, value);
+        }),
+      15_000,
+    );
   }
 
   private flushOnUnload(): void {
