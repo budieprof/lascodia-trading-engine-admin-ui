@@ -1,5 +1,27 @@
 # Chart integration handoff · 27 December 2026
 
+## Step 5 corrections for review
+
+Review [item 51](READY-SCRIPT-ATTACHMENTS-51.md) at `9b6c871f058140913393dae9f1df0d930973e296` and then [49, 50, 52 and 53](READY-SCRIPT-ATTACHMENTS-49-50-52-53.md) at `31900ff7058e81ce4961b86d7688d9ef3bd1ad9c` on `origin/wip/feat/chart-readability`. Both belong to the attachment set. The two READY notes include the exact spec filters and counts.
+
+**51** · `9b6c871f` empties the refused session before replay resolves the anchor. On the application at `3e63a9de`, four refusals in `keeps bar/tick replay and Pine within the original close across Focus Return` reached 13:00 UTC instead of the 10:00 maximum. The two accepted controls kept their head and tick position. The corrected route spec passed 456 cases and runs passed 1,292. See `tmp/chart87-51-{red,route,runs}.log`.
+
+**Fixture impact before editing** · For 52 the `focusWithScripts` helper in `chart-analysis-page.runs.spec.ts` (1644 at `9b6c871f`) needed access to the split controller’s held panes. The denial cases use the real split controller. The test double exposes the same read-only view of its captured charts. No existing caller, assertion or count changed.
+
+**53 and pending additions** · A local probe also found two consequences of admitting a still-pending re-addition from the result cache. With matching inputs, the captured strategy and its incumbent both appeared in the layout until the incumbent landed, then the latest selection was lost. A removed indicator’s precision reappeared on its new occurrence. These exercise the same rule that a pending addition must start once. The first probe used an unsorted expected key pair for its different-input control. The regression tests compare both sides in key order.
+
+**Before the grouped fixes** · `tmp/chart87-group-final-tests.patch` reproduced 32 failures in 42 new runs cases against the application at `9b6c871f`. The ten controls and 1,292 prior cases passed in `tmp/chart87-group-final-red.log`. The final runs diff matches this patch. The real Reload fixture supplies the mock minute feed that was missing from the earlier draft.
+
+| Item | New runs cases on `9b6c871f` | Result after correction |
+| --- | --- | --- |
+| 49 | `keeps Redo after a late … result lands` failed 4/4 for editor copies and engine strategies with inputs alone and with display. | The row has both values immediately. After the microtask, the result and 500 ms cause zero history revisions. Redo applies the edited values. |
+| 50 | `joins a save on … during same-series …` failed 20/24. All 16 no-grant or waiting cases missed the handoff. Four replies before a refresh with a still-valid reader ran too soon. The four replies after that refresh were controls. | Real page Reload with and without a navigation grant and the synthetic first-bar wait all defer dispatch until candles and verified text are available. The single save read feeds one calculation with the step’s inputs, including a same-text reply. |
+| 52 | `keeps a saved change on a refused pane across Focus` failed 2/3 for a save or reconnect after refusal. Save before refusal passed. | Retry reads once and calculates the newest text once. Zero calculations with the old text. The split controller owns the held panels. |
+| 53 | `starts a waiting … after replay reselects the loading original series` failed 4/6. The failed indicator and strategy stayed failed as required. | Both additions run once through the restored close. Before the first close they wait, then run once. No live bar and no synchronous request from Return. |
+| 53 | `retains only the incumbent` and `uses the new indicator display` failed 2/5 with matching inputs. Controls were two different-input cases and a completed addition. | An unfinished re-addition cannot publish the removed row. Only the incumbent remains accepted until replacement succeeds. The indicator uses its own display. An interrupted rerun can still use the matching result. |
+
+**Final verification** · 2,215/2,215 in [13 individual specs](READY-SCRIPT-ATTACHMENTS-49-50-52-53.md#tests) at `31900ff7`. Two synchronous failure cases in runs caught a duplicate attempt in the first draft. Two busy reselection controls in route caught loss of an accepted result. The final code skips failed attempts and distinguishes interrupted reruns from pending additions. No existing assertion or count changed. See `tmp/chart87-review-*.log` including the two clean tsconfig logs. Formatting, ESLint and Git diff checks passed. Awaiting the attachment review before updating SCRIPT-ATTACHMENTS.md or starting the next set.
+
 ## Step 5 · Focus and script results
 
 Review `3e63a9dedcc3622162a8236045141a621171d1c1` on `origin/wip/feat/chart-readability` as one step in the attachment set. [READY](READY-SCRIPT-ATTACHMENTS-5.md#tests) lists all eleven individual filters and counts. The [updated design](SCRIPT-ATTACHMENTS-5.md) covers the three review points and retained test expectations. [Items 46–48 are accepted](OPERATOR.md#review-of-items-46-to-48-and-the-step-5-design-27-december-2026).

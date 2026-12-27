@@ -1736,11 +1736,40 @@ The list owns main failures, retained plots, pending saves, recovery calculation
 
 **In progress and blocked** · Step 5 awaits operator review. The integrator owns the combined gate. No build, browser, visual or sustained run this turn. Correction to turn 85 for `CH-0.sustained` — the [historical run](evidence/heap-instructions.json) on `c6db82d2` lasted 30 minutes. The 20 minutes were the interval between the first and last samples. Heap after forced GC rose from 47,155,320 to 47,498,932 to 47,773,036 bytes at minutes 10, 20 and 30 (+617,716). This run missed the no-monotonic-growth bar. HEAP owns current evidence on growth and subscriptions returning to baseline.
 
+## Turn 87 · Replay, script history and linked panes · 27 December 2026
+
+**Done** · The [Step 5 review](OPERATOR.md#review-of-script-attachments-step-5-27-december-2026) accepted `3e63a9de` conditional on 51. Both correction commits are on `origin/wip/feat/chart-readability`. See the [handoff](REPORT.md#step-5-corrections-for-review) for the failure sequences, controls and logs. No existing assertions or expected counts changed. No flag, order path, display transform, style or workspace schema changed.
+
+- [51](READY-SCRIPT-ATTACHMENTS-51.md) · `9b6c871f` clears refused candles before replay resolves the anchor. On Step 5 four new bar/tick cases failed and two successful-Return controls passed. After the fix `chart-analysis-page.route.spec.ts` passed 456/456 and `chart-analysis-page.runs.spec.ts` passed 1,292/1,292.
+- [49, 50, 52 and 53](READY-SCRIPT-ATTACHMENTS-49-50-52-53.md) · `31900ff7` restores inputs and display before Undo takes its baseline. It waits for both verified text and accepted candles during Reload. The split controller owns the current detached rows. Return resumes an eligible addition once, even on a reselected series. An interrupted rerun can reuse its accepted result. A fresh addition waits for its own result. The final runs diff on the prior application produced 32 failures and 1,302 passes, including all 1,292 original cases and ten new controls.
+
+**Tests** · The final source passed **2,215/2,215** across 13 individual mocked unit specs, run serially. Counts below include the route and runs reruns. Both tsconfigs, scoped formatting, lint and diff checks passed.
+
+| Spec | Passed |
+| --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | 1334 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 456 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-undo-controller.spec.ts` | 9 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | 74 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-secondary-recovery.spec.ts` | 86 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/saved-script-entries.spec.ts` | 21 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.strategy.spec.ts` | 5 |
+| `src/app/features/chart-analysis/compare/split-panels.spec.ts` | 5 |
+| `src/app/features/chart-analysis/compare/split-panel-recovery.spec.ts` | 24 |
+| `src/app/features/chart-analysis/scripts/script-changes.spec.ts` | 4 |
+| `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | 4 |
+| `src/app/features/chart-analysis/workspace/workspace-sync.service.spec.ts` | 146 |
+
+**Measurements** · In the refusal fixtures the original 10:00 UTC Pine bound was exceeded by three hours before 51. After 51 there were zero later candles or out-of-bounds requests. The accepted controls preserved their exact bar and tick positions. The four late landings added zero history steps after 500 ms. The 24 input restoration cases issued one calculation each after verification and candle acceptance. A refused pane received one fresh read and one newest calculation in all three notification orders. Before the first replay close, pending additions made zero requests. At the eligible close they made one each. No synchronous request from Return.
+
+**In progress and blocked** · Awaiting the operator’s attachment review. Combined acceptance is still with the integrator. No build, browser, visual or sustained run this turn. The historical 30-minute heap sample in turn 86 still misses the no-monotonic-growth bar. HEAP owns current evidence. DONE.md remains absent.
+
 ## Next
 
-1. Resume on the Step 5 verdict for `3e63a9de`. Correct any review findings first. Do not start short turns to poll.
-2. After approval only, fix [49 and 50](OPERATOR.md#collected-for-one-later-commit-not-blocking-step-5) in one commit. Restore inputs and display immediately for editor copies and engine strategies, and verify that Redo survives the calculation landing after the microtask and 500 ms. For Undo and Redo during same-series Reload, test verified reads before and after candles, unchanged and changed text, and one calculation with the restored inputs.
-3. Run individual specs serially and both tsconfigs before each commit. Preserve U185 and the integrator’s item 35. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. Keep DONE.md absent until all P0 and P1 bars have evidence and the operator authorizes completion.
+1. Resume on the verdict for `9b6c871f` and `31900ff7`. Resolve any findings first. After the review closes the attachment work, update [SCRIPT-ATTACHMENTS.md](SCRIPT-ATTACHMENTS.md) with the final code commits after `2d99c4f6` in branch order, remaining risks and combined-run specs. Do not start short turns to poll.
+2. Only then start the [next assignment](OPERATOR.md#next-assignment-after-the-attachment-work-27-december-2026). Take 54 (watchlist saves) then 55 (unsent preferences), one commit each, and report for review. That review does not hold up 56 (active-chart drawing selection), then 57 (drawing history by symbol). Report again and stop. Hold 58 until an explicit note confirms console-9 on this branch.
+3. Demonstrate failures on prior source, name controls and preserve every existing assertion and count. Run single specs directly in series and both tsconfigs before every commit. Preserve U185. Leave `chart-keyboard.ts`, `liveQuote`, ticket, ladder, order lines, P1-E, P2, HEAP and shipping to their owners. Keep DONE.md absent until every P0 and P1 bar has evidence and completion is authorised.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 
