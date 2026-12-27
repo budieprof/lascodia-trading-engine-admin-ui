@@ -14,7 +14,12 @@ import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import type { Rect } from '../mark-model';
-import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-model';
+import {
+  inspectorScrollArea,
+  type InspectorPage,
+  type InspectorRecord,
+  type InspectorRow,
+} from './inspector-model';
 
 /** The passive preview must not move focus on pointer hover. Clicking a mark
  * or pressing Enter opens the same content in the non-modal dialog. */
@@ -44,6 +49,7 @@ import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-m
     @if (pinned()) {
       <section
         role="dialog"
+        [attr.data-scroll]="scrollArea()"
         aria-label="Chart mark details"
         appModalA11y
         [appModalA11yTrap]="false"
@@ -61,26 +67,28 @@ import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-m
             Close
           </button>
         </header>
-        <div class="rows"><ng-container *ngTemplateOutlet="details" /></div>
-        @if (page().lastPage) {
-          <nav aria-label="Cluster pages">
-            <span aria-live="polite"
-              >{{ page().start + 1 }}–{{ page().start + page().rows.length }} of
-              {{ page().total }}</span
-            >
-            @if (page().index > 0) {
-              <button type="button" class="btn btn-sm" (click)="changePage.emit(page().index - 1)">
-                Previous
-              </button>
-            }
-            @if (page().index < page().lastPage) {
-              <button type="button" class="btn btn-sm" (click)="changePage.emit(page().index + 1)">
-                {{ page().index === 0 ? 'Show all ' + page().total : 'Next' }}
-              </button>
-            }
-          </nav>
-        }
-        <span role="status">{{ notice() }}</span>
+        <div class="body">
+          <div class="rows"><ng-container *ngTemplateOutlet="details" /></div>
+          @if (page().lastPage) {
+            <nav aria-label="Cluster pages">
+              <span aria-live="polite"
+                >{{ page().start + 1 }}–{{ page().start + page().rows.length }} of
+                {{ page().total }}</span
+              >
+              @if (page().index > 0) {
+                <button type="button" class="btn btn-sm" (click)="goToPage(page().index - 1)">
+                  Previous
+                </button>
+              }
+              @if (page().index < page().lastPage) {
+                <button type="button" class="btn btn-sm" (click)="goToPage(page().index + 1)">
+                  {{ page().index === 0 ? 'Show all ' + page().total : 'Next' }}
+                </button>
+              }
+            </nav>
+          }
+          <span role="status">{{ notice() }}</span>
+        </div>
       </section>
     } @else {
       <section role="tooltip">
@@ -160,7 +168,8 @@ import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-m
     `
       :host {
         position: absolute;
-        display: block;
+        display: flex;
+        flex-direction: column;
         z-index: 12;
         box-sizing: border-box;
         overflow: hidden;
@@ -179,11 +188,21 @@ import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-m
       section {
         display: flex;
         flex-direction: column;
+        min-height: 0;
         max-height: inherit;
       }
-      .rows {
+      .body {
+        display: contents;
+      }
+      [data-scroll='rows'] .rows,
+      [data-scroll='body'] .body,
+      [data-scroll='dialog'] {
+        display: block;
         overflow: auto;
         overscroll-behavior: contain;
+      }
+      [data-scroll='dialog'] > header button {
+        order: -1;
       }
       section > header,
       nav {
@@ -236,6 +255,7 @@ export class MarkInspectorComponent {
     this.auth.hasPermission(Permission.StrategiesRead),
   );
   readonly box = input.required<Rect>();
+  protected readonly scrollArea = computed(() => inspectorScrollArea(this.box()));
   readonly page = input.required<InspectorPage>();
   readonly pinned = input(false);
   readonly filtered = input(false);
@@ -263,8 +283,23 @@ export class MarkInspectorComponent {
 
   private readonly closeButton = viewChild<ElementRef<HTMLButtonElement>>('closeButton');
 
+  private returnToTop(): void {
+    const close = this.closeButton()?.nativeElement;
+    const dialog = close?.closest('section');
+    if (!dialog) return;
+    const area = this.scrollArea();
+    const scroller = area === 'dialog' ? dialog : dialog.querySelector<HTMLElement>('.' + area);
+    if (scroller) scroller.scrollTop = 0;
+    close?.focus({ preventScroll: true });
+  }
+
+  protected goToPage(index: number): void {
+    this.returnToTop();
+    this.changePage.emit(index);
+  }
+
   protected focusRow(id: string): void {
-    this.closeButton()?.nativeElement.focus({ preventScroll: true });
+    this.returnToTop();
     this.focusMark.emit(id);
   }
 

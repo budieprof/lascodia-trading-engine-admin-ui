@@ -242,6 +242,19 @@ export function navigationTargets(hits: DisplayHits) {
   return targets.sort((a, b) => a.timeMs - b.timeMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+// Allow a single header with Close and space to read or activate a row.
+// This is a preference only. Never expand into the candle or a price tag.
+function fitsInspectorHeader(space: Pane): boolean {
+  return space.width >= 160 && space.height >= 104;
+}
+
+/** Move pagination and status into the scroll area before they squeeze out the rows.
+ * If even the heading could take all available height, let it scroll as well. */
+export function inspectorScrollArea(box: Pane): 'rows' | 'body' | 'dialog' {
+  if (!fitsInspectorHeader(box)) return 'dialog';
+  return box.width < 220 || box.height < 180 ? 'body' : 'rows';
+}
+
 /** Reserve the full wick, not just the projected mark. The host can set
  * max-height / max-width from this box and scroll within it. */
 export function inspectorBox(
@@ -273,7 +286,12 @@ export function inspectorBox(
       if (b < y + height) next.push({ x, y: b, width, height: y + height - b });
       if (t > y) next.push({ x, y, width, height: t - y });
     }
-    spaces = next.sort((a, b) => area(b) - area(a)).slice(0, 32);
+    spaces = next
+      .sort(
+        (a, b) =>
+          Number(fitsInspectorHeader(b)) - Number(fitsInspectorHeader(a)) || area(b) - area(a),
+      )
+      .slice(0, 32);
   }
   const best = spaces[0];
   if (!best || !area(best)) return null;

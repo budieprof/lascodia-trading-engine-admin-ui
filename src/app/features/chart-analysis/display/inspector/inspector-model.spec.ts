@@ -5,6 +5,7 @@ import {
   externalInspectorRow,
   inspectorBox,
   inspectorPage,
+  inspectorScrollArea,
   type InspectorRecord,
 } from './inspector-model';
 
@@ -125,6 +126,42 @@ describe('inspector rows', () => {
       Snapshot: expect.stringContaining('5 s ago · stale'),
     });
     expect(externalInspectorRow(entry, { ...context, cutMs: entry.asOfMs })).toBeNull();
+  });
+
+  it.each([
+    {
+      name: 'narrow column',
+      pane: { width: 320, height: 225 },
+      candle: { x: 256, y: 0, width: 8, height: 225 },
+      tag: { x: 159, y: 113, width: 90, height: 18 },
+      expected: { width: 248, height: 110 },
+    },
+    {
+      name: 'shallow strip',
+      pane: { width: 320, height: 144 },
+      candle: { x: 0, y: 0, width: 0, height: 144 },
+      tag: { x: 8, y: 45, width: 149, height: 14 },
+      expected: { width: 160, height: 144 },
+    },
+  ])(
+    'keeps room for the header and a scrollable row instead of a larger $name',
+    ({ pane, candle, tag, expected }) => {
+      const box = inspectorBox(pane, candle, { width: 324, height: 370 }, [tag])!;
+      expect(box).toMatchObject(expected);
+      expect(overlaps(candle, box)).toBe(false);
+      expect(overlaps(tag, box)).toBe(false);
+      expect(box.x + box.width).toBeLessThanOrEqual(pane.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(pane.height);
+    },
+  );
+
+  it('keeps rows and pagination reachable as the available space shrinks', () => {
+    expect(inspectorScrollArea({ width: 220, height: 180 })).toBe('rows');
+    expect(inspectorScrollArea({ width: 219, height: 220 })).toBe('body');
+    expect(inspectorScrollArea({ width: 320, height: 179 })).toBe('body');
+    expect(inspectorScrollArea({ width: 160, height: 104 })).toBe('body');
+    expect(inspectorScrollArea({ width: 159, height: 120 })).toBe('dialog');
+    expect(inspectorScrollArea({ width: 260, height: 103 })).toBe('dialog');
   });
 
   it('flips and shrinks within the pane without covering a candle or either wick', () => {
