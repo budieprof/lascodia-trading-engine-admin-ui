@@ -1,5 +1,28 @@
 # Chart integration handoff · 27 December 2026
 
+## Step 3 corrections
+
+Review `10ba61437e5a9969c2b961b814982ca5265d271c` on `origin/wip/feat/chart-readability`. [READY](READY-SCRIPT-ATTACHMENTS-3-corrections.md) contains the test filters, counts and timing cases. The operator accepted step 3 through `e26ff95c` in `ebfdbb9d` and approved the fixture changes below for step 4, after review.
+
+- **40** · A main candle refusal now transfers the open save before detaching the main calculation. A pane on a readable symbol keeps its subscription. A change of reader or grant cancels delivery.
+- **41** · A new bar, switched Return or accepted Reload can retry a failed shared read. A failed same-series confirmation still waits. The main chart can join an open pane retry or use the successful answer. No additional read starts in either order.
+- **42** · A notification marks only the relevant waiting script. Y keeps its live target when Z is saved. The old calculation cannot overwrite the newest Y result.
+
+**Reverse proof** · `git diff e26ff95c -- src` showed only the two test files before the new probes. `tmp/chart81-proof40extra-runs.log` recorded 14/1,153 failures, six for item 40, six for 41 and two for 42. Keeping X’s pending chip passed in both orders. Calling `engine.dropPending` for failed X left its waiting definition and reproduced the lost Y answer in both orders. `tmp/chart81-proof40all-entrySpec.log` shows 1/21 failed on the new API. `tmp/chart81-extra40-runs.log` caught one redundant read for an already answered pane retry during correction. No old assertion or count changed.
+
+**1,786/1,786 passed** across six targeted files using the operator’s direct single-spec command `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. The scoped two-pass format, `git diff --check`, app and spec `tsc --noEmit` checks passed before commit. Logs are in `tmp/chart81-step3cor2-*.log`.
+
+| Spec | Passed |
+| --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 450 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | 1153 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | 72 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-secondary-recovery.spec.ts` | 86 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/saved-script-entries.spec.ts` | 21 |
+| `src/app/features/chart-analysis/scripts/script-changes.spec.ts` | 4 |
+
+**Risk and scope** · These tests cover mocked script and candle transitions. The integrator owns combined build, browser, visual and performance evidence. This correction travels with the attachment set after `2d99c4f6`. It requires operator review before step 4. The last-user cleanup for saved text belongs to step 4. The step 4 draft and probes were kept out of this commit.
+
 ## Step 4 test impact
 
 [Fixture changes reported before editing](SCRIPT-ATTACHMENTS.md#step-4-test-impact) cover the runs, route, strategy, editor and linked specs. The linked refresh check takes the numbered row as its argument. Every expected value stays the same.
