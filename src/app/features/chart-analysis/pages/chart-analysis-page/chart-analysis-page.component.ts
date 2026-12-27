@@ -4131,6 +4131,7 @@ export class ChartAnalysisPageComponent {
       }
       if (this.returningFocus) return;
       untracked(() => {
+        const retried = new Set<number>();
         for (const p of panels) {
           const last = p.bars.at(-1)?.time;
           if (last === undefined) continue;
@@ -4138,6 +4139,13 @@ export class ChartAnalysisPageComponent {
             if (this.scriptDenial(s.item) || s.ranTo === last) continue;
             if (this.readability && this.linked.needsSavedRefresh(s.item)) {
               if (this.waitsForMainRun(p, s)) continue;
+              // The failed bar is already marked ranTo. Retry just once
+              // on the next bar, including when two panes share the id.
+              const id = savedIdOfKey(s.item.key);
+              if (id !== null && s.ranTo !== null && !retried.has(id)) {
+                retried.add(id);
+                this.entries?.retryFailed(id);
+              }
             } else {
               const reader = this.readability ? this.split.currentReader() : undefined;
               if (sharedRun(main, s, p.symbol, p.resolution, reader)) continue;
@@ -5101,16 +5109,30 @@ export class ChartAnalysisPageComponent {
       const id = savedIdOfKey(w.key);
       const definition = this.attachments.definition(w);
       if (id === null || !definition) continue;
-      // Return can discard the bars while a push is still being read.
-      // Retire the old calculation target, but let the waiting definition
-      // consume the shared response on either side of an accepted Reload.
+      if (!access.allowed || changed === 'all' || changed === w.key || pausedKeys.has(w.key))
+        definition.refresh = true;
+    }
+  }
+
+  /** Only a candle stop hands an open save to the waiting definition.
+   * A notification for a different id must leave every live target alone. */
+  private waitForCandles(scripts: WorkspaceScript[], reader: string): void {
+    this.attachments.restore(scripts, reader, true);
+    this.markSavedRefresh(scripts);
+    if (!reader || reader !== this.scriptAccess?.()?.reader) return;
+    for (const w of scripts) {
+      const id = savedIdOfKey(w.key);
+      const definition = this.attachments.definition(w);
+      if (id === null || !definition) continue;
       const target = this.entries?.get(id)?.notification?.attachment;
       if (target?.main && !target.removed && target.main === definition.item) {
         target.removed = true;
         definition.refresh = true;
       }
-      if (!access.allowed || changed === 'all' || changed === w.key || pausedKeys.has(w.key))
-        definition.refresh = true;
+      // A save can have failed before Return discarded the original
+      // candles. A reload must check it before running the older text.
+      const snapshot = this.focusScripts?.get(w.key);
+      if (snapshot?.readFailed && this.belongsToMain(w.key, snapshot)) definition.refresh = true;
     }
   }
 
@@ -5260,11 +5282,14 @@ export class ChartAnalysisPageComponent {
   ): void {
     const access = this.scriptAccess();
     if (!access?.allowed || access.reader !== reader) return;
-    if (
-      !replacement &&
-      (this.failedPermissionReads?.has(item) || this.recoveryCalculations?.has(item))
-    )
-      this.savedEntries.discard(id);
+    if (!replacement) {
+      // A pane may already have retried a failed detail on its next bar.
+      // Join its read or take its answer. A failed calculation, however,
+      // asks for a fresh check of the source it actually calculated.
+      this.entries?.retryFailed(id);
+      if (this.recoveryCalculations?.has(item) && !this.entries?.get(id)?.reading)
+        this.entries?.discard(id);
+    }
     const entry = this.savedEntry(id);
     const previous = entry.recovery;
     if (previous) {
@@ -5487,35 +5512,20 @@ export class ChartAnalysisPageComponent {
 
   private suspendPine(): void {
     this.heldPinePlots.set([]);
-    // The pending lookup can belong to a panel with no main row. Its
-    // result cannot be used across a break in candle access.
-    if (this.entries && !this.navigationReader()) this.entries.clear();
     const scripts = this.acceptedScripts();
     const owner = this.attachments.waitingReader ?? this.suspendedPineReader();
     if (scripts.length) {
-      // A push may already have started a detail read. Its answer is
-      // tied to the retired row and cannot update a restored definition.
-      const missed: string[] = [];
-      if (this.entries) {
-        for (const row of this.refreshableMainScripts()) {
-          const id = savedIdOfKey(row.item.key);
-          const target = id === null ? undefined : this.entries.get(id)?.notification?.attachment;
-          if (target?.main === row.item && !target.removed && row.reader === owner) {
-            target.removed = true;
-            missed.push(row.item.key);
-          }
-        }
-      }
       const pending = this.pendingScripts?.();
-      this.attachments.restore(scripts, owner, true);
+      this.waitForCandles(scripts, owner);
       for (const { reader, item, update } of pending?.values() ?? []) {
         if (reader !== owner || !update?.rejected || !update.replaces) continue;
         const target = this.attachments.find(update.replaces)?.definition;
         if (target) target.proposal = item;
       }
-      this.markSavedRefresh(scripts);
-      for (const key of missed) this.markSavedRefresh(scripts, key);
     }
+    // A refused symbol does not revoke the reader's other panes. Record
+    // the waiting rows before ending reads on a full loss of access.
+    this.entries?.suspendMain(() => !!this.secondaryReader());
     this.engine.suspendForAccess();
     this.replacedNotice.set(null);
   }
@@ -8189,7 +8199,9 @@ export class ChartAnalysisPageComponent {
     snapshot.afterReturn = () => {
       if (reader !== this.secondaryReader() || !this.scriptAccess()?.allowed) return;
       const trusted = access === this.scriptAccess();
-      const source = confirm && trusted && snapshot.readFailed ? EMPTY : this.savedEntry(id).source;
+      const failedConfirmation = confirm && trusted && snapshot.readFailed;
+      if (!failedConfirmation) this.entries?.retryFailed(id);
+      const source = failedConfirmation ? EMPTY : this.savedEntry(id).source;
       const active =
         row &&
         this.belongsToMain(key, snapshot) &&
@@ -8460,8 +8472,7 @@ export class ChartAnalysisPageComponent {
           this.heldPinePlots.set([]);
           const reader = this.readerIdentity();
           const scripts = reader ? this.acceptedScripts(reader) : [];
-          this.attachments.restore(scripts, reader, true);
-          this.markSavedRefresh(scripts);
+          this.waitForCandles(scripts, reader);
           this.syntheticNote.set(null);
         }
         // Return replaces the load. Its cancelled callback no longer owns

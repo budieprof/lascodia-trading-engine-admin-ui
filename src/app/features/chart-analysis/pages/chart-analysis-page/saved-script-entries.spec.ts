@@ -156,6 +156,34 @@ describe('shared saved script versions', () => {
     },
   );
 
+  it('shares a failure with both waiters and opens only one request on the next retry', () => {
+    const { entry, entries, response, request } = setup();
+    const failed = vi.fn();
+    entry.source.subscribe({ error: failed });
+    entries.request(9, request).source.subscribe({ error: failed });
+    const error = new Error('Offline');
+    response.error(error);
+    expect(failed.mock.calls).toEqual([[error], [error]]);
+    expect(response.observed).toBe(false);
+    expect(entries.activeReads).toBe(0);
+    expect(request).toHaveBeenCalledOnce();
+
+    const answer = new Subject<SavedSource>();
+    const next = vi.fn();
+    const fetch = vi.fn(() => answer);
+    for (let i = 0; i < 2; i++) {
+      entries.retryFailed(9);
+      entries.request(9, fetch).source.subscribe(next);
+    }
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(entries.activeReads).toBe(1);
+    answer.next(detail);
+    expect(next.mock.calls).toEqual([[detail], [detail]]);
+    expect(entries.activeReads).toBe(0);
+    entries.retryFailed(9);
+    expect(entries.get(9)?.latest).toBe(detail);
+  });
+
   it('keeps another script’s read alive when one id is superseded', () => {
     const { entry, entries, response } = setup();
     const other = new Subject<SavedSource>();

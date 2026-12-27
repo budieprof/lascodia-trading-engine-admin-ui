@@ -32,6 +32,7 @@ export class SavedScriptEntry {
   private answer?: SavedSource;
   readonly source: Observable<SavedSource>;
   reading = false;
+  failed = false;
 
   // The ordinary notification can also serve panes when the main row
   // is paused. Neither target owns the HTTP read or a copy of its answer.
@@ -59,8 +60,13 @@ export class SavedScriptEntry {
         return saved;
       }),
       takeUntil(this.retired),
-      tap((saved) => {
-        if (current()) this.answer = saved;
+      tap({
+        next: (saved) => {
+          if (current()) this.answer = saved;
+        },
+        error: () => {
+          this.failed = true;
+        },
       }),
       finalize(() => {
         this.reading = false;
@@ -145,6 +151,24 @@ export class SavedScriptEntries {
         return this.request(id, () => request).source;
       }),
     );
+  }
+
+  /** The retired calculation no longer consumes permission recovery.
+   * A surviving notification or pane can still own the shared request. */
+  suspendMain(canRead: () => boolean): void {
+    this.sync();
+    for (const [id, entry] of this.entries) {
+      entry.recovery?.read.unsubscribe();
+      if (!entry.reading && !entry.latest) this.discard(id);
+    }
+    if (this.entries.size && !canRead()) this.clear();
+  }
+
+  /** All consumers of the same event see its one failure, even when
+   * the service answers synchronously. Only a later event opens a retry. */
+  retryFailed(id: number): void {
+    const entry = this.get(id);
+    if (entry?.failed && !entry.reading) this.discard(id);
   }
 
   discard(id: number): void {

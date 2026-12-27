@@ -1702,6 +1702,238 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     };
   }
 
+  for (const where of ['main', 'both'] as const)
+    it.each(['before Reload', 'after Reload'])(
+      `keeps a save through a main-only candle refusal (${where}, %s)`,
+      (stage) => {
+        const { p, send, requests, trigger, runOnChart, panels, values, reader } =
+          recoveringSavedScript(where);
+        send(0, 'first');
+        TestBed.tick();
+        runOnChart.mockClear();
+        trigger('push');
+        expect(requests).toHaveLength(2);
+        expect(requests[1].observed).toBe(true);
+        p.navigationReader = p.runReader = () => null;
+        p.exportReader = signal(reader());
+        p.error = signal(null);
+        p.candleRefusal = signal(null);
+        p.session = { cancelRecovery: vi.fn() };
+        p.loading = signal(false);
+        p.suspendMainCandles(null);
+        TestBed.tick();
+        expect(p.secondaryReader()).toBe('one');
+        expect(p.navigationReader()).toBeNull();
+        expect(p.restoringScripts()).toMatchObject([{ key: 'mine:9', values }]);
+        expect(p.scriptRuns()).toEqual([]);
+        expect.soft(requests[1].observed).toBe(true);
+        const runs = () => runOnChart.mock.calls.map((c) => [c[0].pineSource, (c as unknown[])[1]]);
+        const pane = where === 'both' ? [['newest', 'GBPUSD']] : [];
+        if (stage === 'before Reload') {
+          send(1, 'newest');
+          TestBed.tick();
+          expect.soft(runs()).toEqual(pane);
+          if (where === 'both') expect.soft(panels()[0].scripts[0].item.pineSource).toBe('newest');
+        }
+        p.navigationReader = p.runReader = reader;
+        p.resumePine();
+        TestBed.tick();
+        if (stage === 'after Reload') {
+          expect.soft(runs()).toEqual([]);
+          send(1, 'newest');
+          TestBed.tick();
+        }
+        expect(requests).toHaveLength(2);
+        expect(runs().sort()).toEqual([['newest', 'EURUSD'], ...pane]);
+        expect(p.scriptRuns()).toMatchObject([{ item: { pineSource: 'newest' }, values }]);
+        if (where === 'both') expect(panels()[0].scripts[0].item.pineSource).toBe('newest');
+      },
+    );
+
+  it.each(['reader', 'grant'])(
+    'retires a shared save when the %s changes during a main-only refusal',
+    (lost) => {
+      const { p, send, requests, reader, permissions, trigger, runOnChart } =
+        recoveringSavedScript('both');
+      send(0, 'first');
+      TestBed.tick();
+      runOnChart.mockClear();
+      trigger('push');
+      p.navigationReader = p.runReader = () => null;
+      p.suspendPine();
+      TestBed.tick();
+      expect(requests[1].observed).toBe(true);
+      if (lost === 'reader') reader.set('other');
+      else permissions.set([]);
+      TestBed.tick();
+      expect(requests[1].observed).toBe(false);
+      expect(p.savedEntries.get(9)).toBeUndefined();
+      send(1, 'private');
+      TestBed.tick();
+      expect(requests).toHaveLength(2);
+      expect(runOnChart).not.toHaveBeenCalled();
+      expect(p.linked.panelLayerMap().get('p')).toEqual([]);
+    },
+  );
+
+  it.each(['pending', 'answered'])(
+    'shares the next pane read with a later main Reload after a failed read (%s)',
+    (stage) => {
+      const { p, panels, requests, runOnChart, send } = recoveringSavedScript('both');
+      expect(requests).toHaveLength(1);
+      requests[0].error(new Error('Offline'));
+      TestBed.tick();
+      expect(p.pinePauseRows().join(' ')).toContain('Reload');
+      expect(panels()[0].scripts[0].error).toContain('Offline');
+      expect(requests).toHaveLength(1);
+      expect(runOnChart).not.toHaveBeenCalled();
+      panels.update(([panel]) => [{ ...panel, bars: [{ time: 2345 }] }]);
+      TestBed.tick();
+      expect(requests).toHaveLength(2);
+      if (stage === 'answered') {
+        send(1, 'newest');
+        TestBed.tick();
+        expect(panels()[0].scripts[0].item.pineSource).toBe('newest');
+      }
+      p.resumePine();
+      TestBed.tick();
+      expect(requests).toHaveLength(2);
+      if (stage === 'pending') {
+        expect(requests[1].observed).toBe(true);
+        expect(runOnChart).not.toHaveBeenCalled();
+        send(1, 'newest');
+        TestBed.tick();
+      }
+      expect(requests).toHaveLength(2);
+      expect(
+        runOnChart.mock.calls.map((c) => [c[0].pineSource, (c as unknown[])[1]]).sort(),
+      ).toEqual([
+        ['newest', 'EURUSD'],
+        ['newest', 'GBPUSD'],
+      ]);
+      expect(p.scriptRuns()).toMatchObject([{ item: { pineSource: 'newest' } }]);
+      expect(panels()[0].scripts[0].item.pineSource).toBe('newest');
+      expect(p.pinePauseRows()).toEqual([]);
+    },
+  );
+
+  it('retries one failed pane read only when the next bar arrives', () => {
+    const { panels, runOnChart, requests, send } = recoveringSavedScript('linked');
+    const tick = (time: number) => {
+      panels.update(([panel]) => [{ ...panel, bars: [{ time }] }]);
+      TestBed.tick();
+    };
+    requests[0].error(new Error('Unavailable'));
+    TestBed.tick();
+    expect(panels()[0].scripts[0].error).toContain('Unavailable');
+    for (let i = 0; i < 3; i++) tick(1234);
+    expect(requests).toHaveLength(1);
+    expect(runOnChart).not.toHaveBeenCalled();
+    tick(2345);
+    expect(requests).toHaveLength(2);
+    expect(requests[1].observed).toBe(true);
+    send(1, 'newest');
+    for (let i = 0; i < 3; i++) tick(2345);
+    expect(requests).toHaveLength(2);
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['newest']);
+    expect(panels()[0].scripts[0]).toMatchObject({
+      error: null,
+      ranTo: 2345,
+      item: { pineSource: 'newest' },
+    });
+  });
+
+  it.each([
+    'Return',
+    'failed before Return without candles',
+    'failed after Return without candles',
+  ])('retries a failed Focus save once on the first eligible recovery (%s)', (stage) => {
+    const { p, requests, send, trigger, runOnChart, values } = recoveringSavedScript('main');
+    send(0, 'first');
+    TestBed.tick();
+    const noCandles = stage !== 'Return';
+    const back = noCandles ? unavailableReturn(p) : undefined;
+    if (!noCandles) focusWithScripts(p);
+    runOnChart.mockClear();
+    trigger('push');
+    expect(requests).toHaveLength(2);
+    const fail = () => {
+      requests[1].error(new Error('Offline'));
+      TestBed.tick();
+      expect(requests).toHaveLength(2);
+      expect(runOnChart).not.toHaveBeenCalled();
+    };
+    if (!stage.startsWith('failed after')) fail();
+    if (back) {
+      const reload = back();
+      if (stage.startsWith('failed after')) fail();
+      expect(requests).toHaveLength(2);
+      expect(runOnChart).not.toHaveBeenCalled();
+      reload();
+    } else {
+      p.returnFromFocus();
+      expect(runOnChart).not.toHaveBeenCalled();
+      TestBed.tick();
+    }
+    expect.soft(runOnChart).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(3);
+    expect(requests[2].observed).toBe(true);
+    send(2, 'newest');
+    TestBed.tick();
+    expect(requests).toHaveLength(3);
+    expect(runOnChart.mock.calls.map((c) => [c[0].pineSource, (c as unknown[])[1]])).toEqual([
+      ['newest', 'EURUSD'],
+    ]);
+    expect(p.scriptRuns()).toMatchObject([{ item: { pineSource: 'newest' }, values }]);
+    expect(p.pinePauseRows()).toEqual([]);
+  });
+
+  it.each([
+    'read first',
+    'calculation first',
+    'read first after request retirement',
+    'calculation first after request retirement',
+  ])('does not retire an open layout save when an unrelated script is saved (%s)', (stage) => {
+    const { p, requests, send, trigger, runOnChart } = recoveringSavedScript('main');
+    send(0, 'first');
+    TestBed.tick();
+    runOnChart.mockClear();
+    const x = item('mine:8');
+    const y = item('mine:9', 'indicator', 'original');
+    const calculation = new Subject<ChartScriptResult>();
+    runOnChart.mockReturnValueOnce(of(runtimeError(x))).mockReturnValueOnce(calculation);
+    p.restorePine([x, y]);
+    TestBed.tick();
+    expect(p.scriptFailures().get(x.key)?.message).toBe('Stopped by runtime.error()');
+    // A failed layout entry can still have a pending chip. Exercise the
+    // waiting definition too, after its failed request has been retired.
+    if (stage.endsWith('retirement')) {
+      p.engine.dropPending(x.key);
+      expect(p.attachments.waitingReader).toBe('one');
+      expect(p.scriptFailures().has(x.key)).toBe(true);
+    }
+    expect(calculation.observed).toBe(true);
+    expect(runOnChart.mock.calls.map(([it]) => it.key)).toEqual([x.key, y.key]);
+    trigger('push');
+    expect(requests).toHaveLength(2);
+    expect(requests[1].observed).toBe(true);
+    p.onChartScriptChanged({ chartScriptId: 11 });
+    TestBed.tick();
+    expect(requests).toHaveLength(2);
+    expect(requests[1].observed).toBe(true);
+    if (stage.startsWith('read first')) send(1, 'newest');
+    calculation.next(ok(y));
+    calculation.complete();
+    if (stage.startsWith('calculation first')) send(1, 'newest');
+    TestBed.tick();
+    expect(requests).toHaveLength(2);
+    expect(
+      runOnChart.mock.calls.filter(([it]) => it.key === y.key).map(([it]) => it.pineSource),
+    ).toEqual(['original', 'newest']);
+    expect(p.scriptRuns()).toMatchObject([{ item: { key: y.key, pineSource: 'newest' } }]);
+    expect(p.scriptFailures().has(x.key)).toBe(true);
+  });
+
   it.each(['before Reload', 'after Reload'])(
     'carries the open save read through Return without candles (%s)',
     (stage) => {
