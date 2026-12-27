@@ -113,6 +113,7 @@ describe('ScriptEditorPanelComponent', () => {
     cmp.externalSource = signal(externalSource);
     cmp.scriptKey = signal(null);
     cmp.editorSavedId = signal(null);
+    cmp.editorSavedRevision = signal(null);
     cmp.barJumps = signal(jumps.barJumps ?? false);
     cmp.chartResult = signal(jumps.chartResult ?? null);
     cmp.replayHeadMs = signal(jumps.replayHeadMs ?? null);
@@ -495,6 +496,47 @@ describe('ScriptEditorPanelComponent', () => {
     expect(scripts['saveScript'].mock.calls[0][0].target.id).toBe(SAVED.id);
   });
 
+  it.each(['tester', 'reload', 'late list', 'unknown', 'equal'])(
+    'checks the chart copy revision on Save after %s',
+    async (stage) => {
+      scripts['editorAccess'] = () => () => true;
+      const latest = { ...SAVED, source: 'plot(high)', revision: 'r2' };
+      scripts['savedScripts'].set(stage === 'late list' ? [] : [latest]);
+      scripts['latest'].mockReturnValue(of(latest));
+      const { cmp } = render(null);
+      cmp.scriptKey.set('editor:copy');
+      cmp.editorSavedId.set(SAVED.id);
+      cmp.editorSavedRevision.set(stage === 'unknown' ? null : 'r1');
+      cmp.initialSource.set(stage === 'equal' ? latest.source : SAVED.source);
+      fixture.detectChanges();
+      if (stage === 'late list') {
+        cmp.onEdit('plot(open)');
+        scripts['savedScripts'].set([latest]);
+        fixture.detectChanges();
+      }
+      scripts['saveScript'].mockImplementation((req: any) =>
+        req.target?.revision === 'r1'
+          ? throwError(() => new ScriptingApiError('changed', '-409'))
+          : of(latest),
+      );
+      await cmp.save();
+      if (stage === 'equal') {
+        expect(dialogs.ask).not.toHaveBeenCalled();
+        expect(scripts['saveScript'].mock.calls[0][0].target.revision).toBe('r2');
+        return;
+      }
+      if (stage === 'unknown') expect(scripts['saveScript']).not.toHaveBeenCalled();
+      else
+        expect(scripts['saveScript'].mock.calls[0][0].target).toMatchObject({
+          id: SAVED.id,
+          revision: 'r1',
+        });
+      expect(dialogs.ask).toHaveBeenCalledOnce();
+      expect(dialogs.ask.mock.calls[0][0].compare.before).toBe(latest.source);
+      expect(cmp.source()).toBe(stage === 'late list' ? 'plot(open)' : SAVED.source);
+    },
+  );
+
   it('keeps a dirty binding when Update on chart echoes the edited source under a fresh key', () => {
     const { cmp } = mounted();
     cmp.onEdit('plot(low)');
@@ -502,6 +544,7 @@ describe('ScriptEditorPanelComponent', () => {
     cmp.add.subscribe(add);
     cmp.addToChart();
     expect(add.mock.calls[0][0].editorSavedId).toBe(SAVED.id);
+    expect(add.mock.calls[0][0].editorSavedRevision).toBe('r1');
     cmp.editorSavedId.set(add.mock.calls[0][0].editorSavedId);
     cmp.scriptKey.set('editor:copy');
     cmp.initialSource.set(cmp.source());

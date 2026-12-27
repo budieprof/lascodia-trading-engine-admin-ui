@@ -70,6 +70,8 @@ export interface ChartScriptItem {
   pineSource?: string;
   /** The saved target of an editor copy. Its chart key and inline source stay independent. */
   editorSavedId?: string;
+  /** Revision the chart's inline edit was based on, independent of later saves. */
+  editorSavedRevision?: string;
   strategyId?: number;
   /** A saved strategy's own symbol / timeframe (informational; the chart's are used to run). */
   symbol?: string | null;

@@ -92,6 +92,37 @@ function page(runs: ChartScriptRun[]): Page {
 }
 
 describe('explicit Pine editor binding', () => {
+  it('keeps the revision of chart text A after saving B, including a tester round trip', () => {
+    const p = page([]);
+    Object.assign(p, {
+      readability: true,
+      scriptAccess: () => ({ reader: 'one', allowed: true }),
+      scriptCatalog: signal(null),
+      destroyRef: { destroyed: false, onDestroy: () => () => {} },
+    });
+    Object.assign(p['chartScripts'], {
+      listItems: () => of({ mine: [], strategies: [], examples: [] }),
+      savedScripts: () => [{ id: '7', source: 'B', revision: 'r2' }],
+    });
+    p.onEditorAdd({
+      source: 'A',
+      name: 'Copy',
+      kind: 'indicator',
+      editorSavedId: '7',
+      editorSavedRevision: 'r1',
+    });
+    const it = vi.mocked(p.runScript).mock.calls[0][0];
+    p.scriptRuns.set([run(it)]);
+    p.openScriptSource(it.key);
+    p.onEditorSaved('7');
+    p.editorOpen.set(false);
+    p.openScriptSource(it.key);
+    expect(p.editorTarget()).toMatchObject({
+      editorSavedId: '7',
+      editorSavedRevision: 'r1',
+      source: 'A',
+    });
+  });
   it('carries the saved id through Add to chart and back to the editor after a tab switch', () => {
     const p = page([]);
     Object.assign(p, { readability: true, scriptAccess: () => ({ reader: 'one', allowed: true }) });

@@ -25,6 +25,7 @@ export interface WorkspaceScript {
   /** Inline source — the fallback when a saved script or example can no longer be found. */
   pineSource?: string;
   editorSavedId?: string;
+  editorSavedRevision?: string;
   strategyId?: number;
   /** Its input overrides (Settings): only the inputs that differ from their defaults. */
   values: ScriptInputValues;
@@ -46,6 +47,9 @@ export function workspaceScriptOf(run: {
     kind: item.kind,
     ...(item.pineSource !== undefined ? { pineSource: item.pineSource } : {}),
     ...(item.editorSavedId ? { editorSavedId: item.editorSavedId } : {}),
+    ...(item.editorSavedId && item.editorSavedRevision
+      ? { editorSavedRevision: item.editorSavedRevision }
+      : {}),
     ...(item.strategyId !== undefined ? { strategyId: item.strategyId } : {}),
     values: run.values,
     ...(run.display && Object.keys(run.display).length ? { display: run.display } : {}),
@@ -75,7 +79,12 @@ export function restoredScriptItem(
     w.source === 'mine' &&
     typeof w.editorSavedId === 'string' &&
     /^[1-9]\d*$/.test(w.editorSavedId)
-      ? { editorSavedId: w.editorSavedId }
+      ? {
+          editorSavedId: w.editorSavedId,
+          ...(typeof w.editorSavedRevision === 'string' && w.editorSavedRevision
+            ? { editorSavedRevision: w.editorSavedRevision }
+            : {}),
+        }
       : {}),
     ...(pineSource !== undefined ? { pineSource } : {}),
   };

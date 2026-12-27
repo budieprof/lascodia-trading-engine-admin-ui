@@ -5865,8 +5865,10 @@ export class ChartAnalysisPageComponent {
     const values = this.scriptValues(target?.key);
     const key = editorRunKey(target, submit.source, this.chartScripts.savedScripts());
     const item = this.chartScripts.itemForSource(submit.source, submit.kind, submit.name, key);
-    if (this.readability && key.startsWith('editor:') && submit.editorSavedId)
+    if (this.readability && key.startsWith('editor:') && submit.editorSavedId) {
       item.editorSavedId = submit.editorSavedId;
+      if (submit.editorSavedRevision) item.editorSavedRevision = submit.editorSavedRevision;
+    }
     if (this.readability) this.scriptEditor?.()?.trackChartKey?.(key);
     this.editorCleared.set(false); // it shows a chart script again
     this.runScript(item, values, false, undefined, undefined, { replaces: target?.key ?? null });
@@ -5888,11 +5890,16 @@ export class ChartAnalysisPageComponent {
     );
     if (this.readability && key.startsWith('editor:')) {
       const editor = this.scriptEditor?.();
+      const binding = editor?.chartBinding?.();
       const id =
-        editor?.chartBinding?.()?.editorSavedId ??
+        binding?.editorSavedId ??
         target?.editorSavedId ??
         target?.key.match(/^mine:([1-9]\d*)$/)?.[1];
-      if (id) item.editorSavedId = id;
+      if (id) {
+        item.editorSavedId = id;
+        const revision = binding ? binding.editorSavedRevision : target?.editorSavedRevision;
+        if (revision) item.editorSavedRevision = revision;
+      }
       editor?.trackChartKey?.(key);
     }
     this.editorCleared.set(false);
@@ -5995,7 +6002,10 @@ export class ChartAnalysisPageComponent {
   }
 
   readonly bindSavedCopy = (key: string, s: SavedChartScript) => this.saveChartCopy(key, s);
-  private saveChartCopy(key: string, s: Pick<SavedChartScript, 'id'>): void {
+  private saveChartCopy(
+    key: string,
+    s: Pick<SavedChartScript, 'id'> & Partial<Pick<SavedChartScript, 'source' | 'revision'>>,
+  ): void {
     // Saving a chart copy updates its editing target only. The chart
     // keeps the source the operator last submitted with Update on chart.
     const access = this.scriptAccess?.();
@@ -6005,24 +6015,34 @@ export class ChartAnalysisPageComponent {
       key.startsWith('editor:') &&
       !this.destroyRef.destroyed
     ) {
-      const id = s.id;
+      const bind = (item: ChartScriptItem): ChartScriptItem => ({
+        ...item,
+        editorSavedId: s.id,
+        editorSavedRevision:
+          s.source !== undefined && item.pineSource === s.source
+            ? (s.revision ?? undefined)
+            : item.editorSavedId === s.id
+              ? item.editorSavedRevision
+              : undefined,
+      });
       this.scriptRuns.update((rows) =>
         rows.map((row) =>
           row.item.key === key && (!row.reader || row.reader === access.reader)
-            ? { ...row, item: { ...row.item, editorSavedId: id } }
+            ? { ...row, item: bind(row.item) }
             : row,
         ),
       );
       const pending = this.pendingScripts().get(key);
       if (pending && (!pending.reader || pending.reader === access.reader))
         this.pendingScripts.update((rows) =>
-          new Map(rows).set(key, { ...pending, item: { ...pending.item, editorSavedId: id } }),
+          new Map(rows).set(key, { ...pending, item: bind(pending.item) }),
         );
     }
   }
   onEditorSaved(id?: string): void {
     const key = this.readability && id ? this.editorTarget()?.key : undefined;
-    if (key && id) this.saveChartCopy(key, { id });
+    if (key && id)
+      this.saveChartCopy(key, this.chartScripts.savedScripts().find((s) => s.id === id) ?? { id });
     // Refresh "My scripts" in the dialog.
     const access = this.readability ? this.scriptAccess() : undefined;
     this.chartScripts

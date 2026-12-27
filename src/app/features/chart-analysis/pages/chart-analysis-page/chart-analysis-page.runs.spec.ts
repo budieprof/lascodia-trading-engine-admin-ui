@@ -268,6 +268,17 @@ describe('chart page — "Update on chart" runs first, swaps on success (PC-06)'
 });
 
 describe('chart page — every editor script is its own (PC-07)', () => {
+  it('keeps the assistant copy on its own base revision', () => {
+    const copy = { ...item('editor:1'), editorSavedId: '9', editorSavedRevision: 'r1' };
+    const { p } = page([onChart(copy)]);
+    p.readability = true;
+    p.editorKey.set(copy.key);
+    p.runDraftOnChart('plot(open)', vi.fn());
+    expect(p.workspaceScripts()[0]).toMatchObject({
+      editorSavedRevision: 'r1',
+      pineSource: 'plot(open)',
+    });
+  });
   it.each([
     'saved',
     'editor',

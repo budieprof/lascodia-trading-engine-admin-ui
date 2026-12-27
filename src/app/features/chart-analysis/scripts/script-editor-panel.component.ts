@@ -51,6 +51,7 @@ plot(ta.ema(close, len), "EMA", color = color.orange)
 /** What "Add to chart" hands the page. */
 export interface ScriptEditorSubmit {
   editorSavedId?: string;
+  editorSavedRevision?: string;
   source: string;
   kind: 'indicator' | 'strategy';
   name: string;
@@ -542,6 +543,7 @@ export class ScriptEditorPanelComponent {
    */
   readonly scriptKey = input<string | null>(null);
   readonly editorSavedId = input<string | null>(null);
+  readonly editorSavedRevision = input<string | null>(null);
   readonly saveCopy = input<(key: string, saved: SavedChartScript) => void>();
   // The first Add can still be running when Save starts or finishes. A
   // different editor buffer gets a new target, even with identical text.
@@ -551,7 +553,10 @@ export class ScriptEditorPanelComponent {
   }
   chartBinding() {
     const editorSavedId = this.bound()?.id ?? this.waitingId();
-    return this.access?.() && editorSavedId ? { editorSavedId } : undefined;
+    const revision = this.bound() ? this.bound()?.revision : this.editorSavedRevision();
+    return this.access?.() && editorSavedId
+      ? { editorSavedId, ...(revision ? { editorSavedRevision: revision } : {}) }
+      : undefined;
   }
   private captureChartSave() {
     const copy = this.chartCopy;
@@ -695,7 +700,7 @@ export class ScriptEditorPanelComponent {
         untracked(() => {
           if (!this.ownsBuffer() || this.bound() || id !== this.waitingId()) return;
           const renamed = this.name() !== this.loaded().name;
-          this.bound.set(saved);
+          this.bound.set(this.atCopyRevision(saved, this.loaded().source));
           this.waitingId.set(null);
           if (!renamed) this.name.set(saved.name);
           this.loaded.set({ source: saved.source, name: saved.name });
@@ -796,6 +801,14 @@ export class ScriptEditorPanelComponent {
     this.offerLocalDraft();
   }
 
+  // The catalog can be newer than the inline source from a chart or a
+  // layout. Never lend that text a revision it was not edited from.
+  private atCopyRevision(saved: SavedChartScript, source: string): SavedChartScript {
+    if (!this.access || !this.scriptKey()?.startsWith('editor:') || source === saved.source)
+      return saved;
+    return { ...saved, revision: this.editorSavedRevision() || null };
+  }
+
   private findBinding(
     src: string,
     name: string | null,
@@ -805,7 +818,7 @@ export class ScriptEditorPanelComponent {
     const list = this.scripts.savedScripts?.() ?? [];
     if (id && /^\d+$/.test(id)) {
       const byKey = list.find((s) => s.id === id);
-      if (byKey) return byKey;
+      if (byKey) return this.atCopyRevision(byKey, src);
     }
     // An explicit key is authoritative, even before the catalog arrives
     // or after a saved script was unshared. Only unkeyed loads infer by text.
@@ -876,6 +889,10 @@ export class ScriptEditorPanelComponent {
     this.saving.set(true);
     try {
       if (b && b.ownedByMe !== false) {
+        if (this.access && !b.revision && this.source() !== b.source) {
+          await this.resolveConflict(b, name);
+          return;
+        }
         await this.update(b, name);
         return;
       }
@@ -1395,9 +1412,8 @@ export class ScriptEditorPanelComponent {
 
   protected addToChart(): void {
     if (!this.ownsBuffer()) return;
-    const id = this.bound()?.id ?? this.waitingId();
     this.add.emit({
-      ...(this.access && id ? { editorSavedId: id } : {}),
+      ...this.chartBinding(),
       source: this.source(),
       kind: detectScriptKind(this.source()),
       name: this.name(),

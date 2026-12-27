@@ -41,6 +41,21 @@ const throughTheEngine = (s: ChartWorkspaceState): ChartWorkspaceState =>
   JSON.parse(JSON.stringify(s));
 
 describe('workspace persistence of script settings', () => {
+  it('round trips the saved revision separately from the inline source', () => {
+    const copy = {
+      ...V2,
+      key: 'editor:copy',
+      editorSavedId: '20',
+      editorSavedRevision: 'old',
+      pineSource: 'plot(low)',
+    };
+    const row = workspaceScriptOf({ item: copy, values: {} });
+    const back = throughTheEngine({ v: 3, scripts: [row] }).scripts![0];
+    expect(restoredScriptItem(back, [saved({ revision: 'new' })])).toMatchObject({
+      editorSavedRevision: 'old',
+      pineSource: 'plot(low)',
+    });
+  });
   it('keeps the editor binding through a layout reload without changing the inline run', () => {
     const editor = { ...V2, key: 'editor:abc', editorSavedId: '20', pineSource: 'plot(low)' };
     const w = workspaceScriptOf({ item: editor, values: COLOUR_OFF });

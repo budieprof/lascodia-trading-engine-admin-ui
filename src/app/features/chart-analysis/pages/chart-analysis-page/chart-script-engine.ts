@@ -627,9 +627,22 @@ export class ChartScriptEngine {
     const before = this.host.scriptRuns().find((r) => r.item.key === key);
     // A Save during this request can have attached a new library id.
     // Carry only that metadata forward, never change what just ran.
-    if (this.host.readability && key.startsWith('editor:') && (!update || !item.editorSavedId)) {
-      const id = before?.item.editorSavedId ?? this.pendingScripts().get(key)?.item.editorSavedId;
-      if (id && id !== item.editorSavedId) item = { ...item, editorSavedId: id };
+    if (this.host.readability && key.startsWith('editor:')) {
+      const current = before?.item ?? this.pendingScripts().get(key)?.item;
+      if (
+        current?.editorSavedId &&
+        current !== item &&
+        (!update || !item.editorSavedId || current.pineSource === item.pineSource)
+      ) {
+        item = {
+          ...item,
+          editorSavedId: current.editorSavedId,
+          editorSavedRevision:
+            current.pineSource === item.pineSource
+              ? current.editorSavedRevision
+              : item.editorSavedRevision,
+        };
+      }
     }
     const comparable =
       !!before &&
