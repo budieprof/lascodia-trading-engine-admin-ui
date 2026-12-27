@@ -4,9 +4,11 @@ import { map, Subscription, type Observable } from 'rxjs';
 import type { OrderDto, PositionDto, TradeSignalDto } from '@core/api/api.types';
 
 import { msOf } from './trade-inspector-format';
+import { scopedTimeline } from '../inspector/scoped-timeline';
 import { TradeInspectorReads } from './trade-inspector-reads.service';
 import {
   emptyEvidence,
+  ok,
   unavailable,
   type ReadState,
   type TradeEvidence,
@@ -77,6 +79,7 @@ type Setter = <K extends keyof TradeEvidence>(key: K, value: TradeEvidence[K]) =
 
 /** One subject's read graph. */
 class Flow {
+  private positionAccount?: number;
   constructor(
     private readonly reads: TradeInspectorReads,
     private readonly subject: TradeInspectorSubject,
@@ -172,6 +175,7 @@ class Flow {
 
   private afterPosition(p: PositionDto | null): void {
     const s = this.subject;
+    this.positionAccount = p?.tradingAccountId;
     if (p) this.run('lifecycle', this.reads.lifecycle(p.id));
     else if (s.positionId != null)
       this.none(['lifecycle'], 'not-linked', 'the position was not read');
@@ -294,6 +298,21 @@ class Flow {
     }
     const from = entryMs - 2 * DAY;
     const to = Math.min(this.nowMs, Math.max(exitMs ?? entryMs, entryMs) + 2 * DAY);
-    this.run('timeline', this.reads.timeline(strategyId, from, Math.max(to, entryMs + 1)));
+    const account = this.subject.accountId ?? this.positionAccount;
+    const accounts = new Set(this.subject.timelineAccounts ?? (account != null ? [account] : []));
+    const timeline = matching(
+      this.reads.timeline(strategyId, from, Math.max(to, entryMs + 1)),
+      (row) =>
+        row.strategyId === strategyId &&
+        row.symbol?.toUpperCase() === this.subject.symbol.toUpperCase(),
+    );
+    this.run(
+      'timeline',
+      timeline.pipe(
+        map((answer) =>
+          answer.state === 'ok' ? ok(scopedTimeline(answer.data, accounts)) : answer,
+        ),
+      ),
+    );
   }
 }

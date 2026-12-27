@@ -2022,7 +2022,14 @@ export class ChartAnalysisPageComponent {
       priceDecimals: this.precision(),
       cutMs: Number.isFinite(until) ? until : undefined,
     });
-    if (subject) this.tradeInspectorSubject.set(subject);
+    if (subject)
+      this.tradeInspectorSubject.set({
+        ...subject,
+        timelineAccounts:
+          !replaying && this.displayAuth.hasPermission(Permission.OrdersRead)
+            ? [...this.accountScope.accountIds()]
+            : [],
+      });
   }
 
   revealMismatch(timeMs: number): void {

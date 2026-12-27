@@ -73,6 +73,8 @@ export interface TradeInspectorSubject {
   /** The P0 mark id it was opened from, for focus return and "Copy ID". */
   readonly markId?: string;
   readonly accountId?: number | null;
+  /** Broker accounts authorised when this chart selection was made. */
+  readonly timelineAccounts?: readonly number[];
   readonly positionId?: number | null;
   readonly orderId?: number | null;
   readonly signalId?: number | null;
