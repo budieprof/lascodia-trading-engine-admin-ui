@@ -1,6 +1,58 @@
 # Chart integration handoff · 27 December 2026
 
-## C39 exposure refresh · current candidate `50f35c54`
+## C39 duplicate fills and historical links · current candidate `8380f62d`
+
+Pushed `8380f62dbfe62d3858ef82ed6c9c3f66969efc59` to `origin/wip/feat/chart-readability` after `f22c2d26`. See [READY-C39-fills.md](READY-C39-fills.md). Behavior uses the existing `chart-readability` flag. No live order handler, alert, HEAP, configuration, engine, style or baseline changes.
+
+### C39 fill and link checks
+
+| Commit | Finding and regression | Reverse evidence |
+| --- | --- | --- |
+| `8fb6b42f` | Picker, markers and paper details disagreed. Trade layers · `uses one complete paper correction per ID and keeps distinct fills (isolated %s)` and `uses the raw received count for the cap on an overlapping paper page` | On `f22c2d26`, 3 failed and 28 passed. Both pages counted four rows for two executions. The cap fixture showed 300 executions for 299 IDs. The legacy response identity control passes. |
+| `3b19b1d2` | Show all restored stale data. Trade layers · `keeps an isolated correction on restore without adding older fills to the original page` | On `8fb6b42f`, 1 failed and 32 passed. Restore showed the original 0.01 lots before the new GET completed. The correction now survives a 503 without adding an older isolated trade. |
+| `a6bf0123` | Orphan exits and shared position numbers. Chart records · `replaces both closed legs together while retaining distinct partial fills on the same candle` and `keeps equal position numbers on two scoped accounts distinct through both inspectors` | On `3b19b1d2`, 2 failed and 5 passed. A withdrawn exit remained and the second account displaced the first, giving two legs instead of four. |
+| `73b55f2a` | Unrelated detail responses. Inspector loader · `does not follow a position answer outside the selected trade %j` and `rejects mismatched order and investigation answers without following their signal` | On `a6bf0123`, 4 failed and 6 passed. Another account, position ID or symbol appeared as a successful position. The mismatched order also reached evidence. |
+| `0963e1d7` | Undated dossier and refused links. Inspector links · `uses the recorded entry when the decision time is unavailable and never links to the current dossier` and `honours explicit read refusals even with route access and drops links at a replay cut` | On `73b55f2a`, 2 failed and 4 passed. Paper links had no asOf and the denied chain still had a URL. |
+| `5e82d149` | Stale anchor activation. Link guard · `stops the rendered link before a router or native action after %s changes`, `rechecks the route permission at activation without waiting for another paint` and `rejects a changed as-of instant, a hidden dossier and a different selection with identical IDs` | Without the capture guard, six event harness cases failed. With it, stale click, auxiliary click, context menu, drag and Enter events never reached the listener. The seventh case allows an unchanged selection. Real RouterLink integration awaits the component gate. |
+| `2c86a28c` | Cross-scope timeline. Chart timeline · `shares distinct scoped fills across the picker, chart, summary and linked trade` and `retires loaded and pending timeline evidence immediately on %s changes` | On `5e82d149`, 5 failed and 1 passed. The picker reported seven fills instead of three. Previous data survived four scope changes. The flag-off control passed. |
+| `297f587b` | Separate comparison GET. Inspector loader · `keeps a separate inspector timeline read in the same scope and counts each partial fill once` and `rejects a mismatched trade timeline %j` | On `2c86a28c`, 3 failed and 10 passed. Excluded and repeated fills survived in the comparison. Another strategy and another symbol were accepted. |
+| `fa524cec` | The dock kept unplotted corrections. Inspector selection · `expires the dock on a %s correction outside the marker fields` | On `297f587b`, 3 failed and 8 passed. Changing a paper stop, closed position’s opening order or timeline order kept the prior subject. |
+| `79e8fc51` | Mocked journey · `readability C39 reconciles repeated fills and intercepts a withdrawn historical link before repaint` | Written for the combined gate. It uses the paper, selection and activation regressions above. No local browser result. |
+| `93623774` | Expired-session navigation. Inspector reads · `withdraws the historical position link on an expired session %j` | On `79e8fc51`, 3 failed and 8 passed. Envelope codes 401 and -401 and HTTP 401 left a position URL available. |
+| `8380f62d` | Ambiguous timeline IDs. Chart timeline · `keeps a reused fill number distinct across classes, legs and accounts without guessing pairs`. Inspector loader · `does not guess a historical comparison when the same fill ID belongs to multiple sources` | On `93623774`, timeline 1 failed and 6 passed, inspector loader 1 failed and 13 passed. A map keyed by raw fill ID alone lost distinct rows and the comparison still reported success. The fixture now retains five marks and blocks the ambiguous comparison. |
+
+**211/211 targeted default unit cases passed**, excluding repeats. Each file ran separately under the 23:58 instruction with `LASCODIA_HEAVY_HELD=1 npm test -- <one file>`.
+
+| Spec under `src/app/features/chart-analysis/` | Passed |
+| --- | ---: |
+| `pages/chart-analysis-page/trade-layers-loader.spec.ts` | 33 |
+| `pages/chart-analysis-page/chart-trade-timeline.spec.ts` | 7 |
+| `display/inspector/chart-records.spec.ts` | 7 |
+| `display/trade-inspector/trade-inspector-links.spec.ts` | 6 |
+| `display/trade-inspector/inspector-link-guard.spec.ts` | 7 |
+| `display/trade-inspector/trade-inspector-loader.spec.ts` | 14 |
+| `display/trade-inspector/trade-inspector-selection.spec.ts` | 11 |
+| `display/trade-inspector/trade-inspector-reads.service.spec.ts` | 11 |
+| `display/trade-inspector/trade-inspector-subject.spec.ts` | 5 |
+| `display/trade-inspector/trade-inspector-model.spec.ts` | 12 |
+| `display/trade-inspector/execution-comparison.spec.ts` | 8 |
+| `display/trade-inspector/decision-reconstruction.spec.ts` | 11 |
+| `display/strategy-filter/strategy-filter.spec.ts` | 4 |
+| `display/inspector/inspector-model.spec.ts` | 10 |
+| `display/clusters.spec.ts` | 4 |
+| `display/chart-display-layer.spec.ts` | 37 |
+| `replay/cut/chart-projections.spec.ts` | 8 |
+| `overlays/trade-layer.spec.ts` | 16 |
+
+Pointing each final spec’s implementation import alone at its `f22c2d26` version produced **28 assertion failures**. Failed / passed counts were trade layers 4/29, chart timeline 6/1, chart records 2/5, inspector links 2/4, inspector loader 8/6, selection 3/8 and reads 3/8. The new event harness is separate. No temporary source copies remain. All 24 TypeScript files and both Angular templates parsed. Scoped formatting and `git diff --check` passed. No local build, component test, browser or visual gate ran.
+
+**Integrator filters**
+
+- Include the files above and `src/app/features/chart-analysis/display/trade-inspector/trade-inspector.component.spec.ts` (9 cases, including `blocks a stale RouterLink before the next render and preserves allowed navigation`). Keep the page and host component checks.
+- With isolated mocks in `playwright.chart.config.ts`, include `e2e/chart-matrix.spec.ts -g 'readability C39|readability INSP|readability C24|readability recovers every suppressed leg'`. C39 now has four cases. The new test expects 62 rows → 60 paper executions, 10 for strategy 1208, 14 cluster members, 0.73 lots for #7001 in both inspectors, the original asOf and zero forwarded clicks after a stop correction. Keep the account and external strip and both safety guards active.
+- Keep `e2e/order-safety.spec.ts -g 'chart readability order safety'`, [C39 exposure](#c39-exposure-checks), [C39 inspector](#c39-inspector-checks) and previous combined filters. Recheck both flag states, 100% historical recovery, unchanged price, time and Pine hashes, zero unapproved requests or tickets, zero serious or critical axe findings, compiled budgets, exact visuals and performance without re-recording.
+
+## C39 exposure refresh · included candidate `50f35c54`
 
 Pushed `50f35c5468c78d6ccbb97d2ed779e05cc318a242` to `origin/wip/feat/chart-readability` after `ce5b8b55`. See [READY-C39-exposure.md](READY-C39-exposure.md). The existing `chart-readability` flag gates the changes. There are no flag configuration, live order handler, alert, style, engine or baseline edits.
 
