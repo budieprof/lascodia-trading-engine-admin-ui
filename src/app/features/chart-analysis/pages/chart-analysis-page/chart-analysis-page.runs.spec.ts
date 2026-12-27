@@ -763,9 +763,13 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     },
   );
 
-  function refresh(readable = true) {
+  function refresh(readable = true, schedule = false) {
     const mine = item('mine:9');
-    const { p, runOnChart } = page([{ ...onChart(mine), ...(readable ? { reader: 'one' } : {}) }]);
+    const { p, runOnChart } = page(
+      [{ ...onChart(mine), ...(readable ? { reader: 'one' } : {}) }],
+      [],
+      schedule,
+    );
     const requests: Subject<ChartScriptItem>[] = [];
     const reader = signal<string | null>('one');
     const panel = () => ({
@@ -790,6 +794,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       comparePanels: panels,
       scriptRuns: p.scriptRuns,
       readScope: readable ? reader : undefined,
+      replayActive: readable ? p.replayActive : undefined,
       scriptDenial: readable ? (it: ChartScriptItem) => p.scriptDenial(it) : undefined,
       chartScripts: p.chartScripts,
       destroyRef: p.destroyRef,
@@ -826,12 +831,13 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
 
   function recoveringSavedScript(
     where: 'main' | 'layout' | 'linked' | 'both' | 'shared' | 'shared layout',
+    schedule = false,
   ) {
     ensureTestBed();
     onTestFinished(() => {
       TestBed.resetTestingModule();
     });
-    const fixture = refresh();
+    const fixture = refresh(true, schedule);
     const { p, panels, reader, permissions, requests } = fixture;
     p.readerIdentity = p.runReader = p.navigationReader = reader;
     p.scriptCatalog = () => null;
@@ -1125,6 +1131,144 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     if (separate) expect(layer.result).toBe(visible().result);
     else expect(layer.result).toBe(p.scriptRuns()[0].result);
   });
+
+  function recoveringReplay(where: 'main' | 'layout' | 'shared' | 'shared layout') {
+    const fixture = recoveringSavedScript(where, true);
+    const { p } = fixture;
+    const series = { symbol: p.symbol(), resolution: p.resolution() };
+    p.replayingTrade = signal(false);
+    p.barsFor.set(series);
+    TestBed.runInInjectionContext(() => {
+      p.watchScriptBasis();
+      p.watchReplayRuns();
+    });
+    TestBed.tick();
+    const hour = 3_600_000;
+    const start = Date.UTC(2026, 8, 1);
+    const bars = Array.from({ length: 4 }, (_, i) => ({ time: start + i * hour }));
+    const select = (count: number | null) => {
+      p.replayActive.set(count !== null);
+      p.displayBars.set(bars.slice(0, count ?? 0));
+    };
+    return { ...fixture, select, series, bars, start, hour };
+  }
+
+  describe.each(['main', 'layout'] as const)(
+    'replay during the first recovered %s run',
+    (where) => {
+      it('lets forward playback finish the shorter run and queues one catch-up', () => {
+        vi.useFakeTimers();
+        const { p, select, send, runOnChart, requests, bars } = recoveringReplay(where);
+        select(1);
+        TestBed.tick();
+        const first = new Subject<ChartScriptResult>();
+        runOnChart.mockReturnValueOnce(first);
+        send(0, 'plot(low)');
+        const catchUp = vi.spyOn(p, 'rerunQuietly');
+        select(2);
+        TestBed.tick();
+        select(3);
+        TestBed.tick();
+        expect(first.observed).toBe(true);
+        first.next(ok(item('mine:9', 'indicator', 'plot(low)')));
+        first.complete();
+        TestBed.tick();
+        expect(runOnChart).toHaveBeenCalledOnce();
+        expect(requests).toHaveLength(1);
+        expect(p.scriptRuns()[0].until).toBe(bars[0].time);
+        vi.advanceTimersByTime(10_000);
+        expect(catchUp).toHaveBeenCalledExactlyOnceWith('mine:9', expect.any(Number));
+        expect(runOnChart).toHaveBeenCalledTimes(2);
+        expect(optsOf(runOnChart, 1).toMs).toBe(bars[3].time);
+        expect(p.scriptRuns()[0].until).toBe(bars[2].time);
+      });
+
+      it.each([
+        'entry',
+        'first close',
+        'wrong series',
+        'exit',
+        'rewind',
+        'back to live',
+        'style',
+        'reader',
+        'revoke',
+        'removed',
+      ])('keeps verified text inside the selected cut (%s)', (stage) => {
+        const {
+          p,
+          requests,
+          reader,
+          permissions,
+          runOnChart,
+          send,
+          select,
+          series,
+          bars,
+          start,
+          hour,
+          values,
+          display,
+        } = recoveringReplay(where);
+        const fromReplay = stage === 'exit' || stage === 'rewind';
+        const toLive = stage === 'exit' || stage === 'back to live';
+        if (fromReplay) {
+          select(4);
+          TestBed.tick();
+        }
+        const first = new Subject<ChartScriptResult>();
+        const second = new Subject<ChartScriptResult>();
+        runOnChart.mockReturnValueOnce(first).mockReturnValueOnce(second);
+        send(0, 'plot(low)');
+        TestBed.tick();
+        expect(optsOf(runOnChart).toMs).toBe(fromReplay ? start + 4 * hour : null);
+        if (stage === 'wrong series') p.barsFor.set({ ...series, symbol: 'USDJPY' });
+        if (stage === 'style') p.chartBasis.set('heikinashi');
+        const wait = !['entry', 'exit', 'rewind', 'wrong series'].includes(stage);
+        select(wait ? 0 : toLive ? null : 2);
+        TestBed.tick();
+        expect.soft(first.observed).toBe(false);
+        first.next(ok(item('mine:9', 'indicator', 'plot(low)')));
+        first.complete();
+        TestBed.tick();
+        expect.soft(p.pinePauseRows()).toHaveLength(1);
+        if (wait || stage === 'wrong series') {
+          expect(runOnChart).toHaveBeenCalledOnce();
+          if (stage === 'reader') reader.set('other');
+          if (stage === 'revoke') permissions.set([]);
+          if (stage === 'removed') p.removeScriptFromChart('mine:9');
+          p.barsFor.set(series);
+          select(toLive ? null : 2);
+          TestBed.tick();
+        }
+        expect(requests).toHaveLength(1);
+        if (['reader', 'revoke', 'removed'].includes(stage)) {
+          expect(runOnChart).toHaveBeenCalledOnce();
+          expect(
+            p.scriptRuns().some((r: ChartScriptRun) => r.item.pineSource === 'plot(low)'),
+          ).toBe(false);
+          return;
+        }
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual([
+          'plot(low)',
+          'plot(low)',
+        ]);
+        expect(optsOf(runOnChart, 1)).toMatchObject({
+          liveBar: null,
+          chartType: p.chartBasis(),
+          toMs: toLive ? null : start + 2 * hour,
+        });
+        second.next(ok(item('mine:9', 'indicator', 'plot(low)')));
+        second.complete();
+        TestBed.tick();
+        expect(p.scriptRuns()).toMatchObject([
+          { item: { pineSource: 'plot(low)' }, values, display, chartType: p.chartBasis() },
+        ]);
+        expect(p.scriptRuns()[0].until).toBe(toLive ? undefined : bars[1].time);
+        expect(p.pinePauseRows()).toEqual([]);
+      });
+    },
+  );
 
   describe.each(['main', 'layout'] as const)(
     'candle basis during the first recovered %s run',

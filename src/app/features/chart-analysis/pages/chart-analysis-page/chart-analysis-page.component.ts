@@ -4281,6 +4281,16 @@ export class ChartAnalysisPageComponent {
     }
   }
 
+  /** Null runs live. Undefined waits for a close on the selected series. */
+  private scriptRunLimit(): number | null | undefined {
+    if (!this.readability) return this.replayHead();
+    if (!this.replayActive()) return null;
+    const held = this.barsFor();
+    if (held && !sameSeries(held, { symbol: this.symbol(), resolution: this.resolution() }))
+      return undefined;
+    return this.replayHead() ?? undefined;
+  }
+
   private watchReplayRuns(): void {
     // Bar Replay (PC-08, PC-I8): the scripts run to the head — on the bars the chart shows, never
     // one past them — when replay starts and each time the head moves; leaving replay runs them to
@@ -4291,17 +4301,15 @@ export class ChartAnalysisPageComponent {
     // Undefined means replay is before its first close. Null is live.
     let replayedTo: number | null | undefined = null;
     effect(() => {
-      const head = this.replayHead();
-      if (this.readability && this.replayActive()) {
-        const held = this.barsFor();
-        if (
-          head === null ||
-          (held && !sameSeries(held, { symbol: this.symbol(), resolution: this.resolution() }))
-        ) {
-          replayedTo = undefined;
-          untracked(() => this.engine.refreshReplayWait(head !== null));
-          return;
-        }
+      const head = this.scriptRunLimit();
+      if (head === undefined) {
+        replayedTo = undefined;
+        const closed = this.replayHead() !== null;
+        untracked(() => {
+          if (!this.returningFocus && !this.replayingTrade()) this.moveSavedCalculations();
+          this.engine.refreshReplayWait(closed);
+        });
+        return;
       }
       untracked(() => {
         // A selected trade plays entirely from held data. The information cut
@@ -4312,6 +4320,7 @@ export class ChartAnalysisPageComponent {
         // Return restores the held runs with the candles. A display
         // action must not schedule a fresh Pine run at the restored head.
         if (this.returningFocus) return;
+        this.moveSavedCalculations();
         const resumed = waiting ? this.engine.resumeAfterClose() : null;
         this.rerunScripts((r) => !resumed?.has(r.item.key) && (r.until ?? null) !== head);
       });
@@ -4917,7 +4926,12 @@ export class ChartAnalysisPageComponent {
   // lands, the main row can still hold a result from before the grant.
   private recoveryCalculations?: WeakMap<
     ChartScriptItem,
-    { item: ChartScriptItem; series: SeriesId | null; basis: ScriptBasis }
+    {
+      item: ChartScriptItem;
+      series: SeriesId | null;
+      basis: ScriptBasis;
+      until: number | null | undefined;
+    }
   >;
   private savedRefresh?: WeakSet<WorkspaceScript>;
 
@@ -4974,11 +4988,15 @@ export class ChartAnalysisPageComponent {
     values: ScriptInputValues,
   ): boolean {
     const attempt = this.recoveryCalculations?.get(item);
+    if (!attempt) return false;
+    const head = this.scriptRunLimit();
+    // Forward playback can finish the shorter run and catch up through
+    // the scheduler. Rewind, entry and exit invalidate the old boundary.
     if (
-      !attempt ||
-      (attempt.series?.symbol === this.symbol() &&
-        attempt.series.resolution === this.resolution() &&
-        attempt.basis === (this.chartBasis() ?? 'standard'))
+      attempt.series?.symbol === this.symbol() &&
+      attempt.series.resolution === this.resolution() &&
+      attempt.basis === (this.chartBasis() ?? 'standard') &&
+      (attempt.until === head || (head != null && attempt.until != null && attempt.until < head))
     )
       return false;
     if (this.waitingPine || !this.navigationReader()) {
@@ -5007,6 +5025,7 @@ export class ChartAnalysisPageComponent {
       item: latest,
       series: { symbol: this.symbol(), resolution: this.resolution() },
       basis: this.chartBasis() ?? 'standard',
+      until: this.scriptRunLimit(),
     });
     this.runScript(latest, values, true);
   }
