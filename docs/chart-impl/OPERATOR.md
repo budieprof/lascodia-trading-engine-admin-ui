@@ -497,3 +497,26 @@ Independent review, by reading. Paths are under `src/app/features/chart-analysis
    - Rule: use the held chart's own interval. Test it with no recording loaded, failing without the fix.
 
 Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
+
+## 2026-12-27 10:20 · review of 686af3c0..52faffdc (binding for the next turn; do not interrupt the running turn)
+
+Independent review of 686af3c0..52faffdc, by reading. Paths are under `src/app/features/chart-analysis/`; line numbers at `52faffdc`.
+
+**Accepted:** `b3b4abef`, `434a6396`, `a1a72db1`, `2732307c`, `058774db`, `8cd849ee`, `66749807`. The 09:53 items 1, 2 and 3 are closed. `d0399b9d` is accepted only together with `2732307c` and `66749807`. **Held: `b5835298`**, because of item 1 below. New commits only; do not rewrite history.
+
+1. **Required before `b5835298` ships: recovery of a one-minute close that never arrives has no end.** `finishMinuteRecovery` in `pages/chart-analysis-page/chart-session-store.ts` (line 715) keeps `pendingMinutes` while a tick-only minute lies before a stored one. If the engine never stores that minute, the chart reads every visible minute from the same cursor, and each read is larger than the last (about 960 rows after 8 hours).
+   - Rule: after three successful reads that leave `lastStored` unchanged, drop the pending recovery. Keep the tick-only bar as provisional; never mark it confirmed. Failed or null reads do not count. Progress of the cursor, a new Return, a tab return or a reconnect starts a new count. No new timer.
+   - Tests, failing without the fix: minute 5001 never arrives while later minutes do: after the third such read, further polls send nothing, and live prices and later stored bars stay correct. Controls: 5001 arrives on the third read and is filled in; failed reads between do not use up the count; a reconnect afterwards reads again.
+
+2. **Tick replay can show the future inside the first loaded bar.** Older than these commits. With Ticks on, go to a bookmark, or to the previous decision or fill, that lies inside the first loaded bar. A bookmark made in bar mode on that bar is enough, because it stores the bar's open.
+   - Cause: `cursorAt` in `replay/replay-controller.ts` (line 154) finds no closed bar, but `clampCursor` makes it one. `closedHead` is then the whole first bar, and Pine runs to its final close. `tickReplayView` in `replay/tick-replay.ts` (lines 228 and 235) draws the complete stored bar until the first tick is loaded, and keeps it if the recording fails or is empty. Turning Ticks off there also shows the whole bar. The information cut itself is correct.
+   - Rule: at a tick head with no closed bar there is no closed head. Draw only the part folded from ticks, or nothing. Pine shows no result there. Turning Ticks off must not reveal the unfinished bar without the user stepping forward. Bar mode keeps its minimum of one bar.
+   - Tests, failing without the fix: head inside the first bar with the recording pending, failed, empty and loaded; visible candle, closed head and Pine head; the same across Focus and Return; Ticks off from there.
+
+3. **Tick replay can show the future while another interval loads.** Older than these commits, found by reading. `view` (line 165) and `cursor` (line 150) in `replay/replay-controller.ts` use the newly selected interval while the previous interval's bars are still held. On 1h at 10:40 in tick replay, switch to 15m: the held 10:00 bar counts as closed at 10:15 and is drawn complete, up to 11:00, until the 15m bars arrive, and it stays if that load fails. `8cd849ee` corrects only the saved Focus state.
+   - Rule: bar ends in replay always use the interval of the bars held (`barsFor`), in `view`, `cursor`, `closedHead` and the replay anchor taken in `reload`.
+   - Test, failing without the fix: 1h to 15m at 10:40, load pending and load failed: the 10:00 bar is never complete and the closed head stays 09:00. Control: 15m to 1h.
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
+
+Order: item 1, then 3, then 2.
