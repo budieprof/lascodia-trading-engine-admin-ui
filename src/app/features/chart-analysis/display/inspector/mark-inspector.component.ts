@@ -6,7 +6,7 @@ import {
   inject,
   input,
   output,
-  signal,
+  linkedSignal,
   viewChild,
   type ElementRef,
 } from '@angular/core';
@@ -136,25 +136,39 @@ import {
           @if (pinned()) {
             <footer>
               @if (row.strategyId !== undefined && canReadStrategies()) {
-                <button type="button" class="btn btn-sm" (click)="isolate.emit(row.strategyId)">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  (click)="active() && canReadStrategies() && isolate.emit(row.strategyId)"
+                >
                   Only this strategy
                 </button>
               }
               @if (filtered()) {
-                <button type="button" class="btn btn-sm" (click)="showAll.emit()">Show all</button>
+                <button type="button" class="btn btn-sm" (click)="active() && showAll.emit()"
+                  >Show all</button
+                >
               }
               @if (canInspect()?.(row.id)) {
-                <button type="button" class="btn btn-sm" (click)="inspect.emit(row.id)">
+                <button type="button" class="btn btn-sm" (click)="active() && inspect.emit(row.id)">
                   Open trade inspector
                 </button>
               }
               @if (canReplay()?.(row.id)) {
-                <button type="button" class="btn btn-sm" (click)="replayTrade.emit(row.id)">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  (click)="active() && replayTrade.emit(row.id)"
+                >
                   Replay this trade
                 </button>
               }
               @if (row.tester; as tester) {
-                <button type="button" class="btn btn-sm" (click)="tradeDetail.emit(tester)">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  (click)="active() && tradeDetail.emit(tester)"
+                >
                   Open in trade detail
                 </button>
               }
@@ -260,6 +274,7 @@ export class MarkInspectorComponent {
   readonly box = input.required<Rect>();
   protected readonly scrollArea = computed(() => inspectorScrollArea(this.box()));
   readonly page = input.required<InspectorPage>();
+  readonly currentPage = input<((page: InspectorPage) => boolean) | null>(null);
   readonly pinned = input(false);
   readonly filtered = input(false);
   readonly dismiss = output<void>();
@@ -274,15 +289,19 @@ export class MarkInspectorComponent {
   readonly inspect = output<string>();
   readonly canReplay = input<((id: string) => boolean) | null>(null);
   readonly replayTrade = output<string>();
+  protected active(): boolean {
+    return this.pinned() && (this.currentPage()?.(this.page()) ?? true);
+  }
+
   protected inspectRow(event: Event, id: string): void {
     if (!this.canInspect()?.(id)) return;
     event.preventDefault();
     event.stopPropagation();
     const key = event as KeyboardEvent;
-    if (!key.repeat && !key.isComposing) this.inspect.emit(id);
+    if (!key.repeat && !key.isComposing && this.active()) this.inspect.emit(id);
   }
 
-  protected readonly notice = signal('');
+  protected readonly notice = linkedSignal({ source: this.page, computation: (): string => '' });
 
   private readonly closeButton = viewChild<ElementRef<HTMLButtonElement>>('closeButton');
 
@@ -297,21 +316,26 @@ export class MarkInspectorComponent {
   }
 
   protected goToPage(index: number): void {
+    if (!this.active()) return;
     this.returnToTop();
     this.changePage.emit(index);
   }
 
   protected focusRow(id: string): void {
+    if (!this.active()) return;
     this.returnToTop();
     this.focusMark.emit(id);
   }
 
   protected async copy(row: InspectorRow): Promise<void> {
+    if (!this.active()) return;
+    const page = this.page();
     try {
       await navigator.clipboard.writeText(row.recordId);
-      this.notice.set('Copied ID ' + row.recordId);
+      if (this.page() === page && this.active()) this.notice.set('Copied ID ' + row.recordId);
     } catch {
-      this.notice.set('Copy unavailable. ID ' + row.recordId);
+      if (this.page() === page && this.active())
+        this.notice.set('Copy unavailable. ID ' + row.recordId);
     }
   }
 }

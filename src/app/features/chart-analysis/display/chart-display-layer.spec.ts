@@ -177,10 +177,11 @@ function pinnedTester() {
     },
   } as unknown as TesterSource;
   const id = 'tester:mine:9:7';
-  layer.update({ ...data, tester }, [], 1);
+  const input = { ...data, tester };
+  layer.update(input, [], 1);
   layer.inspectTester(tester.key, [7], view.cut - 3000);
   expect(layer.inspection()?.page.rows[0].tester).toEqual({ scriptKey: tester.key, tradeIndex: 7 });
-  return { ...fixture, id, tester };
+  return { ...fixture, id, tester, input };
 }
 
 function clusterCentre(ctx: RecordingContext) {
@@ -471,6 +472,50 @@ describe('readable price pane', () => {
     layer.update({ ...data, tester, strategiesReadable: false }, [], 1);
     expect(layer.record(id)).toBeUndefined();
     expect(layer.announcement()).toBe('');
+    layer.destroy();
+  });
+
+  it('limits row actions to the current pin and keeps explicit Focus restoration separate', () => {
+    const { layer, key } = setup();
+    const first = 'paper:paper:7001:entry',
+      second = 'paper:paper:7002:entry';
+    key('BracketRight');
+    key('Enter');
+    layer.focus(first);
+    expect(layer.record(first)).toBe(data.records.get(first));
+    expect(layer.record(second)).toBeUndefined();
+    layer.focus(second);
+    expect(layer.inspection()?.focus).toBe(first);
+    layer.update({ ...data, context: 'new owner' }, [], 1);
+    layer.focus(first);
+    expect(layer.inspection()).toBeNull();
+    expect(layer.record(first)).toBeUndefined();
+    layer.restore(first);
+    expect(layer.inspection()?.focus).toBe(first);
+    layer.destroy();
+  });
+
+  it('rejects detail actions as soon as the cut moves, before the next display update', () => {
+    const { layer, id, tester, view, input } = pinnedTester();
+    const page = layer.inspection()!.page;
+    expect(layer.currentPage(page, input)).toBe(true);
+    view.cut = tester.strategy.report.trades[0].exitTime!;
+    expect(layer.record(id)).toBeUndefined();
+    expect(layer.currentPage(page, input)).toBe(false);
+    layer.destroy();
+  });
+
+  it('rejects the old page between a same-ID correction and the next DOM paint', () => {
+    const { layer, key } = setup();
+    key('BracketRight');
+    key('Enter');
+    const old = layer.inspection()!.page;
+    const next = { ...data, records: new Map(data.records) };
+    expect(layer.currentPage(old, data)).toBe(true);
+    expect(layer.currentPage(old, next)).toBe(false);
+    layer.update(next, [], 1);
+    expect(layer.currentPage(old, next)).toBe(false);
+    expect(layer.currentPage(layer.inspection()!.page, next)).toBe(true);
     layer.destroy();
   });
 

@@ -475,9 +475,11 @@ export class ChartDisplayLayer {
   /** The first row is the one shown and announced in a keyboard preview.
    * A cluster's representative can be a different fill (usually the newest).
    * Never use a stale id after a hover, series change or filter update. */
-  focusedTrade(): InspectorRecord | undefined {
+  focusedTrade(data: ChartDisplayData | null = this.data): InspectorRecord | undefined {
     const preview = this.inspection();
     if (
+      data !== this.data ||
+      this.host.cut() !== this.cutMs ||
       !this.keyboardId ||
       this.hoverId ||
       this.historyPending ||
@@ -748,6 +750,7 @@ export class ChartDisplayLayer {
   }
 
   focus(id: string): void {
+    if (!this.record(id)) return;
     const tester = this.inspection()?.tester;
     this.show(inspectorPage([id], tester?.rows ?? this.data.records, this.context()), [id], true, {
       focus: id,
@@ -766,9 +769,36 @@ export class ChartDisplayLayer {
     );
   }
 
-  /** P1-INSP: the inspector record behind a mark id — the open Strategy Tester rows first, then the chart's records. */
+  /** Focus mode restores a saved selection explicitly. A delayed row action
+   * may never take this path, even if another account reused its mark id. */
+  restore(id: string | null): void {
+    this.close(false);
+    if (!id || !this.data?.records.has(id)) return;
+    this.show(inspectorPage([id], this.data.records, this.context()), [id], true, { focus: id });
+  }
+
+  /** Check both sides of the host effect. An input can change before update()
+   * runs, and a button can outlive its page until the next DOM render. */
+  currentPage(page: InspectorPage, data: ChartDisplayData | null): boolean {
+    const current = this.inspection();
+    return (
+      !!current?.pinned &&
+      current.page === page &&
+      data === this.data &&
+      this.cutMs === this.host.cut() &&
+      (!current.tester || current.tester.current(this.data.tester, this.cutMs))
+    );
+  }
+
   record(id: string): InspectorRecord | undefined {
-    return (this.inspection()?.tester?.rows ?? this.data?.records)?.get(id);
+    const current = this.inspection();
+    if (
+      !current?.pinned ||
+      this.host.cut() !== this.cutMs ||
+      !current.page.rows.some((row) => row.id === id)
+    )
+      return undefined;
+    return (current.tester?.rows ?? this.data.records).get(id);
   }
 
   close(restore = true): void {
