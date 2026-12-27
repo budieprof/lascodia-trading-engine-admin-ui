@@ -1928,6 +1928,9 @@ export class ChartAnalysisPageComponent {
       context: JSON.stringify([display.context, this.readerIdentity(), this.informationCut()]),
       permissions: this.displayAuth.permissions(),
       records: display.records,
+      paper: this.paperTrades(),
+      closed: this.closedPositions(),
+      timeline: this.tradeTimeline.data()?.fills,
       run: display.tester ? this.strategyRun() : null,
     };
   });

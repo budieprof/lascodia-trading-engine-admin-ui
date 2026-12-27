@@ -4,6 +4,8 @@ import type { ChartTrade } from '../../scripts/chart-script.model';
 import type { InspectorRecord } from '../inspector/inspector-model';
 import type { TradeInspectorSubject } from './trade-inspector.types';
 import { tradeInspectorSelection } from './trade-inspector-selection';
+import { DENSE_PAPER } from '../../overlays/__fixtures__/eurusd-h1-dense';
+import { CLOSED_POSITION, TIMELINE } from './trade-inspector.fixtures';
 
 function setup() {
   const row = {
@@ -61,6 +63,50 @@ it('keeps the same dock across an identical poll but drops a correction with the
   expect(subject()).toBeNull();
   expect(detail()?.run).toBe(scope.run);
 });
+
+it.each(['paper', 'closed', 'timeline'])(
+  'expires the dock on a %s correction outside the marker fields',
+  (source) => {
+    const { scope, row } = setup();
+    const paper = { ...DENSE_PAPER[0], stopLoss: 1.112 };
+    const timeline = TIMELINE.fills[1];
+    const initial = {
+      ...scope,
+      paper: [paper],
+      closed: [CLOSED_POSITION],
+      timeline: [timeline],
+    };
+    const read = signal(initial);
+    const selection = tradeInspectorSelection(read);
+    const subject: TradeInspectorSubject = {
+      source: source === 'paper' ? 'paper' : 'account',
+      markId: row.mark.id,
+      symbol: 'EURUSD',
+      ...(source === 'paper'
+        ? { paper, paperExecutionId: paper.id }
+        : source === 'closed'
+          ? { accountId: 17, positionId: CLOSED_POSITION.id }
+          : { timelineFillId: timeline.id, orderId: timeline.orderId }),
+    };
+    selection.subject.set(subject);
+    read.set({
+      ...initial,
+      paper: [{ ...paper }],
+      closed: [{ ...CLOSED_POSITION }],
+      timeline: [{ ...timeline }],
+    });
+    expect(selection.subject()).toBe(subject);
+    read.set({
+      ...initial,
+      paper: source === 'paper' ? [{ ...paper, stopLoss: 1.115 }] : [paper],
+      closed: source === 'closed' ? [{ ...CLOSED_POSITION, openOrderId: 34 }] : [CLOSED_POSITION],
+      timeline: source === 'timeline' ? [{ ...timeline, orderId: 35 }] : [timeline],
+    });
+    expect(selection.subject()).toBeNull();
+    read.set(initial);
+    expect(selection.subject()).toBeNull();
+  },
+);
 
 it('never restores a withdrawn record on a late return', () => {
   const { scope, read, subject } = setup();

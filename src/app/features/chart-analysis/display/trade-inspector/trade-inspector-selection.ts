@@ -1,5 +1,8 @@
 import { linkedSignal } from '@angular/core';
 import { structuralEqual } from '@core/signals/structural-equal';
+import type { PaperChartTradeDto } from '@core/services/paper-trading.service';
+import type { ParityTimelineFill } from '@features/scripting/api/scripting-api.types';
+import type { ChartPosition } from '../../overlays/trade-layer';
 import type { ChartTrade } from '../../scripts/chart-script.model';
 import type { InspectorRecord } from '../inspector/inspector-model';
 import type { TradeInspectorSubject } from './trade-inspector.types';
@@ -8,7 +11,32 @@ interface InspectorScope<Run> {
   context: string;
   permissions: readonly string[];
   records: ReadonlyMap<string, InspectorRecord>;
+  paper?: readonly PaperChartTradeDto[];
+  closed?: readonly ChartPosition[];
+  timeline?: readonly ParityTimelineFill[];
   run: Run | null;
+}
+
+/** A changed stop or opening order can invalidate the investigation without
+ * changing a single plotted value. Compare only the selected source row. */
+function selectedRow<Run>(scope: InspectorScope<Run>, subject: TradeInspectorSubject) {
+  if (subject.timelineFillId)
+    return scope.timeline?.find((fill) => fill.id === subject.timelineFillId);
+  if (subject.paperExecutionId != null)
+    return scope.paper?.find((row) => row.id === subject.paperExecutionId);
+  if (subject.positionId != null && scope.closed) {
+    const paper = scope.records.get(subject.markId ?? '')?.mark.sourceClass === 'paper';
+    for (let i = scope.closed.length - 1; i >= 0; i--) {
+      const row = scope.closed[i];
+      if (
+        row.id === subject.positionId &&
+        row.tradingAccountId === subject.accountId &&
+        !!row.isPaper === paper
+      )
+        return row;
+    }
+  }
+  return undefined;
 }
 
 function sameAccess<Run>(a: InspectorScope<Run>, b: InspectorScope<Run>): boolean {
@@ -38,7 +66,8 @@ export function tradeInspectorSelection<Run>(read: () => InspectorScope<Run> | n
       if (value.tester) return next.run && next.run === source.run ? value : null;
       const id = value.markId;
       if (!id || !next.records.has(id)) return null;
-      return structuralEqual(source.records.get(id), next.records.get(id)) ? value : null;
+      if (!structuralEqual(source.records.get(id), next.records.get(id))) return null;
+      return structuralEqual(selectedRow(source, value), selectedRow(next, value)) ? value : null;
     },
   });
   return { detail, subject };
