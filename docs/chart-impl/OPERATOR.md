@@ -1166,3 +1166,39 @@ The fixture changes in 58825add are approved for step 4, after items 40 to 42 ar
 Condition: only the setup and that argument change. Every existing assertion and expected value stays as it is. If one must change, report it before editing.
 
 If step 4 code has already been started, keep it uncommitted and out of the correction commit. The driver may pause after this turn for a measurement on this computer; continue with items 40 to 42 when it resumes.
+
+## Review of the step 3 corrections (27 December 2026)
+
+Reviewed by reading: 10ba6143. Items 40, 41 and 42 are closed. No existing
+assertion or read count changed. Step 4 may start.
+
+Step 4 also takes in the following two points.
+
+43. Reload during an open save read can calculate twice.
+resumeSavedScript now joins an entry that is still reading when the row has a
+failed recovery calculation. The notification of that entry still has the same
+row as `main`, with `calculating` set. When the answer arrives, the
+notification and the recovery both call calculateSavedScript. The first
+request is cancelled and the same text is sent again.
+Required: one consumer per row. When the recovery joins the read, it takes
+over the row from the notification, as moveSavedCalculation already does.
+Linked panes keep their own share of the answer. In step 4 this should follow
+from the single state on the row.
+Test, red first on 10ba6143: save 1 is read and its calculation is open. Save
+2 arrives and its read stays open. Calculation 1 fails. Reload on the same
+series, then answer save 2 while the new calculation stays open. Expect one
+read for save 2, exactly one new calculation with the newest text, and no
+cancelled request. Also with a linked pane that has other inputs: one
+calculation of its own.
+
+Specs to run on the step 4 commit: besides the six from the correction, also
+editor, strategy, chart-panels, workspace-sync and chart-undo-controller.
+Their last logged runs are older than 10ba6143.
+
+Unchanged for step 4: the approved fixture changes from 58825add under their
+condition, and discarding an entry when its last user is removed. The draft
+in tmp/chart81-step4-start.patch predates 10ba6143. Compare it with the
+current source before using any of it. waitForCandles, suspendMain and
+retryFailed must keep the behaviour reviewed here.
+
+Next assignment: step 4 with item 43. Report for review before step 5.
