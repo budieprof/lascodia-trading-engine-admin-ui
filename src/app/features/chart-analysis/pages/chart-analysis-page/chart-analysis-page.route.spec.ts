@@ -15,7 +15,7 @@ import { ChartSessionStore, type ChartSessionFeed } from './chart-session-store'
 
 type Page = ChartAnalysisPageComponent & Record<string, any>;
 
-function setup(url: { tf?: string } = {}) {
+function setup(url: { tf?: string } = {}, readable = false) {
   const feed = {
     invalidate: vi.fn(),
     getBars: vi.fn(() => new Promise(() => undefined)),
@@ -25,15 +25,22 @@ function setup(url: { tf?: string } = {}) {
   };
   const router = { navigate: vi.fn(() => Promise.resolve(true)) };
   // US02b: the main series (symbol, timeframe, load state, requested series) is the page's ChartSessionStore.
+  const p = Object.create(ChartAnalysisPageComponent.prototype) as Page;
   const session = new ChartSessionStore({
+    recovery: readable
+      ? {
+          scope: () => p['recoveryScope'](),
+          live: () => !p.replayActive(),
+          failed: (error: unknown) => p['recoveryFailed'](error),
+        }
+      : undefined,
     feed: feed as unknown as ChartSessionFeed,
-    host: () => null,
+    host: () => (readable ? p['host']() : null),
     replay: () => ({ shift: () => undefined }),
     loadEvents: () => undefined,
     extendCompareBars: () => Promise.resolve(),
   });
   const facts = signal({ resolving: false, assetClass: 'Fx' });
-  const p = Object.create(ChartAnalysisPageComponent.prototype) as Page;
   Object.assign(p, {
     session,
     symbol: session.symbol,
@@ -222,7 +229,7 @@ describe('chart page — one load per symbol switch', () => {
 
 describe('C26 main candle selection', () => {
   function controlled() {
-    const { p, feed } = setup();
+    const { p, feed } = setup({}, true);
     const account = signal('7');
     const identity = signal('org1');
     const requests = new RequestSequencer();
@@ -236,6 +243,9 @@ describe('C26 main candle selection', () => {
     p.resolution.set('240');
     Object.assign(p, {
       readability: true,
+      destroyRef: { destroyed: false },
+      displayAuth: { isAuthenticated: () => true, hasPermission: () => true },
+      candleAccessVersion: 0,
       candleRequests: requests,
       readerIdentity: identity,
       exportReader: signal(''),
@@ -249,6 +259,112 @@ describe('C26 main candle selection', () => {
     return { p, feed, pending, account, identity, refusal, historyLoaded, requests };
   }
   const bars = [{ time: 1000, open: 1, high: 3, low: 1, close: 2, volume: 1 }];
+
+  it.each(['history', 'session', 'minute'])(
+    'blocks review after a current %s denial through retry until fresh bars arrive',
+    async (channel) => {
+      const { p, pending, feed, refusal } = controlled();
+      const denied = new ScriptingApiError('Venue unavailable', '-403-entitlement');
+      Object.assign(feed, {
+        sessionTail: vi.fn().mockRejectedValue(denied),
+        minuteBarsSince: vi.fn().mockRejectedValue(denied),
+      });
+      if (channel === 'minute') p.resolution.set('1');
+      const initial = p.reload();
+      pending[0].resolve({ bars });
+      await initial;
+      expect(p['recoveryScope']()).toBe(p['candleScope']());
+      const recover = channel === 'history' ? p.loadOlder() : p.session.syncFormingBars(true);
+      if (channel === 'history') pending[1].reject(denied);
+      await recover;
+      expect(p['exportReader']()).toBe('');
+      expect(p['recoveryScope']()).toBeNull();
+      expect(p.error()).toBe('Venue unavailable');
+      expect(refusal()).toBe('Venue unavailable');
+      expect(p.loading()).toBe(false);
+      expect(p.session.bars()).toBe(bars);
+      const retry = p.reload();
+      expect(p['exportReader']()).toBe('');
+      pending.at(-1)!.resolve({ bars });
+      await retry;
+      expect(p['exportReader']()).toBe('org1');
+      expect(p.error()).toBeNull();
+      expect(refusal()).toBeNull();
+    },
+  );
+
+  it('does not label a transport error or a superseded refusal as lost access', async () => {
+    const { p, pending, refusal, account } = controlled();
+    const initial = p.reload();
+    pending[0].resolve({ bars });
+    await initial;
+    const network = p.loadOlder();
+    pending[1].reject(new Error('offline'));
+    await network;
+    expect(p['exportReader']()).toBe('org1');
+    const late = p.loadOlder();
+    account.set('8');
+    pending[2].reject({ status: 403 });
+    await late;
+    expect(p['exportReader']()).toBe('org1');
+    expect(p.error()).toBeNull();
+    expect(refusal()).toBeNull();
+  });
+
+  it.each(['authentication', 'permission'])(
+    'rechecks %s at delivery and before a retry, without an extra request',
+    async (kind) => {
+      const { p, pending, feed } = controlled();
+      const request = p.reload();
+      Object.assign(p, {
+        displayAuth: {
+          isAuthenticated: () => kind !== 'authentication',
+          hasPermission: () => kind !== 'permission',
+        },
+      });
+      pending[0].resolve({ bars });
+      await request;
+      expect(p.session.bars()).toEqual([]);
+      expect(p['exportReader']()).toBe('');
+      expect(p.loading()).toBe(false);
+      await p.reload();
+      expect(feed.getBars).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('revoking market data during a load prevents a late success even after permission returns', async () => {
+    const { p, pending, historyLoaded } = controlled();
+    const initial = p.reload();
+    pending[0].resolve({ bars });
+    await initial;
+    const refresh = p.reload();
+    p['revokeCandleAccess']();
+    pending[1].resolve({ bars: [{ ...bars[0], close: 100 }] });
+    await refresh;
+    expect(p['exportReader']()).toBe('');
+    expect(p.loading()).toBe(false);
+    expect(p.session.bars()).toBe(bars);
+    expect(historyLoaded).toHaveBeenCalledTimes(2);
+  });
+
+  it('cannot revive refused candles with the Focus return callback', async () => {
+    const { p, pending, refusal } = controlled();
+    const initial = p.reload();
+    pending[0].resolve({ bars });
+    await initial;
+    const restore = p['holdCandleReader']();
+    const older = p.loadOlder();
+    pending[1].reject({ status: 403 });
+    await older;
+    expect(p.error()).toMatch(/access/i);
+    expect(refusal()).toBeNull();
+    const next = p.reload();
+    pending[2].resolve({ bars });
+    await next;
+    expect(p['exportReader']()).toBe('org1');
+    restore();
+    expect(p['exportReader']()).toBe('');
+  });
 
   it('rejects a late A success and B error after switching A → B → A, including loading cleanup', async () => {
     const { p, pending, historyLoaded, feed } = controlled();

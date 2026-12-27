@@ -1,6 +1,6 @@
 import { Injectable, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom, fromEvent, takeUntil, type Observable } from 'rxjs';
-import { isEntitlementRefusal } from '@core/market-data/entitlement-refusal';
+import { candleDenial } from './candle-access';
 import { MarketDataService } from '@core/services/market-data.service';
 import { ScriptingService } from '@core/services/scripting.service';
 import type { CandleDto } from '@core/api/api.types';
@@ -339,7 +339,8 @@ export class CandleFeedService {
         filter: { symbol, timeframe: 'M1', to: new Date(now).toISOString() },
       }),
       signal,
-    ).catch(() => null);
+    ).catch((error: unknown) => recoveryFailure(error, signal));
+    if (signal && !signal.aborted && candleDenial(res)) throw res;
     if (signal?.aborted || !res?.status || !res.data) return null;
 
     const all = (res.data.data ?? []).map(toBar).filter((b) => Number.isFinite(b.time));
@@ -426,11 +427,11 @@ export class CandleFeedService {
       }),
       signal,
     ).catch((e: unknown) => {
-      if (signal && isEntitlementRefusal(e)) throw e;
+      if (signal && candleDenial(e)) throw e;
       throw e instanceof Error && e.message ? e : new Error('the engine could not be reached');
     });
     signal?.throwIfAborted();
-    if (signal && isEntitlementRefusal(res)) throw res;
+    if (signal && candleDenial(res)) throw res;
     if (!res?.status || !res.data)
       throw new Error(res?.message || 'the engine refused the candle request');
 
@@ -517,7 +518,7 @@ export class CandleFeedService {
       null,
       tailCount(resolution, sinceMs, Date.now()),
       signal,
-    ).catch(() => null);
+    ).catch((error: unknown) => recoveryFailure(error, signal));
     if (signal?.aborted) return null;
     if (bars?.length)
       this.mergeIntoCache(
@@ -667,6 +668,11 @@ export function toSessionBar(b: ChartBarDto): SessionBar {
   };
   if (Number.isFinite(b.tc) && b.tc > b.t) bar.closeTime = b.tc;
   return bar;
+}
+
+function recoveryFailure(error: unknown, signal?: AbortSignal): null {
+  if (signal && !signal.aborted && candleDenial(error)) throw error;
+  return null;
 }
 
 /** A switched-away main chart releases its HTTP read. Check again before

@@ -8,6 +8,7 @@ import { PAGE_BARS } from './chart-page.config';
 export interface CandleRecovery {
   scope: () => string | null;
   live: () => boolean;
+  failed: (error: unknown) => void;
 }
 
 /** What the pager reads and writes on the chart page (accessors, so it can be built before the page's fields). */
@@ -113,9 +114,9 @@ export class ChartHistoryPager {
           void d.extendCompareBars(next[0].time);
         }
       }
-    } catch {
-      // The engine refused or could not be reached: the history stays as it is, and the next
-      // scroll to the left edge asks again.
+    } catch (error) {
+      // A transient failure leaves history intact. Only the current selection can lose access.
+      if (current()) d.recovery?.failed(error);
     } finally {
       if (this.pending === request) {
         this.pending = undefined;

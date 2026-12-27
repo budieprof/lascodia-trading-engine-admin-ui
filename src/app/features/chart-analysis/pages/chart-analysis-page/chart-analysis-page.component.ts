@@ -48,7 +48,7 @@ import {
   sourceIdentity,
 } from '../../scripts/diagnostics';
 import { askName, confirmDelete } from '../../dialog/chart-dialogs';
-import { entitlementRefusalMessage } from '@core/market-data/entitlement-refusal';
+import { candleDenial } from '../../datafeed/candle-access';
 import { RequestSequencer } from '../../datafeed/quality/request-sequencer';
 import { dataQuality, type DataQuality } from '../../datafeed/quality/data-quality';
 import { knownDailyBreakFor, MissingIntervalsMemo } from '../../datafeed/quality/missing-intervals';
@@ -180,7 +180,7 @@ import {
   savedIdOfKey,
   type ChartScriptChanged,
 } from '../../scripts/script-changes';
-import { ScriptingApiError, ScriptingService } from '@core/services/scripting.service';
+import { ScriptingService } from '@core/services/scripting.service';
 import type { ScriptSessionFrame, StrategyScriptRevisionField } from '@core/api/scripting.types';
 import {
   ChartScriptAlertFormComponent,
@@ -902,6 +902,7 @@ export class ChartAnalysisPageComponent {
       ? {
           scope: () => this.recoveryScope(),
           live: () => !this.replayActive() && !document.hidden,
+          failed: (error) => this.recoveryFailed(error),
         }
       : undefined,
     feed: this.feed,
@@ -1687,6 +1688,7 @@ export class ChartAnalysisPageComponent {
   private candleAbort?: AbortController;
   private readonly candleRefusal = signal<string | null>(null);
   private readonly exportReader = signal('');
+  private candleAccessVersion = 0;
   private readonly liveSourceId = signal<string | null>(null);
   private readonly quoteDelay = signal<number | null>(null);
   readonly strategiesOnChart = this.readability ? strategyCatalogueFor(this.liveSymbol) : null;
@@ -3158,12 +3160,14 @@ export class ChartAnalysisPageComponent {
           }
           this.candleRequests.select(scope);
           this.candleAbort?.abort();
-          this.candleRefusal.set(null);
         }
       }
       if (!this.returningFocus) untracked(() => this.loadTradingOverlays());
     });
     if (this.readability) {
+      effect(() => {
+        if (!this.canReadCandles()) untracked(() => this.revokeCandleAccess());
+      });
       effect(() => {
         if (this.replayActive()) untracked(() => this.session.cancelLiveRecovery());
       });
@@ -4026,6 +4030,10 @@ export class ChartAnalysisPageComponent {
     // A series comparison alone admits a late A after A → B → A, or
     // an older refresh of A. Guard successes, refusals and loading cleanup.
     const requests = this.candleRequests;
+    if (requests && !this.canReadCandles()) {
+      this.revokeCandleAccess();
+      return;
+    }
     requests?.select(this.candleScope());
     const ticket = requests?.begin('bars');
     if (ticket) {
@@ -4059,6 +4067,10 @@ export class ChartAnalysisPageComponent {
       );
       // Landing after a switch, these would go on screen under the next symbol's name.
       if (!current()) return;
+      if (ticket && !this.canReadCandles()) {
+        this.revokeCandleAccess();
+        return;
+      }
       this.session.acceptBars(symbol, resolution, bars);
       if (this.readability) this.exportReader.set(this.readerIdentity());
       // US04: a synthetic's legs seed its live price; its chip says how it was built.
@@ -4079,17 +4091,11 @@ export class ChartAnalysisPageComponent {
       }
     } catch (e) {
       if (current()) {
-        const refusal = ticket
-          ? entitlementRefusalMessage(
-              e instanceof ScriptingApiError ? { responseCode: e.code, message: e.message } : e,
-            )
-          : null;
-        if (ticket) this.candleRefusal.set(refusal);
+        if (ticket && this.recoveryFailed(e)) return;
         this.error.set(
-          refusal ??
-            (e instanceof Error && e.message
-              ? `Could not load candles: ${e.message}`
-              : 'Could not load candles.'),
+          e instanceof Error && e.message
+            ? `Could not load candles: ${e.message}`
+            : 'Could not load candles.',
         );
       }
     } finally {
@@ -4100,14 +4106,49 @@ export class ChartAnalysisPageComponent {
     }
   }
 
+  private canReadCandles(): boolean {
+    return (
+      this.displayAuth.isAuthenticated() &&
+      this.displayAuth.hasPermission(Permission.MarketdataRead)
+    );
+  }
+
+  private recoveryFailed(error: unknown): boolean {
+    const denial = candleDenial(error);
+    if (!denial) return false;
+    this.revokeCandleAccess(denial.entitlement);
+    return true;
+  }
+
+  private revokeCandleAccess(entitlement: string | null = null): void {
+    this.candleAccessVersion++;
+    this.exportReader.set('');
+    this.candleRefusal.set(entitlement);
+    this.error.set(entitlement ?? 'Candle access is unavailable. Reload when access returns.');
+    this.candleRequests?.dispose();
+    this.candleAbort?.abort();
+    this.session.cancelRecovery();
+    if (this.loading()) {
+      this.loading.set(false);
+      this.host()?.historyLoaded();
+    }
+  }
+
+  // A refusal while in Focus also invalidates the reader of the held bars,
+  // even if a different series loaded successfully in the meantime.
+  private holdCandleReader(): () => void {
+    const version = this.candleAccessVersion;
+    const reader = this.exportReader();
+    return () => this.exportReader.set(version === this.candleAccessVersion ? reader : '');
+  }
+
   private recoveryScope(): string | null {
     const reader = this.readerIdentity();
     const scope = this.candleScope();
     return !this.destroyRef.destroyed &&
       reader &&
       reader === this.exportReader() &&
-      this.displayAuth.isAuthenticated() &&
-      this.displayAuth.hasPermission(Permission.MarketdataRead) &&
+      this.canReadCandles() &&
       !this.candleRefusal() &&
       !this.error() &&
       this.candleRequests?.current === scope
@@ -5776,7 +5817,7 @@ export class ChartAnalysisPageComponent {
     const previousFilter = this.overlaySettings.previousStrategyFilter();
     const modeId = this.activeMode()?.id ?? null;
     const bars = this.bars(),
-      exportReader = this.exportReader(),
+      restoreReader = this.holdCandleReader(),
       start = this.session.historyStart(),
       runs = this.scriptRuns(),
       note = this.syntheticNote();
@@ -5839,7 +5880,7 @@ export class ChartAnalysisPageComponent {
         this.abortAllRuns('Returned from Focus.');
         this.scriptRuns.set(runs);
         this.session.resumeHeld(point.symbol, resolution, bars, start);
-        this.exportReader.set(exportReader);
+        restoreReader();
         const syn = parseSynthetic(point.symbol);
         const build = syn ? this.feed.syntheticBuildOf(point.symbol, resolution) : null;
         this.syntheticTicks.reset(syn, build?.lastA ?? null, build?.lastB ?? null);

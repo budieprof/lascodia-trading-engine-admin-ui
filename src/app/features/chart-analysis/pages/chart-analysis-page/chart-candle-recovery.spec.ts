@@ -42,6 +42,7 @@ function setup(readable = true) {
               ? JSON.stringify([access.account, access.reader, store.symbol(), store.resolution()])
               : null,
           live: () => !access.replay,
+          failed: vi.fn(),
         },
   });
   const held = [bar(2), bar(3)];
