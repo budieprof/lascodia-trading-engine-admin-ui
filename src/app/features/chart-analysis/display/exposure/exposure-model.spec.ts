@@ -7,6 +7,8 @@ import {
   DENSE_SYMBOL,
 } from '../../overlays/__fixtures__/eurusd-h1-dense';
 import { exposureSummary, type ExposureInputs } from './exposure-model';
+import { externalLines } from '../../overlays/trade-layer';
+import { externalInspectorRow } from '../inspector/inspector-model';
 
 const account = { id: 71, externalExposure: DENSE_EXTERNAL };
 const base: ExposureInputs = {
@@ -123,6 +125,55 @@ describe('exposure summary', () => {
     });
     expect(result).toMatchObject({ external: 1, elsewhere: 2, duplicateTickets: 1 });
     expect(result.externalEntries[0].accountId).toBe(72);
+  });
+
+  it('counts each external account and ticket once across the strip, entry lines and details', () => {
+    const [here, away] = DENSE_EXTERNAL.positions;
+    const positions = [here, { ...here, ticket: '9002' }, away, { ...away, ticket: '9003' }];
+    const rows = [71, 72].map((id) => ({ id, externalExposure: { ...DENSE_EXTERNAL, positions } }));
+    const original = JSON.stringify(rows);
+    const result = summary({
+      accountIds: [71, 72],
+      accounts: { kind: 'ready', rows },
+      showPositions: false,
+    });
+    expect(result).toMatchObject({
+      external: 2,
+      elsewhere: 2,
+      duplicateTickets: 4,
+      hiddenPositions: 3,
+    });
+    expect(result.messages).toContain('EXT 2 on EURUSD · 0.3 lots short');
+    expect(result.compact).toContain('EXT 2');
+    const lines = externalLines(result.externalEntries, DENSE_SYMBOL, () => true);
+    expect(lines.map((l) => l.overlayId)).toEqual(['external:71:9002', 'external:72:9002']);
+    for (const line of lines) {
+      expect(line.price).toBe(here.entryPrice);
+      const row = externalInspectorRow(line.external!, {
+        zone: 'UTC',
+        nowMs: DENSE_NOW,
+        strategiesReadable: false,
+      });
+      expect(row?.id).toBe(line.overlayId);
+      expect(row?.summary).toContain('0.15 lots');
+    }
+    expect(JSON.stringify(rows)).toBe(original);
+  });
+
+  it('keeps distinct long ticket strings and flags conflicting repeats without inventing a fill', () => {
+    const [here] = DENSE_EXTERNAL.positions;
+    const a = { ...here, ticket: '9007199254740992' };
+    const b = { ...here, ticket: '9007199254740993' };
+    const positions = [a, b, { ...a, volume: 1, entryPrice: 1.2 }];
+    const result = summary({
+      accounts: {
+        kind: 'ready',
+        rows: [{ id: 71, externalExposure: { ...DENSE_EXTERNAL, positions } }],
+      },
+    });
+    expect(result.externalEntries.map((e) => e.position)).toEqual([a, b]);
+    expect(result.duplicateTickets).toBe(1);
+    expect(result.warnings.join(' ')).toContain('conflicting');
   });
 
   it('never falls back to all accounts, including when no scope is available', () => {

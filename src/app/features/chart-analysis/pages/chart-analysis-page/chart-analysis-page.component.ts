@@ -75,6 +75,7 @@ import {
   effect,
   forwardRef,
   inject,
+  isDevMode,
   signal,
   untracked,
   viewChild,
@@ -3089,6 +3090,13 @@ export class ChartAnalysisPageComponent {
         }
         this.applyState(this.workspace.initialState, deepLink);
       });
+    if (this.readability && isDevMode()) {
+      const duplicates = computed(() => this.exposure()?.duplicateTickets ?? 0);
+      effect(() => {
+        const count = duplicates();
+        if (count) console.debug('Chart exposure · duplicate tickets skipped', count);
+      });
+    }
     // Trades & signals follow the header's account selection: switching account redraws the
     // positions, working orders and martingale rungs for that account only. Depend on the KEY —
     // accountIds() is rebuilt on the scope service's 30 s refresh and would loop — and keep the

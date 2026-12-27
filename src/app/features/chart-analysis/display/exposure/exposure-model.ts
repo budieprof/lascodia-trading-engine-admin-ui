@@ -195,12 +195,37 @@ export function exposureSummary(input: ExposureInputs): ExposureSummary {
         unknownAge = true;
         warnings.push('External snapshot age unknown · account #' + accountId);
       }
-      for (const position of snapshot.positions) {
+      // A ticket belongs to one account. Never coerce long broker strings
+      // to numbers, or collapse rows with an untrustworthy ticket.
+      const unique = new Map<string | number, ExternalBrokerPosition>();
+      let conflict = false;
+      for (const [index, position] of snapshot.positions.entries()) {
         const key = ticketKey(accountId, position.ticket);
         if (key && managed.has(key)) {
           duplicateTickets++;
           continue;
         }
+        const previous = key ? unique.get(key) : undefined;
+        if (previous) {
+          duplicateTickets++;
+          const sameSymbol = previous.symbol?.toUpperCase() === position.symbol?.toUpperCase();
+          conflict ||=
+            !sameSymbol ||
+            previous.side !== position.side ||
+            previous.volume !== position.volume ||
+            previous.entryPrice !== position.entryPrice;
+          // Keep one actual reported row. Prefer a drawable entry for this chart.
+          if (
+            position.symbol?.toUpperCase() !== symbol ||
+            (sameSymbol && Number.isFinite(previous.entryPrice))
+          )
+            continue;
+        }
+        unique.set(key ?? index, position);
+      }
+      if (conflict)
+        warnings.push('External exposure · conflicting ticket details for account #' + accountId);
+      for (const position of unique.values()) {
         if (position.symbol?.toUpperCase() === symbol) {
           entries.push({ accountId, position, asOfMs: snapshot.asOfMs, stale: old });
         } else elsewhere++;
