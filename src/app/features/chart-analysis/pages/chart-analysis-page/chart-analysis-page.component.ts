@@ -4043,11 +4043,13 @@ export class ChartAnalysisPageComponent {
       this.candleAbort = new AbortController();
       this.candleRefusal.set(null);
     }
-    // Preserve even the argument list for the legacy feed.
-    const cancellation: [AbortSignal] | [] = this.candleAbort ? [this.candleAbort.signal] : [];
     const current = () =>
       this.session.isCurrent(symbol, resolution) &&
       (!ticket || (requests!.isCurrent(ticket) && ticket.key === this.candleScope()));
+    // Preserve even the argument list for the legacy feed.
+    const cancellation: [AbortSignal, () => boolean] | [] = this.candleAbort
+      ? [this.candleAbort.signal, () => current() && this.canReadCandles()]
+      : [];
     this.session.beginLoad(symbol, resolution);
     // Drawings belong to a symbol AND timeframe, so the scope has to move with
     // the chart before any drawing is read or written.
@@ -4093,6 +4095,10 @@ export class ChartAnalysisPageComponent {
       }
     } catch (e) {
       if (current()) {
+        if (ticket && !this.canReadCandles()) {
+          this.revokeCandleAccess();
+          return;
+        }
         if (ticket && this.recoveryFailed(e)) return;
         this.error.set(
           e instanceof Error && e.message

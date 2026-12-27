@@ -180,7 +180,7 @@ export class CandleFeedService {
   /** {@link learnSession} requests in flight, by symbol. */
   private readonly learning = new Map<
     string,
-    { result: Promise<SessionSpec | null>; signal?: AbortSignal }
+    { result: Promise<SessionSpec | null>; signal?: AbortSignal; current?: () => boolean }
   >();
 
   /** `symbol`'s session, once the engine has reported it; null until then (or if it has none). */
@@ -234,22 +234,28 @@ export class CandleFeedService {
    * request, one daily bar, nothing forming — and remembers the answer for the page's life. A failure
    * is not remembered: the next switch to the symbol asks again.
    */
-  learnSession(symbol: string, signal?: AbortSignal): Promise<SessionSpec | null> {
+  learnSession(
+    symbol: string,
+    signal?: AbortSignal,
+    current?: () => boolean,
+  ): Promise<SessionSpec | null> {
     const key = symbol.toUpperCase();
     const known = this.sessionOf(key);
     if (known) return Promise.resolve(known);
     const pending = this.learning.get(key);
-    if (pending && !pending.signal?.aborted) return pending.result;
+    if (pending && !pending.signal?.aborted && pending.current?.() !== false) return pending.result;
     const result = firstCandleAnswer(
       this.scripting.chartBars({ symbol: key, timeframe: '1D', count: 1, includeForming: false }),
       signal,
     )
-      .then((res) => (signal?.aborted ? null : this.recordSession(key, res, '1D')))
+      .then((res) =>
+        signal?.aborted || current?.() === false ? null : this.recordSession(key, res, '1D'),
+      )
       .catch(() => null)
       .finally(() => {
         if (this.learning.get(key)?.result === result) this.learning.delete(key);
       });
-    this.learning.set(key, { result, signal });
+    this.learning.set(key, { result, signal, current });
     return result;
   }
 
@@ -367,12 +373,14 @@ export class CandleFeedService {
     toMs: number,
     countBack: number,
     signal?: AbortSignal,
+    current?: () => boolean,
   ): Promise<BarsResult> {
+    const guard: [() => boolean] | [] = current ? [current] : [];
     const [a, b] = await Promise.all([
-      this.getBars(spec.a, resolution, fromMs, toMs, countBack, signal),
-      this.getBars(spec.b, resolution, fromMs, toMs, countBack, signal),
+      this.getBars(spec.a, resolution, fromMs, toMs, countBack, signal, ...guard),
+      this.getBars(spec.b, resolution, fromMs, toMs, countBack, signal, ...guard),
     ]);
-    signal?.throwIfAborted();
+    checkSelection(signal, current);
     const build = syntheticBars(spec, a.bars, b.bars);
     this.syntheticBuilds.set(`${symbol.toUpperCase()}|${resolution}`, build);
     return { bars: build.bars, noData: a.noData || b.noData };
@@ -395,14 +403,24 @@ export class CandleFeedService {
     toMs: number,
     countBack: number,
     signal?: AbortSignal,
+    current?: () => boolean,
   ): Promise<BarsResult> {
-    signal?.throwIfAborted();
+    checkSelection(signal, current);
     // US04: a spread / ratio symbol is built from its legs' bars (compare/synthetic.ts).
     const synthetic = parseSynthetic(symbol);
     if (synthetic)
-      return this.getSyntheticBars(symbol, synthetic, resolution, fromMs, toMs, countBack, signal);
+      return this.getSyntheticBars(
+        symbol,
+        synthetic,
+        resolution,
+        fromMs,
+        toMs,
+        countBack,
+        signal,
+        current,
+      );
     if (isSessionResolution(resolution)) {
-      return this.getSessionBars(symbol, resolution, fromMs, toMs, countBack, signal);
+      return this.getSessionBars(symbol, resolution, fromMs, toMs, countBack, signal, current);
     }
     const src = resolutionSource(resolution);
     if (!src || src.kind !== 'stored') return { bars: [], noData: true };
@@ -432,7 +450,7 @@ export class CandleFeedService {
       if (signal && candleDenial(e)) throw e;
       throw e instanceof Error && e.message ? e : new Error('the engine could not be reached');
     });
-    signal?.throwIfAborted();
+    checkSelection(signal, current);
     if (signal && candleDenial(res)) throw res;
     if (!res?.status || !res.data)
       throw new Error(res?.message || 'the engine refused the candle request');
@@ -473,6 +491,7 @@ export class CandleFeedService {
     toMs: number,
     countBack: number,
     signal?: AbortSignal,
+    current?: () => boolean,
   ): Promise<BarsResult> {
     const live = toMs >= Date.now() - LIVE_EDGE_MS;
     if (!live) {
@@ -487,8 +506,9 @@ export class CandleFeedService {
       live ? null : toMs + 1,
       count,
       signal,
+      current,
     );
-    signal?.throwIfAborted();
+    checkSelection(signal, current);
     const bars = fetched.map(asBar);
     if (bars.length === 0) return { bars: [], noData: true };
 
@@ -512,6 +532,7 @@ export class CandleFeedService {
     resolution: TvResolution,
     sinceMs: number,
     signal?: AbortSignal,
+    current?: () => boolean,
   ): Promise<SessionBar[] | null> {
     if (!isSessionResolution(resolution)) return null;
     const bars = await this.fetchSession(
@@ -520,8 +541,9 @@ export class CandleFeedService {
       null,
       tailCount(resolution, sinceMs, Date.now()),
       signal,
+      current,
     ).catch((error: unknown) => recoveryFailure(error, signal));
-    if (signal?.aborted) return null;
+    if (signal?.aborted || current?.() === false) return null;
     if (bars?.length)
       this.mergeIntoCache(
         symbol,
@@ -542,6 +564,7 @@ export class CandleFeedService {
     to: number | null,
     count: number,
     signal?: AbortSignal,
+    current?: () => boolean,
   ): Promise<SessionBar[]> {
     const res = await firstCandleAnswer(
       this.scripting.chartBars({
@@ -554,7 +577,7 @@ export class CandleFeedService {
       }),
       signal,
     );
-    signal?.throwIfAborted();
+    checkSelection(signal, current);
     this.recordSession(symbol, res, resolution);
     return res.bars.map(toSessionBar);
   }
@@ -708,6 +731,13 @@ function recoveryMinutes(
     minutes.set(bar.time, bar);
   }
   return reached ? [...minutes.values()].sort((a, b) => a.time - b.time) : null;
+}
+
+/** Signals change synchronously. The effect aborting a request can still be
+ * waiting when its resolved HTTP answer reaches a shared cache. */
+function checkSelection(signal?: AbortSignal, current?: () => boolean): void {
+  signal?.throwIfAborted();
+  if (current?.() === false) throw new DOMException('The candle selection changed.', 'AbortError');
 }
 
 function recoveryFailure(error: unknown, signal?: AbortSignal): null {

@@ -268,6 +268,29 @@ describe('CandleFeedService — session-grid paging and cache', () => {
     expect(await feed.sessionTail('EURUSD', '240', WED, new AbortController().signal)).toBeNull();
   });
 
+  it.each(['metadata', 'tail', 'history'])(
+    'checks current selection before %s cache writes even before the abort effect runs',
+    async (kind) => {
+      const { feed, chartBars } = makeFeed(() => sessions(30));
+      const signal = new AbortController().signal;
+      let selected = true;
+      const current = () => selected;
+      const pending =
+        kind === 'metadata'
+          ? feed.learnSession('EURUSD', signal, current)
+          : kind === 'tail'
+            ? feed.sessionTail('EURUSD', '240', WED, signal, current)
+            : feed.getBars('EURUSD', '240', 0, NOW, 100, signal, current).catch(() => null);
+      selected = false;
+      expect(await pending).toBeNull();
+      expect(signal.aborted).toBe(false);
+      expect(feed.sessionOf('EURUSD')).toBeNull();
+      expect(feed.factsOf('EURUSD')).toBeNull();
+      await feed.getBars('EURUSD', '240', WED - 20 * DAY, WED - 10 * DAY, 5);
+      expect(chartBars).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it('a cancelled session tail cannot seed the next selection’s calendar or cache', async () => {
     const { feed, chartBars } = makeFeed(() => sessions(30));
     const abort = new AbortController();
@@ -480,6 +503,28 @@ describe('CandleFeedService — the stored grid reports failures (CC-14) and for
     if (kind === 'different spread') second.spreadPoints = 3;
     const feed = storedFeed(() => of({ status: true, data: { data: [first, second] } }));
     expect(await feed.minuteBarsSince('EURUSD', time, new AbortController().signal)).toBeNull();
+  });
+
+  it('does not cache a resolved historical page for a different selection', async () => {
+    const list = vi.fn(() =>
+      of({ status: true, data: { data: [row('2026-09-18T10:00:00Z', 1, 1.5, 0.9, 1.2)] } }),
+    );
+    const feed = storedFeed(list);
+    const to = Date.parse('2026-09-18T11:00:00Z');
+    let selected = true;
+    const pending = feed.getBars(
+      'EURUSD',
+      '60',
+      0,
+      to,
+      1,
+      new AbortController().signal,
+      () => selected,
+    );
+    selected = false;
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await feed.getBars('EURUSD', '60', 0, to, 1);
+    expect(list).toHaveBeenCalledTimes(2);
   });
 
   it('tests for a truncated page before removing duplicate minutes', async () => {
