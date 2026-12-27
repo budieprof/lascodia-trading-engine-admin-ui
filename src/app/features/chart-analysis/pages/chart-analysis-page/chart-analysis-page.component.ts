@@ -3534,19 +3534,7 @@ export class ChartAnalysisPageComponent {
       });
     }
 
-    // A run is computed on the bars the chart draws (PC-09): a switch between Heikin-Ashi and a
-    // standard style runs every script again on the other bars — meanwhile its panes stay, nothing
-    // drawn (scriptResults: suspended). A price-based style runs nothing (not available there); the
-    // way back from one finds the runs as they were, and re-runs only those on the other basis.
-    effect(() => {
-      const basis = this.chartBasis();
-      if (this.returningFocus) return;
-      untracked(() => {
-        if (basis === null) return;
-        for (const r of this.scriptRuns())
-          if ((r.chartType ?? 'standard') !== basis) this.runScript(r.item, r.values, true);
-      });
-    });
+    this.watchScriptBasis();
 
     // The quiet re-runs below (the minute timer, the forming bar, a theme switch) go through
     // `runScheduler`: one run per script in flight — an explicit run counts — spaced by its round
@@ -4147,7 +4135,11 @@ export class ChartAnalysisPageComponent {
           if (this.replayingTrade()) return;
           const chart = { symbol: this.symbol(), resolution: this.resolution() };
           const short = this.scriptRuns().filter(
-            (r) => sameSeries(r, chart) && r.requestedBars < want && !attempted.has(r.item.key),
+            (r) =>
+              sameSeries(r, chart) &&
+              r.requestedBars < want &&
+              !attempted.has(r.item.key) &&
+              this.canRestartScript(r),
           );
           // A run in flight (live re-runs included) has not recorded its window yet: wait for it
           // rather than start a second one beside it — or abort it.
@@ -4166,7 +4158,7 @@ export class ChartAnalysisPageComponent {
     });
   }
 
-  /** Series changes can race the reader and permission effects. A paused
+  /** Automatic reruns can race the reader and permission effects. A paused
    * row gets exactly one restart from permission recovery. */
   private canRestartScript(row: { item: ChartScriptItem; reader?: string | null }): boolean {
     if (!this.readability) return true;
@@ -4175,6 +4167,20 @@ export class ChartAnalysisPageComponent {
       !this.scriptDenial(row.item) &&
       !this.permissionPauses?.has(row.item)
     );
+  }
+
+  // PC-09 follows the bars on screen. A price-based style suspends the
+  // plots until the chart returns to standard or Heikin-Ashi candles.
+  private watchScriptBasis(): void {
+    effect(() => {
+      const basis = this.chartBasis();
+      if (this.returningFocus || basis === null) return;
+      untracked(() => {
+        for (const r of this.scriptRuns())
+          if ((r.chartType ?? 'standard') !== basis && this.canRestartScript(r))
+            this.runScript(r.item, r.values, true);
+      });
+    });
   }
 
   private watchScriptSeries(): void {
@@ -4186,17 +4192,16 @@ export class ChartAnalysisPageComponent {
       const resolution = this.resolution();
       if (this.returningFocus) return;
       untracked(() => {
-        const chart = { symbol, resolution };
+        const changed = (row: SeriesId) => row.symbol !== symbol || row.resolution !== resolution;
         const runs = this.scriptRuns();
-        if (runs.some((r) => !sameSeries(r, chart))) {
+        if (runs.some(changed)) {
           for (const r of runs)
-            if ((!this.readability || !sameSeries(r, chart)) && this.canRestartScript(r))
+            if ((!this.readability || changed(r)) && this.canRestartScript(r))
               this.runScript(r.item, r.values, true);
         }
         // Scripts whose first run was for the series the chart left start over on this one.
         for (const p of this.pendingScripts().values())
-          if (!sameSeries(p, chart) && this.canRestartScript(p))
-            this.resumeScript(p.item, p.values, p.update);
+          if (changed(p) && this.canRestartScript(p)) this.resumeScript(p.item, p.values, p.update);
       });
     });
   }
@@ -4212,7 +4217,7 @@ export class ChartAnalysisPageComponent {
     const chart = { symbol: this.symbol(), resolution: this.resolution() };
     for (const r of this.scriptRuns()) {
       const hidden = r.result.kind !== 'strategy' && !resolveDisplay(r.display).visible;
-      if (sameSeries(r, chart) && !hidden && !this.scriptDenial(r.item) && filter(r))
+      if (sameSeries(r, chart) && !hidden && this.canRestartScript(r) && filter(r))
         this.runScheduler.request(r.item.key);
     }
   }

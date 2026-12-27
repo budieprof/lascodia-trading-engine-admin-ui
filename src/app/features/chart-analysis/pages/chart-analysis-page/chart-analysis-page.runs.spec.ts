@@ -946,6 +946,39 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
   describe('pending layout scripts across a series switch', () => {
     afterEach(() => TestBed.resetTestingModule());
 
+    it.each(['reader', 'denied', 'valid', 'flag off'])(
+      'checks the script owner when the candle style changes (%s)',
+      (stage) => {
+        ensureTestBed();
+        const { p, runOnChart } = page([{ ...onChart(item('mine:9')), reader: 'first@org' }]);
+        p.readability = stage !== 'flag off';
+        p.runReader = p.navigationReader = () => p.readerIdentity();
+        const viewer = signal(true);
+        p.chartScripts.savedReadAllowed = viewer;
+        p.scriptAccess = p.createScriptAccess();
+        TestBed.runInInjectionContext(() => p.watchScriptBasis());
+        TestBed.tick();
+        if (stage === 'reader' || stage === 'flag off') p.readerIdentity.set('other@org');
+        if (stage === 'denied') viewer.set(false);
+        p.chartBasis.set('heikinashi');
+        TestBed.tick();
+        expect(runOnChart).toHaveBeenCalledTimes(stage === 'valid' || stage === 'flag off' ? 1 : 0);
+        expect(p.notify.error).not.toHaveBeenCalled();
+      },
+    );
+
+    it('keeps the original case-sensitive series change when readability is off', () => {
+      ensureTestBed();
+      const row = onChart(item('mine:9'));
+      const { p, runOnChart } = page([row]);
+      p.readability = false;
+      TestBed.runInInjectionContext(() => p.watchScriptSeries());
+      TestBed.tick();
+      p.symbol.set(row.symbol.toLowerCase());
+      TestBed.tick();
+      expect(runOnChart).toHaveBeenCalledOnce();
+    });
+
     it.each(['accepted', 'new reader', 'superseded', 'refused'])(
       'waits for the selected synthetic series after the grant returns (%s)',
       (stage) => {
@@ -2422,6 +2455,43 @@ describe('Pine history extensions on the chart page', () => {
     TestBed.tick();
   };
   afterEach(() => TestBed.resetTestingModule());
+
+  it.each(['reader', 'viewer', 'strategy', 'regrant', 'valid'])(
+    'rechecks the reader before a queued Pine history extension (%s)',
+    (stage) => {
+      const script =
+        stage === 'strategy'
+          ? { ...item('strategy:4', 'strategy'), strategyId: 4, source: 'strategy' as const }
+          : item('mine:9');
+      const { p, runOnChart } = history([{ ...onChart(script), reader: 'first@org' }]);
+      const viewer = signal(true),
+        strategy = signal(true);
+      p.runReader = p.navigationReader = () => p.readerIdentity();
+      p.chartScripts.savedReadAllowed = viewer;
+      p.chartScripts.strategyReadAllowed = strategy;
+      p.scriptAccess = p.createScriptAccess();
+      prepend(p, 2100);
+      vi.advanceTimersByTime(599);
+      if (stage === 'reader') p.readerIdentity.set('other@org');
+      if (stage === 'viewer' || stage === 'regrant') viewer.set(false);
+      if (stage === 'strategy') strategy.set(false);
+      if (stage === 'regrant') {
+        p.syncPinePermissions();
+        viewer.set(true);
+      }
+      const quiet = vi.spyOn(p.runScheduler, 'request');
+      p.rerunScripts(() => true);
+      expect.soft(quiet).toHaveBeenCalledTimes(stage === 'valid' ? 1 : 0);
+      vi.advanceTimersByTime(1);
+      expect.soft(runOnChart).toHaveBeenCalledTimes(stage === 'valid' ? 1 : 0);
+      expect.soft(p.notify.error).not.toHaveBeenCalled();
+      if (stage === 'regrant') {
+        p.syncPinePermissions();
+        expect(runOnChart).toHaveBeenCalledOnce();
+        expect(p.scriptRuns()[0].requestedBars).toBe(2100);
+      }
+    },
+  );
 
   it.each(['first', 'switch', 'busy retry', 'failed', 'removed', 'flag off'])(
     'covers history prepended during a slow Pine run (%s)',
