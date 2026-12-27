@@ -50,9 +50,11 @@ function accountRows(
 }
 
 /** Construct in the chart's injection context only when readability is enabled.
- * Visibility, position events and the account/symbol key are the only triggers.
+ * Visibility, position events, reconnects and the account/symbol key are the only triggers.
  * A display setting never refreshes this resource. */
-export function externalExposureFor(symbol: Signal<string>): Signal<AccountFeed> {
+export function externalExposureFor(
+  symbol: Signal<string>,
+): Signal<AccountFeed> & { refresh(): void } {
   const api = inject(TradingAccountsService);
   const auth = inject(AuthService);
   const scope = inject(AccountScopeService);
@@ -132,10 +134,11 @@ export function externalExposureFor(symbol: Signal<string>): Signal<AccountFeed>
       resource.refresh();
     });
   });
-  return computed(() => {
+  const feed = computed<AccountFeed>(() => {
     if (!allowed()) return { kind: 'hidden' };
     if (!key()) return { kind: 'unavailable', reason: 'no active account scope' };
     const current = answer();
     return current?.key === key() ? current.feed : { kind: 'loading' };
   });
+  return Object.assign(feed, { refresh: resource.refresh });
 }

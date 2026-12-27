@@ -202,6 +202,40 @@ describe('chart external exposure refresh', () => {
     expect(summary().warnings.join(' ')).toContain('not reported');
   });
 
+  it('supersedes a pending poll on reconnect and keeps the visibility and permission gates', () => {
+    const { feed, list, summary, allowed } = setup();
+    TestBed.tick();
+    const poll = new Subject<unknown>();
+    list.mockReturnValueOnce(poll);
+    vi.advanceTimersByTime(15000);
+    expect(poll.observed).toBe(true);
+    const recovered = {
+      ...DENSE_EXTERNAL,
+      asOfMs: DENSE_NOW,
+      positions: [{ ...DENSE_EXTERNAL.positions[0], volume: 0.07 }],
+    };
+    list.mockReturnValueOnce(of(page({ id: 71, externalExposure: recovered })));
+    feed.refresh();
+    expect(poll.observed).toBe(false);
+    poll.next(page(account));
+    expect(summary().messages).toContain('EXT 1 on EURUSD · 0.07 lots short');
+    expect(list).toHaveBeenCalledTimes(3);
+    const visible = vi.spyOn(document, 'visibilityState', 'get');
+    visible.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    feed.refresh();
+    vi.advanceTimersByTime(45000);
+    expect(list).toHaveBeenCalledTimes(3);
+    visible.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(list).toHaveBeenCalledTimes(4);
+    allowed.set(false);
+    TestBed.tick();
+    feed.refresh();
+    expect(list).toHaveBeenCalledTimes(4);
+    expect(feed().kind).toBe('hidden');
+  });
+
   it.each(['-14', '403', '-403', '401'])('drops last known rows on denial %s', (responseCode) => {
     const { list, feed, summary } = setup();
     TestBed.tick();
