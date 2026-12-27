@@ -5168,6 +5168,30 @@ export class ChartAnalysisPageComponent {
       (attempt.until === head || (head != null && attempt.until != null && attempt.until < head))
     )
       return false;
+    // A later save may be reading while this calculation is still in
+    // flight. Once the chart moves, retire the obsolete calculation
+    // and let that same lookup supply the new series and replay head.
+    const id = savedIdOfKey(item.key);
+    const pending = id === null ? undefined : this.savedScriptReads?.get(id);
+    if (
+      id !== null &&
+      pending &&
+      pending.access === this.scriptAccess() &&
+      !pending.attachment.removed &&
+      pending.attachment.main === item &&
+      pending.attachment.calculating === attempt.item
+    ) {
+      pending.attachment.removed = true;
+      this.waitForSavedRead(item, reader);
+      if (!this.waitingPine && this.navigationReader())
+        this.resumeSavedScript(
+          item,
+          id,
+          reader,
+          savedSource(id, pending.source, attempt.item.kind),
+        );
+      return true;
+    }
     if (this.waitingPine || !this.navigationReader()) {
       if (attempt.series)
         this.engine.pauseForPermission(item.key, 'Waiting for the selected candles.');

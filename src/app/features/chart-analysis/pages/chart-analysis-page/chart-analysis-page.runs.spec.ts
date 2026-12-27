@@ -1396,6 +1396,182 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     },
   );
 
+  for (const where of ['main', 'shared'] as const)
+    it.each([
+      'first close',
+      'earlier head',
+      'save before render',
+      'save before close',
+      'save after close',
+      'outage',
+      'revoked',
+      'reader',
+      'removed',
+      'new inputs',
+      'exit',
+    ])(
+      `keeps saved revisions behind the restored replay head after Focus (${where}, %s)`,
+      (stage) => {
+        vi.useFakeTimers();
+        const { p, reader, permissions, trigger, send, requests, select, bars, runOnChart } =
+          recoveringReplay(where);
+        const candles = signal(true);
+        p.secondaryReader = p.runReader = p.navigationReader = () => (candles() ? reader() : null);
+        send(0, 'first');
+        TestBed.tick();
+        focusWithScripts(p);
+        trigger('push');
+        send(1, 'second');
+        TestBed.tick();
+        runOnChart.mockClear();
+        const waiting = [
+          'first close',
+          'save before close',
+          'outage',
+          'revoked',
+          'reader',
+          'removed',
+          'new inputs',
+          'exit',
+        ].includes(stage);
+        const later = new Subject<ChartScriptResult>();
+        if (stage === 'earlier head' || stage === 'save after close')
+          runOnChart.mockReturnValueOnce(later);
+        p.returnFromFocus();
+        select(waiting ? 0 : 2);
+        if (stage === 'save before render') p.onChartScriptChanged({ chartScriptId: 9 });
+        expect(runOnChart).not.toHaveBeenCalled();
+        TestBed.tick();
+        if (waiting) expect(runOnChart).not.toHaveBeenCalled();
+        if (stage === 'removed') p.removeScriptFromChart('mine:9');
+        if (stage === 'reader') reader.set('other');
+        if (stage === 'revoked') permissions.set([]);
+        if (stage === 'new inputs') restartSettings(p).apply('mine:9', { len: 25 });
+        if (stage === 'save before close' || stage === 'save after close') trigger('push');
+        if (stage === 'outage') {
+          candles.set(false);
+          p.suspendPine();
+          TestBed.tick();
+          trigger('push');
+          candles.set(true);
+          p.resumePine();
+          TestBed.tick();
+        }
+        if (stage === 'save before render' || stage === 'outage') {
+          expect(requests).toHaveLength(3);
+          send(2, 'third');
+          TestBed.tick();
+        }
+        if (where === 'shared' && stage !== 'reader' && stage !== 'revoked')
+          expect(p.linked.panelLayerMap().get('p')).toEqual([]);
+        if (waiting) expect(runOnChart).not.toHaveBeenCalled();
+        if (waiting || stage === 'earlier head' || stage === 'save after close') {
+          select(stage === 'exit' ? null : 1);
+          TestBed.tick();
+        }
+        if (stage === 'reader' || stage === 'removed') {
+          expect(runOnChart).not.toHaveBeenCalled();
+          return;
+        }
+        if (stage === 'revoked') {
+          permissions.set([Permission.AccessViewer]);
+          TestBed.tick();
+        }
+        if (stage === 'save before close' || stage === 'save after close' || stage === 'revoked') {
+          expect(requests).toHaveLength(3);
+          if (stage !== 'save after close') expect(runOnChart).not.toHaveBeenCalled();
+          send(2, 'third');
+          TestBed.tick();
+        }
+        later.next(ok(item('mine:9', 'indicator', 'second')));
+        later.complete();
+        TestBed.tick();
+        vi.advanceTimersByTime(10000);
+        TestBed.tick();
+        const newest = stage.startsWith('save') || stage === 'outage' || stage === 'revoked';
+        const text = newest ? 'third' : 'second';
+        const expected =
+          stage === 'earlier head' || stage === 'save after close' ? ['second', text] : [text];
+        expect.soft(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(expected);
+        const boundary =
+          stage === 'exit' ? null : stage === 'save before render' ? bars[2].time : bars[1].time;
+        const bounds = runOnChart.mock.calls.map((_, i) => optsOf(runOnChart, i).toMs);
+        expect(bounds).toEqual(expected.length === 2 ? [bars[2].time, boundary] : [boundary]);
+        expect(p.scriptRuns()[0].item.pineSource).toBe(text);
+        expect(p.scriptRuns()[0].values).toEqual({ len: stage === 'new inputs' ? 25 : 14 });
+        expect(p.pinePauseRows()).toEqual([]);
+        expect(requests).toHaveLength(newest ? 3 : 2);
+      },
+    );
+
+  for (const where of ['main', 'layout'] as const)
+    it.each([
+      'symbol',
+      'style',
+      'replay',
+      'failure',
+      'newer',
+      'removed',
+      'stale reply',
+      'returned',
+      'revoke',
+      'reader',
+    ])(`reuses a later pending save when the ${where} calculation moves (%s)`, (stage) => {
+      vi.useFakeTimers();
+      const { p, requests, runOnChart, trigger, send, select, reader, permissions, bars } =
+        recoveringReplay(where);
+      TestBed.runInInjectionContext(() => p.watchScriptSeries());
+      TestBed.tick();
+      const second = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(second);
+      send(0, 'second');
+      TestBed.tick();
+      trigger('push');
+      if (stage === 'style') p.chartBasis.set('heikinashi');
+      else if (stage === 'symbol' || stage === 'returned') {
+        p.symbol.set('GBPUSD');
+        p.barsFor.set({ symbol: 'GBPUSD', resolution: '60' });
+      } else select(2);
+      if (stage === 'stale reply') second.next(ok(item('mine:9', 'indicator', 'second')));
+      TestBed.tick();
+      if (stage === 'returned') {
+        p.symbol.set('EURUSD');
+        p.barsFor.set({ symbol: 'EURUSD', resolution: '60' });
+        TestBed.tick();
+      }
+      expect.soft(runOnChart).toHaveBeenCalledTimes(1);
+      expect(requests).toHaveLength(2);
+      if (stage === 'newer') trigger('push');
+      if (stage === 'removed') p.removeScriptFromChart('mine:9');
+      if (stage === 'revoke') permissions.set([]);
+      if (stage === 'reader') reader.set('other');
+      TestBed.tick();
+      if (stage === 'failure') requests[1].error(new Error('Disconnected'));
+      else send(1, 'third');
+      second.next(ok(item('mine:9', 'indicator', 'second')));
+      second.complete();
+      TestBed.tick();
+      if (stage === 'removed' || stage === 'reader' || stage === 'revoke' || stage === 'failure') {
+        if (stage === 'failure') expect(p.pinePauseRows().join(' ')).toContain('Reload');
+        expect(runOnChart).toHaveBeenCalledTimes(1);
+        return;
+      }
+      if (stage === 'newer') {
+        send(2, 'fourth');
+        TestBed.tick();
+      }
+      expect(requests).toHaveLength(stage === 'newer' ? 3 : 2);
+      const text = stage === 'newer' ? 'fourth' : 'third';
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['second', text]);
+      expect(optsOf(runOnChart, 1).toMs).toBe(p.replayActive() ? bars[2].time : null);
+      expect(p.scriptRuns()[0]).toMatchObject({
+        item: { pineSource: text },
+        symbol: p.symbol(),
+        chartType: p.chartBasis(),
+      });
+      expect(p.pinePauseRows()).toEqual([]);
+    });
+
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
     const withheld = p.scriptRuns()[0];
