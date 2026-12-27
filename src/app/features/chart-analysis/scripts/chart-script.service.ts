@@ -221,6 +221,11 @@ export class ChartScriptService {
     return this.canRead() ? { ...session, library: true } : null;
   });
 
+  /** The page observes the same reader that owns pending requests, even
+   * with the library and editor closed. A revoke followed by a regrant
+   * must retire that reader before a late history reply can arrive. */
+  readonly savedReadAllowed = computed(() => this.reader() !== null);
+
   private owns(reader: ScriptReader): boolean {
     return (
       reader === undefined ||

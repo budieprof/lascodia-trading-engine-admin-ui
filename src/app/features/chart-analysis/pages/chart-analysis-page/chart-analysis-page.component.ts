@@ -992,9 +992,10 @@ export class ChartAnalysisPageComponent {
   private createScriptAccess() {
     // The catalog, editor and Settings follow the same grant as Pine Logs.
     // Keep candle access separate so losing it alone still allows paused edits.
-    const allowed = computed(() => this.displayAuth.hasPermission(Permission.StrategiesRead));
     return computed(() =>
-      this.readability ? { reader: this.readerIdentity(), allowed: allowed() } : undefined,
+      this.readability
+        ? { reader: this.readerIdentity(), allowed: this.chartScripts.savedReadAllowed() }
+        : undefined,
     );
   }
   protected readonly scriptAccess = this.createScriptAccess();
@@ -1387,9 +1388,7 @@ export class ChartAnalysisPageComponent {
   // A fresh frame of the same script must not restart a version GET or lose the comparison.
   private readonly historyKey = computed(() => {
     const item =
-      this.readability &&
-      !this.replayLimited() &&
-      this.displayAuth.hasPermission(Permission.StrategiesRead)
+      this.readability && !this.replayLimited() && this.scriptAccess()?.allowed
         ? this.logsRun()?.item
         : null;
     if (!item) return null;

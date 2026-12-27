@@ -3,6 +3,11 @@ import { computed, signal, Injector, runInInjectionContext } from '@angular/core
 import { HubConnectionState } from '@microsoft/signalr';
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
+import { NotificationService } from '@core/notifications/notification.service';
+import { StrategiesService } from '@core/services/strategies.service';
+import { appStorage } from '@core/storage/app-storage';
+import { ThemeService } from '@core/theme/theme.service';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { ScriptingRealtimeService } from '@core/realtime/scripting-realtime.service';
 import { browserSchedulerEnv, ChartScheduler } from './chart-scheduler';
@@ -10,9 +15,13 @@ import { TestBed } from '@angular/core/testing';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 import { of, Subject, throwError, type Observable } from 'rxjs';
 
-import { ScriptingApiError } from '@core/services/scripting.service';
+import { ScriptingApiError, ScriptingService } from '@core/services/scripting.service';
 import type { ScriptInputValues } from '@core/api/scripting.types';
-import type { ChartScriptItem, SavedChartScript } from '../../scripts/chart-script.service';
+import {
+  ChartScriptService,
+  type ChartScriptItem,
+  type SavedChartScript,
+} from '../../scripts/chart-script.service';
 import type { ChartScriptResult } from '../../scripts/chart-script.model';
 import { LiveRerunScheduler } from '../../scripts/live-bar';
 import { MAX_BUSY_RETRIES } from '../../scripts/script-run-state';
@@ -479,9 +488,77 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     };
     const permissions = signal<string[]>([Permission.StrategiesRead]);
     p.displayAuth = { hasPermission: (key: string) => permissions().includes(key) };
+    p.chartScripts.savedReadAllowed = computed(() =>
+      p.displayAuth.hasPermission(Permission.StrategiesRead),
+    );
     p.scriptAccess = p.createScriptAccess();
     return { p, panels, panel, reader, read, send, requests, runOnChart, permissions };
   }
+
+  it.each(['late history', 'cached fallback', 'same grant'])(
+    'retires the idle service when only the page observes a grant change (%s)',
+    (stage) => {
+      const { p } = page();
+      const id = { tenantId: 3, userKey: 'u24' };
+      appStorage.setIdentity(id);
+      onTestFinished(() => appStorage.setIdentity(null));
+      const permissions = signal<string[]>([Permission.StrategiesRead]);
+      const auth = {
+        storageIdentity: signal(id),
+        hasPermission: (key: string) => permissions().includes(key),
+      };
+      const versions = new Subject<unknown>();
+      const service = Injector.create({
+        providers: [
+          { provide: AuthService, useValue: auth },
+          {
+            provide: FeatureFlagsService,
+            useValue: { isOn: (key: string) => key === 'chart-readability' },
+          },
+          { provide: NotificationService, useValue: { error: vi.fn() } },
+          { provide: ThemeService, useValue: { theme: () => 'light' } },
+          { provide: StrategiesService, useValue: {} },
+          {
+            provide: ScriptingService,
+            useValue: {
+              listChartScripts: () =>
+                of([{ id: 7, name: 'Private', pineSource: 'plot(low)', kind: 'indicator' }]),
+              listChartScriptVersions: () => versions,
+            },
+          },
+          ChartScriptService,
+        ],
+      }).get(ChartScriptService);
+      p.readability = true;
+      p.displayAuth = auth;
+      p.chartScripts = service;
+      p.scriptAccess = p.createScriptAccess();
+      expect(p.scriptAccess().allowed).toBe(true);
+      expect(service.savedScripts()[0].source).toBe('plot(low)');
+      const next = vi.fn(),
+        error = vi.fn();
+      service.versions('7').subscribe({ next, error });
+      // No saved-scripts menu or editor is mounted while permission is absent.
+      const kept = stage === 'same grant';
+      permissions.set(
+        kept ? [Permission.StrategiesRead, Permission.MarketdataRead] : [Permission.MarketdataRead],
+      );
+      expect(p.scriptAccess().allowed).toBe(kept);
+      permissions.set([Permission.StrategiesRead]);
+      expect(p.scriptAccess().allowed).toBe(true);
+      versions.next([{ note: 'private' }]);
+      versions.complete();
+      if (kept) {
+        expect(service.savedScripts()).toHaveLength(1);
+        expect(next).toHaveBeenCalledOnce();
+        expect(error).not.toHaveBeenCalled();
+      } else if (stage === 'cached fallback') expect(service.savedScripts()).toHaveLength(0);
+      else {
+        expect(next).not.toHaveBeenCalled();
+        expect(error).toHaveBeenCalledOnce();
+      }
+    },
+  );
 
   it.each(['pending', 'reconnect', 'push', 'same grant', 'flag off'])(
     'checks strategies.read on a saved script refresh while candles remain readable (%s)',
@@ -570,6 +647,9 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       p.readability = stage !== 'flag off';
       const permissions = signal<string[]>([Permission.StrategiesRead]);
       p.displayAuth = { hasPermission: (key: string) => permissions().includes(key) };
+      p.chartScripts.savedReadAllowed = computed(() =>
+        p.displayAuth.hasPermission(Permission.StrategiesRead),
+      );
       p.readerIdentity = identity;
       p.scriptAccess = p.createScriptAccess();
       p.scriptCatalog = p.createScriptCatalog();
