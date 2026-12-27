@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { EPOCH_GRID } from '../../datafeed/aggregate';
+import { EPOCH_GRID, type BarGrid } from '../../datafeed/aggregate';
 import type { Bar, SessionBar } from '../../datafeed/candle-feed.service';
 import { ChartSessionStore, type ChartSessionFeed } from './chart-session-store';
 
@@ -14,7 +14,7 @@ const bar = (i: number): Bar => ({
   spreadPoints: 3,
 });
 
-function setup(readable = true) {
+function setup(readable = true, grid: BarGrid = EPOCH_GRID) {
   const access = { account: '7', reader: 'user@org1', allowed: true, replay: false, now: 3 * H };
   const host = { historyLoaded: vi.fn() };
   const replay = { shift: vi.fn() };
@@ -24,7 +24,7 @@ function setup(readable = true) {
     invalidate: vi.fn(),
     getBars: vi.fn<ChartSessionFeed['getBars']>().mockResolvedValue({ bars: [bar(1)] }),
     sessionOf: () => null,
-    gridOf: () => EPOCH_GRID,
+    gridOf: () => grid,
     minuteBarsSince: vi.fn<ChartSessionFeed['minuteBarsSince']>().mockResolvedValue(null),
     sessionTail: vi.fn<ChartSessionFeed['sessionTail']>().mockResolvedValue(null),
   };
@@ -413,5 +413,113 @@ describe('C39 minute coverage', () => {
     await store.syncFormingBars(true);
     expect(store.bars().at(-1)?.close).toBe(1.4);
     expect(store.bars().at(-1)).not.toHaveProperty('spreadPoints');
+  });
+});
+
+describe('C39 confirmed history after a gap', () => {
+  const M = 60_000;
+  const at = (hour: number, minute: number) => ({ ...bar(hour), time: hour * H + minute * M });
+
+  it('moves the next resync to the last complete H1 bucket and folds the open one from its start', async () => {
+    const { store, feed } = setup();
+    feed.minuteBarsSince.mockResolvedValueOnce([bar(4), at(4, 59), bar(5), at(5, 59), bar(6)]);
+    await store.syncFormingBars(true);
+    expect(store.lastStoredBarTime).toBe(5 * H);
+    const before = store.bars().slice(0, -1);
+    feed.minuteBarsSince.mockResolvedValueOnce([
+      { ...at(5, 59), close: 10 },
+      bar(6),
+      { ...at(6, 59), close: 1.19999 },
+    ]);
+    await store.syncFormingBars();
+    expect(feed.minuteBarsSince.mock.calls[1][1]).toBe(5 * H + 1);
+    expect(store.lastStoredBarTime).toBe(6 * H);
+    expect(store.bars().slice(0, -1)).toEqual(before);
+    expect(store.bars().at(-1)).toEqual({ ...bar(6), volume: 14.5, close: 1.19999 });
+  });
+
+  it('keeps the entire M30 opening until the final minute or a successor confirms it', async () => {
+    const { store, feed, held } = setup();
+    store.resolution.set('30');
+    store.resumeHeld('EURUSD', '30', held, null);
+    feed.minuteBarsSince
+      .mockResolvedValueOnce([bar(3), at(3, 14)])
+      .mockResolvedValueOnce([bar(3), at(3, 14), at(3, 30)]);
+    await store.syncFormingBars();
+    expect(store.lastStoredBarTime).toBe(3 * H - 1);
+    await store.syncFormingBars();
+    expect(store.lastStoredBarTime).toBe(3 * H);
+    expect(feed.minuteBarsSince.mock.calls.map((args) => args[1])).toEqual([3 * H, 3 * H]);
+    expect(store.bars().at(-1)).toEqual(at(3, 30));
+  });
+
+  it('uses the early venue close for the last confirmed H1 bucket', async () => {
+    const period = { open: 4 * H, anchor: 4 * H, close: 4 * H + 30 * M };
+    const { store, feed } = setup(true, {
+      kind: 'session',
+      calendar: { periodAt: (t) => (t >= period.open && t < period.close ? period : null) },
+    });
+    feed.minuteBarsSince
+      .mockResolvedValueOnce([bar(4), at(4, 28)])
+      .mockResolvedValueOnce([bar(4), at(4, 29)]);
+    await store.syncFormingBars();
+    expect(store.lastStoredBarTime).toBe(3 * H);
+    await store.syncFormingBars();
+    expect(store.lastStoredBarTime).toBe(4 * H);
+    expect(store.bars().at(-1)?.time).toBe(period.open);
+  });
+
+  it('moves M1 after each closed minute without turning the ordinary timer on', async () => {
+    const { store, feed, held } = setup();
+    store.resolution.set('1');
+    store.resumeHeld('EURUSD', '1', held, null);
+    feed.minuteBarsSince
+      .mockResolvedValueOnce([at(3, 1), at(3, 2)])
+      .mockResolvedValueOnce([at(3, 3)]);
+    await store.syncFormingBars(true);
+    expect(store.lastStoredBarTime).toBe(3 * H + 2 * M);
+    await store.syncFormingBars();
+    await store.syncFormingBars(true);
+    expect(feed.minuteBarsSince.mock.calls.map((args) => args[1])).toEqual([
+      3 * H + 1,
+      3 * H + 2 * M + 1,
+    ]);
+    expect(store.lastStoredBarTime).toBe(3 * H + 3 * M);
+  });
+
+  it('does not certify a tick-only period when a later bucket arrives first', async () => {
+    const { store, feed } = setup();
+    store.applyPrice(1.19, 4 * H + 10);
+    feed.minuteBarsSince.mockResolvedValueOnce([bar(5), at(5, 59)]);
+    await store.syncFormingBars(true);
+    expect(store.lastStoredBarTime).toBe(3 * H);
+    feed.minuteBarsSince.mockResolvedValueOnce([bar(4), bar(5), at(5, 59)]);
+    await store.syncFormingBars();
+    expect(store.bars()[2]).toEqual(bar(4));
+    expect(store.lastStoredBarTime).toBe(5 * H);
+  });
+
+  it('does not promote a stale answer after a reader switch or in replay', async () => {
+    const { store, feed, access } = setup();
+    feed.minuteBarsSince.mockResolvedValue([bar(4), at(4, 59)]);
+    const first = store.syncFormingBars();
+    access.reader = 'different';
+    await first;
+    access.replay = true;
+    await store.syncFormingBars(true);
+    expect(store.lastStoredBarTime).toBe(3 * H);
+    expect(feed.minuteBarsSince).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains the original fixed start with readability disabled', async () => {
+    const { store, feed } = setup(false);
+    feed.minuteBarsSince.mockResolvedValue([bar(4), at(4, 59)]);
+    await store.syncFormingBars(true);
+    await store.syncFormingBars();
+    expect(store.lastStoredBarTime).toBe(3 * H);
+    expect(feed.minuteBarsSince.mock.calls).toEqual([
+      ['EURUSD', 3 * H + 1],
+      ['EURUSD', 3 * H + 1],
+    ]);
   });
 });
