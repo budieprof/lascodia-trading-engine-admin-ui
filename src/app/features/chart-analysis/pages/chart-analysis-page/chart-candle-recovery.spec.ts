@@ -272,3 +272,64 @@ describe('C39 forming candles', () => {
     expect(stored.feed.minuteBarsSince).toHaveBeenCalledExactlyOnceWith('EURUSD', 3 * H + 1);
   });
 });
+
+describe('C39 tick ordering', () => {
+  for (const [grid, start] of [
+    ['stored', setup],
+    ['session', sessionGrid],
+  ] as const) {
+    it('keeps an older ' + grid + ' tick and its entire wick out of the current candle', () => {
+      const { store } = start();
+      const time = (grid === 'stored' ? 4 : 3) * H + 20_321;
+      store.applyPrice(1.19766, time);
+      const latest = store.bars();
+      store.applyPrice(1.01, time - 1, { low: 0.8, high: 1.9 });
+      expect(store.bars()).toBe(latest);
+      store.applyPrice(1.176623, time, { low: 0.98, high: 1.3 });
+      expect(store.bars().at(-1)).toMatchObject({ close: 1.176623, low: 0.98, high: 1.3 });
+    });
+
+    it(
+      'ignores a ' +
+        grid +
+        ' push before the bar, in replay, on denied access or while replacing bars',
+      () => {
+        const { access, store } = start();
+        const held = store.bars();
+        store.applyPrice(0.8, H, { low: 0.7, high: 1.9 });
+        expect(store.bars()).toBe(held);
+        access.replay = true;
+        const time = (grid === 'stored' ? 4 : 3) * H;
+        store.applyPrice(1.19, time + 21_000);
+        access.replay = false;
+        access.allowed = false;
+        store.applyPrice(1.18, time + 22_000);
+        access.allowed = true;
+        store.beginLoad('EURUSD', store.resolution());
+        store.applyPrice(1.17, time + 23_000);
+        expect(store.bars()).toBe(held);
+      },
+    );
+  }
+
+  it('does not rewrite an already closed H1 candle with a late push', () => {
+    const { store, held } = setup();
+    store.applyPrice(1.1757, 4 * H - 1, { high: 1.4, low: 0.5 });
+    expect(store.bars()).toBe(held);
+  });
+
+  it('does not widen an expired session during rollover', async () => {
+    const { store } = sessionGrid();
+    const held = store.bars();
+    store.applyPrice(1.1757, 4 * H, { high: 1.4, low: 0.5 });
+    await store.syncFormingBars();
+    expect(store.bars()).toBe(held);
+  });
+
+  it('retains the existing unsequenced push and wick with readability off', () => {
+    const { store } = setup(false);
+    store.applyPrice(1.19766, 4 * H + 20_321);
+    store.applyPrice(1.01, 4 * H + 20_320, { low: 0.8, high: 1.9 });
+    expect(store.bars().at(-1)).toMatchObject({ time: 4 * H, close: 1.01, low: 0.8, high: 1.9 });
+  });
+});

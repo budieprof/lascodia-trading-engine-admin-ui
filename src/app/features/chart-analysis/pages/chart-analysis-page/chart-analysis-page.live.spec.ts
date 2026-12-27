@@ -122,3 +122,72 @@ describe('chart live v2 — a price push', () => {
     expect(session.applyPrice).toHaveBeenCalledWith(1.1, expect.any(Number), null);
   });
 });
+
+describe('C39 push delivery', () => {
+  function readable() {
+    const { p, session } = page();
+    const now = Date.now();
+    Object.assign(p, {
+      readability: true,
+      serverClock: { now: () => now, skewMs: () => 0 },
+      liveSourceId: signal(null),
+      quoteDelay: signal(null),
+    });
+    return { p, session, now };
+  }
+
+  it('rejects an older push before a clock fallback can promote it to now, preserving the order quote boundary', () => {
+    const { p, session, now } = readable();
+    p.applyTick({ symbol: 'EURUSD', bid: 1.1829, timeUtc: now - 100, sourceId: 'A' });
+    const age = p.feedAge.ageMs(now);
+    p.applyTick({
+      symbol: 'EURUSD',
+      bid: 1.16,
+      ask: 1.17,
+      timeUtc: now - 90000,
+      sourceId: 'B',
+      high: 2,
+      low: 0.8,
+    });
+    expect(session.applyPrice).toHaveBeenCalledExactlyOnceWith(1.1829, now - 100, null);
+    expect(p.liveSourceId()).toBe('A');
+    expect(p.feedAge.ageMs(now)).toBe(age);
+    expect(p.liveQuote()).toEqual({ bid: 1.16, ask: 1.17, at: now - 90000 });
+  });
+
+  it('uses an explicitly delayed print’s UTC instant and leaves an unlabelled stale print off the latest candle', () => {
+    const { p, session, now } = readable();
+    p.applyTick({ symbol: 'EURUSD', bid: 1.154, timeUtc: now - 960000 });
+    expect(session.applyPrice).not.toHaveBeenCalled();
+    expect(p.feedAge.ageMs(now)).toBe(960000);
+    const time = now - 900000;
+    p.applyTick({
+      symbol: 'EURUSD',
+      bid: 1.1829,
+      timeUtc: new Date(time).toISOString().slice(0, -1),
+      delayedMinutes: 15,
+    });
+    expect(session.applyPrice).toHaveBeenCalledExactlyOnceWith(1.1829, time, null);
+    expect(p.feedAge.ageMs(now)).toBe(900000);
+    expect(p.quoteDelay()).toBe(15);
+  });
+
+  it('does not seed a synthetic leg with an out-of-order price', () => {
+    const { p, session, now } = readable();
+    const price = vi.fn((_s: string, leg: number) => leg + 1);
+    Object.assign(p, { synthetic: () => true, syntheticTicks: { isLeg: () => true, price } });
+    p.applyTick({ symbol: 'GBPUSD', bid: 1.33, timeUtc: now - 500 });
+    p.applyTick({ symbol: 'GBPUSD', bid: 1.24, timeUtc: now - 501 });
+    expect(price).toHaveBeenCalledExactlyOnceWith('GBPUSD', 1.33);
+    expect(session.applyPrice).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the clock fallback and delivery order when disabled', () => {
+    const { p, session, now } = readable();
+    p.readability = false;
+    p.applyTick({ symbol: 'EURUSD', bid: 1.19, timeUtc: now - 1 });
+    p.applyTick({ symbol: 'EURUSD', bid: 1.15, timeUtc: now - 90000 });
+    expect(session.applyPrice).toHaveBeenCalledTimes(2);
+    expect(session.applyPrice).toHaveBeenLastCalledWith(1.15, now, null);
+  });
+});

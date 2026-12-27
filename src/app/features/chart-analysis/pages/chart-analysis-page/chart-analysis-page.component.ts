@@ -1690,6 +1690,7 @@ export class ChartAnalysisPageComponent {
   private readonly exportReader = signal('');
   private candleAccessVersion = 0;
   private readonly liveSourceId = signal<string | null>(null);
+  private latestPrint?: number;
   private readonly quoteDelay = signal<number | null>(null);
   readonly strategiesOnChart = this.readability ? strategyCatalogueFor(this.liveSymbol) : null;
   private readonly externalAccounts = this.readability
@@ -3243,6 +3244,7 @@ export class ChartAnalysisPageComponent {
         this.accountScope.accountIdsKey();
         this.symbol();
         this.liveSourceId.set(null);
+        this.latestPrint = undefined;
         this.quoteDelay.set(null);
       });
     // A live price belongs to one symbol: a switch waits for the new symbol's first tick.
@@ -4162,21 +4164,43 @@ export class ChartAnalysisPageComponent {
   }
 
   private applyTick(tick: PriceTick): void {
+    if (!tick?.symbol) return;
+    const syntheticLeg = this.synthetic() && this.syntheticTicks.isLeg(tick.symbol);
+    if (!syntheticLeg && tick.symbol.toUpperCase() !== this.symbol().toUpperCase()) return;
+    // Compare the engine's UTC instants before the broker clock fallback can
+    // make an old quote look current. The order quote still sees the push.
+    const now = this.serverClock.now();
+    const observed = this.readability ? quoteClientMs(tick, 0, now) : undefined;
+    const late =
+      observed !== undefined && this.latestPrint !== undefined && observed < this.latestPrint;
+    const stale =
+      observed !== undefined &&
+      !(Number(tick.delayedMinutes) > 0) &&
+      tickTimeMs({ timeUtc: observed }, now) !== observed;
     // US04: a leg of the synthetic main series moves it (its price from both legs' latest).
-    if (this.synthetic() && tick?.symbol && this.syntheticTicks.isLeg(tick.symbol)) {
+    if (syntheticLeg) {
+      if (late || stale) return;
       const leg = tickPrice(tick);
-      const price = leg === null ? null : this.syntheticTicks.price(tick.symbol, leg);
+      if (leg === null) return;
+      if (observed !== undefined) this.latestPrint = observed;
+      const price = this.syntheticTicks.price(tick.symbol, leg);
       if (price === null) return;
       tick = { symbol: this.symbol(), bid: price, timeUtc: tick.timeUtc };
     }
-    if (!tick?.symbol || tick.symbol.toUpperCase() !== this.symbol().toUpperCase()) return;
     // UD04/UD05: MT5 = the bid (bid bars, unchanged); a venue = its last trade / mid. Placed at the tick's own time.
     const price = tickPrice(tick);
     if (price === null) return;
-    const at = tickTimeMs(tick, this.serverClock.now());
-    this.liveAt.set(Date.now());
-    this.feedAge.record(tick, Date.now(), this.serverClock.skewMs());
-    if (this.readability) {
+    const at = observed ?? tickTimeMs(tick, now);
+    if (!late) {
+      if (observed !== undefined) this.latestPrint = observed;
+      this.liveAt.set(stale ? at - this.serverClock.skewMs() : Date.now());
+      this.feedAge.record(
+        observed === undefined ? tick : { ...tick, timeUtc: observed },
+        Date.now(),
+        this.serverClock.skewMs(),
+      );
+    }
+    if (this.readability && !late) {
       this.liveSourceId.set(tick.sourceId?.trim() || null);
       this.quoteDelay.set(tick.delayedMinutes ?? null);
     }
@@ -4188,6 +4212,7 @@ export class ChartAnalysisPageComponent {
     this.liveQuote.set({ bid, ask, at: quoteClientMs(tick, this.serverClock.skewMs()) });
 
     // Chart live v2: the push's wick (the bid range of every tick since the previous push) widens the forming bar.
+    if (late || stale) return;
     this.session.applyPrice(price, at, tickRange(tick, price));
   }
 
