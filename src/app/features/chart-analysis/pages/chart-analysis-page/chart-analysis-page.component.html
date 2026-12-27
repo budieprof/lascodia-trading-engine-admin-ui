@@ -148,6 +148,7 @@
     <!-- Interval -->
     <div class="tb-menu-anchor">
       <button
+        #intervalButton
         type="button"
         class="tb-btn tb-text"
         (click)="toggleMenu('interval', $event)"
@@ -185,6 +186,26 @@
           @if (intervalError(); as err) {
             <div class="tb-menu-empty" role="alert">{{ err }}</div>
           }
+          @if (readability && favouriteIntervals().length) {
+            <div class="tb-menu-heading">Favourites</div>
+            <div
+              class="tb-menu-chips"
+              style="padding-left: 16px; max-width: 220px"
+              role="group"
+              aria-label="Favourite intervals"
+            >
+              @for (r of favouriteIntervals(); track r) {
+                <button
+                  type="button"
+                  class="tb-chip"
+                  [class.on]="resolution() === r"
+                  [attr.aria-pressed]="resolution() === r"
+                  (click)="selectResolution(r); openMenu.set(null)"
+                  >{{ resolutionLabel(r) }}</button
+                >
+              }
+            </div>
+          }
           @for (g of resolutionGroups; track g.label) {
             <div class="tb-menu-heading">{{ g.label }}</div>
             @for (r of g.items; track r.id) {
@@ -219,16 +240,37 @@
       }
     </div>
     <!-- Starred intervals, one click away (CC-I8). -->
-    @for (r of favouriteIntervals(); track r) {
-      <button
-        type="button"
-        class="tb-btn tb-text"
-        [class.active]="resolution() === r"
-        (click)="selectResolution(r)"
-        [title]="'Switch to ' + resolutionLabel(r)"
+    @if (readability && favouriteIntervals().length) {
+      <div
+        [appChartIntervalShortcuts]="favouriteIntervals()"
+        [returnFocus]="intervalButton"
+        #shortcuts="appChartIntervalShortcuts"
       >
-        {{ resolutionLabel(r) }}
-      </button>
+        @for (r of shortcuts.visible(); track r) {
+          <button
+            type="button"
+            class="tb-btn"
+            [style.width.px]="shortcuts.slotWidth"
+            [attr.aria-pressed]="resolution() === r"
+            [class.active]="resolution() === r"
+            (click)="selectResolution(r)"
+            [title]="'Switch to ' + resolutionLabel(r)"
+            >{{ resolutionLabel(r) }}</button
+          >
+        }
+      </div>
+    } @else if (!readability) {
+      @for (r of favouriteIntervals(); track r) {
+        <button
+          type="button"
+          class="tb-btn tb-text"
+          [class.active]="resolution() === r"
+          (click)="selectResolution(r)"
+          [title]="'Switch to ' + resolutionLabel(r)"
+        >
+          {{ resolutionLabel(r) }}
+        </button>
+      }
     }
 
     <div class="tb-sep"></div>
@@ -679,7 +721,12 @@
       <app-chart-icon name="zoom-out" [size]="28" />
     </button>
 
-    <span class="spacer"></span>
+    <!-- Once every favourite fits, the auto margin takes up the remaining space. -->
+    <span
+      class="spacer"
+      [style.flex-grow]="readability && favouriteIntervals().length ? 0 : null"
+      [style.margin-left]="readability && favouriteIntervals().length ? 'auto' : null"
+    ></span>
 
     @switch (drawings.syncState()) {
       @case ('saving') {
