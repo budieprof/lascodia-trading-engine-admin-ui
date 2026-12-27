@@ -337,7 +337,7 @@ import {
   type CompareSeriesSpec,
 } from '../../compare/compare-series';
 import { CompareDialogComponent } from '../../compare/compare-dialog.component';
-import { sharedRun } from '../../workspace/chart-panels';
+import { panelScriptRows, sharedRun } from '../../workspace/chart-panels';
 import { restoredAppearance, type ChartAppearance } from '../../chart/appearance';
 import {
   recalled,
@@ -3059,11 +3059,18 @@ export class ChartAnalysisPageComponent {
   readonly visiblePanels = computed(() => this.projectPanels());
   private projectPanels() {
     const panels = this.comparePanels();
-    if (!this.replayLimited()) return panels;
-    return panels.map((panel) => ({
-      ...panel,
-      bars: this.closedBars(panel.bars, panel.resolution, panel.symbol),
-    }));
+    const limited = this.replayLimited();
+    if (!limited && (!this.readability || !panels.some((p) => p.scripts.length))) return panels;
+    const reader = this.readability ? this.readerIdentity() : undefined;
+    return panels.map((panel) => {
+      const scripts = panelScriptRows(panel.scripts, reader);
+      if (!limited && scripts === panel.scripts) return panel;
+      return {
+        ...panel,
+        scripts,
+        bars: limited ? this.closedBars(panel.bars, panel.resolution, panel.symbol) : panel.bars,
+      };
+    });
   }
   readonly visiblePanelLayers = computed(() => this.projectPanelLayers());
   private projectPanelLayers() {
@@ -5879,6 +5886,7 @@ export class ChartAnalysisPageComponent {
   /** b10-ui: link groups + sync, and each other chart's studies / scripts ({@link ChartLinkedCharts}); the template reads `linked`. */
   readonly linked = new ChartLinkedCharts({
     readScope: this.readability ? () => this.split.currentReader() : undefined,
+    readerIdentity: this.readability ? this.readerIdentity : undefined,
     replayActive: this.readability ? this.replayActive : undefined,
     // P1-LINK (C14): gap words need the main bars; only behind chart-readability.
     mainBars: this.readability ? this.observedBars : undefined,
@@ -5968,6 +5976,7 @@ export class ChartAnalysisPageComponent {
       link: linkGroupOf(p.link),
       ...(p.view ? { view: restoredPanelView(p.view) } : {}),
       scripts: (p.scripts ?? []).map((w) => ({
+        ...(this.readability ? { reader: this.readerIdentity() } : {}),
         item: restoredScriptItem(w, this.chartScripts.savedScripts()),
         values: { ...w.values },
         result: null,

@@ -16,6 +16,7 @@ import { isBusy } from '../../scripts/script-run-state';
 import { sameLayers, type ChartScriptLayer } from '../../scripts/script-layers';
 import {
   linkedCharts,
+  ownsPanelScript,
   panelLayers,
   panelStudyChoices,
   withStudy,
@@ -50,6 +51,8 @@ type LinkedHost = Pick<ChartHostComponent, 'syncCrosshair' | 'syncRange' | 'clea
 export interface ChartLinkedChartsDeps {
   /** Absent with readability off. Null when the panel candles are no longer authorised. */
   readScope?: () => string | null;
+  /** The layout owner is known even while waiting for permission to read candles. */
+  readerIdentity?: () => string;
   /** An independent panel run has no replay end. Pause it while the chart is rewound. */
   replayActive?: () => boolean;
   /** The split view's other charts (the split controller's `panels`). */
@@ -431,6 +434,7 @@ export class ChartLinkedCharts {
     } else if (choice.startsWith('script:')) {
       const item = this.panelScriptChoices().find((i) => i.key === choice.slice(7));
       if (!item) return;
+      const reader = d.readerIdentity?.() ?? d.readScope?.();
       d.comparePanels.update((list) =>
         list.map((p) =>
           p.id === id && !p.scripts.some((s) => s.item.key === item.key)
@@ -438,7 +442,14 @@ export class ChartLinkedCharts {
                 ...p,
                 scripts: [
                   ...p.scripts,
-                  { item, values: {}, result: null, error: null, ranTo: null },
+                  {
+                    item,
+                    ...(reader !== undefined ? { reader } : {}),
+                    values: {},
+                    result: null,
+                    error: null,
+                    ranTo: null,
+                  },
                 ],
               }
             : p,
@@ -479,14 +490,19 @@ export class ChartLinkedCharts {
       list.map((p) => {
         let touched = false;
         const scripts = p.scripts.map((s) => {
-          if (s.item.key !== key || (stillAttached && !stillAttached(p, s))) return s;
+          if (
+            s.item.key !== key ||
+            !ownsPanelScript(s, d.readScope?.()) ||
+            (stillAttached && !stillAttached(p, s))
+          )
+            return s;
           const item = next(s.item);
           if (!item && !byId) return s;
           touched = true;
           if (d.readScope)
             return {
+              ...s,
               item: item ?? s.item,
-              values: s.values,
               result: null,
               error: null,
               ranTo: null,
@@ -557,6 +573,7 @@ export class ChartLinkedCharts {
     if (!panel || !script || !last || !this.canDraw(panel)) return;
     const flight = `${id}|${key}`;
     const reader = d.readScope?.();
+    if (!ownsPanelScript(script, reader)) return;
     const previous = this.panelRuns.get(flight);
     if (previous) {
       if (!d.readScope || (previous.script === script && previous.reader === reader)) return;

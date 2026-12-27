@@ -155,6 +155,45 @@ describe('chart page — split panels (CC-12)', () => {
     ]);
   });
 
+  it.each([true, false])(
+    'tracks the reader of a restored linked script only with readability %s',
+    async (enabled) => {
+      const { p } = setup();
+      const reader = signal('first');
+      Object.assign(p, {
+        readability: enabled,
+        readerIdentity: reader,
+        replayLimited: () => false,
+      });
+      const scripts = [
+        {
+          key: 'mine:7',
+          source: 'mine' as const,
+          name: 'Private',
+          kind: 'indicator' as const,
+          pineSource: 'plot(low)',
+          values: { len: 27 },
+        },
+      ];
+      p['restoreSplit']({ layout: '2h' }, [{ symbol: 'GBPUSD', resolution: '60', scripts }]);
+      await Promise.resolve();
+      const rows = () => p['projectPanels']()[0].scripts;
+      expect(rows()[0].item.name).toBe('Private');
+      reader.set('another');
+      const row = rows()[0];
+      expect.soft(row.item.name).toBe(enabled ? 'Script paused' : 'Private');
+      if (enabled) {
+        expect.soft(row.item.pineSource).toBeUndefined();
+        expect.soft(row.values).toEqual({});
+        expect.soft(row.result).toBeNull();
+      } else expect(row).not.toHaveProperty('reader');
+      reader.set('first');
+      expect(rows()[0].item.pineSource).toBe('plot(low)');
+      expect(rows()[0].values).toEqual({ len: 27 });
+      expect(scripts[0]).not.toHaveProperty('reader');
+    },
+  );
+
   it('fills an arrangement the layout saved short with new panels on other symbols', () => {
     const { p } = setup();
     p['restoreSplit']({ layout: '4' }, [{ symbol: 'GBPUSD', resolution: '60' }]);

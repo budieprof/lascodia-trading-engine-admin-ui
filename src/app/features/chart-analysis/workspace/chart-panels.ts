@@ -13,6 +13,8 @@ import { defaultParams, type IndicatorDef } from '../indicators/registry';
 /** A Pine indicator on one of the other charts, and its latest run there. */
 export interface PanelScript {
   item: ChartScriptItem;
+  /** In memory only. A candle retry must never adopt another reader's source or inputs. */
+  reader?: string | null;
   values: ScriptInputValues;
   /** Its own run on this chart (null until it lands, or when the main chart's identical run is shown). */
   result: ChartScriptResult | null;
@@ -20,6 +22,27 @@ export interface PanelScript {
   error: string | null;
   /** The open of the chart's last bar when it last ran (a new bar runs it again). */
   ranTo: number | null;
+}
+
+export function ownsPanelScript(script: PanelScript, reader?: string | null): boolean {
+  return reader === undefined || (!!reader && script.reader === reader);
+}
+
+/** Keep the original definition for its owner, without projecting its
+ * name, source, inputs, result or diagnostics into a different reader's panel. */
+export function panelScriptRows(scripts: PanelScript[], reader?: string): PanelScript[] {
+  if (reader === undefined || scripts.every((s) => ownsPanelScript(s, reader))) return scripts;
+  return scripts.map((s) => {
+    if (ownsPanelScript(s, reader)) return s;
+    const { key, source, kind } = s.item;
+    return {
+      item: { key, source, kind, name: 'Script paused', description: '' },
+      values: {},
+      result: null,
+      ranTo: null,
+      error: 'The chart reader changed. Open a layout for this reader.',
+    };
+  });
 }
 
 /** A chart's studies with `def` added at its defaults. */
@@ -99,6 +122,7 @@ export function panelLayers(
 ): ChartScriptLayer[] {
   const out: ChartScriptLayer[] = [];
   for (const s of scripts) {
+    if (!ownsPanelScript(s, reader)) continue;
     const result = sharedRun(main, s, symbol, resolution, reader)?.result ?? s.result;
     if (result) out.push({ key: s.item.key, result });
   }

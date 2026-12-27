@@ -402,6 +402,63 @@ describe('C39 · linked Pine runs', () => {
     },
   );
 
+  it.each(['person', 'organisation', 'permission', 'saved source', 'returned', 'flag off'])(
+    'keeps a linked script with its reader through a manual candle retry (%s)',
+    async (stage) => {
+      const { reader, run, requests, script, panel, linked, mainRuns, shared, split, layers, add } =
+        runs(stage !== 'flag off');
+      const old = script();
+      old.item = { ...old.item, name: 'Private', pineSource: 'plot(low)' };
+      old.values = { len: 27 };
+      run();
+      reader.set(
+        stage === 'permission' ? null : stage === 'organisation' ? 'person@other' : 'other@org',
+      );
+      // A late error can beat the scope effect just like a result.
+      requests[0].error(new Error('old diagnostics'));
+      if (stage !== 'flag off') {
+        expect(script().error).toBeNull();
+        expect(layers()).toEqual([]);
+      }
+      split.syncScope();
+      if (stage === 'permission') reader.set('other@org');
+      if (stage === 'returned') reader.set('person@org');
+      await split.load('a');
+      expect(panel().bars).toHaveLength(6);
+      const valid = stage === 'returned' || stage === 'flag off';
+      if (stage === 'saved source')
+        linked.rerunChangedScript(key, (s) => ({ ...s, pineSource: 'plot(high)' }));
+      run();
+      expect.soft(requests).toHaveLength(valid ? 2 : 1);
+      if (valid) {
+        requests[1].next(result('accepted'));
+        expect(layers()[0].result.title).toBe('accepted');
+        return;
+      }
+      mainRuns.set([shared()]);
+      expect.soft(layers()).toEqual([]);
+      expect.soft(script().item.pineSource).toBe('plot(low)');
+      const page = Object.assign(Object.create(ChartAnalysisPageComponent.prototype), {
+        readability: true,
+        split,
+        readerIdentity: reader,
+        comparePanels: split.panels,
+        replayLimited: () => false,
+      });
+      const row = page.projectPanels()[0].scripts[0];
+      expect.soft(row.item.name).toBe('Script paused');
+      expect.soft(row.error).toContain('reader changed');
+      expect(script().item.name).toBe('Private');
+      mainRuns.set([]);
+      linked.removePanelScript('a', key);
+      add();
+      run();
+      expect(requests.at(-1)!.observed).toBe(true);
+      requests.at(-1)!.next(result('new reader'));
+      expect(layers()[0].result.title).toBe('new reader');
+    },
+  );
+
   it('never accepts a reply from another reader even before its cancellation effect runs', () => {
     const { reader, run, requests, script, split, layers } = runs();
     run();

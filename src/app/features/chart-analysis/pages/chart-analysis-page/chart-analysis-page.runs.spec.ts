@@ -434,7 +434,16 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       resolution: '60',
       bars: [{ time: 1234 }],
       load: { kind: 'ready' },
-      scripts: [{ item: mine, values: {}, result: null, error: null, ranTo: null }],
+      scripts: [
+        {
+          item: mine,
+          ...(readable ? { reader: reader() } : {}),
+          values: {},
+          result: null,
+          error: null,
+          ranTo: null,
+        },
+      ],
     });
     const panels = signal([panel()]);
     const linked = new ChartLinkedCharts({
@@ -1398,7 +1407,16 @@ describe('C24 linked Pine through the page effect', () => {
         resolution: '60',
         bars: [{ time: 1000 }],
         load: { kind: 'ready' },
-        scripts: [{ item: mine, values: { len: 5 }, result: null, error: null, ranTo: null }],
+        scripts: [
+          {
+            item: mine,
+            ...(readable ? { reader: reader() } : {}),
+            values: { len: 5 },
+            result: null,
+            error: null,
+            ranTo: null,
+          },
+        ],
       },
     ]);
     const replies: Subject<ChartScriptResult>[] = [];
@@ -1413,6 +1431,7 @@ describe('C24 linked Pine through the page effect', () => {
     Object.assign(p, {
       readability: readable,
       replayLimited: () => readable && p.replayActive(),
+      readerIdentity: reader,
       split: { currentReader: reader },
       comparePanels: panels,
     });
