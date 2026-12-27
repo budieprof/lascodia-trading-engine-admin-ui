@@ -5248,6 +5248,13 @@ export class ChartAnalysisPageComponent {
 
   private suspendPine(): void {
     this.heldPinePlots.set([]);
+    // The pending lookup can belong to a panel with no main row. Its
+    // result cannot be used across a break in candle access.
+    if (this.savedScriptReads?.size && !this.secondaryReader()) {
+      const reader = this.readerIdentity();
+      for (const id of this.savedScriptReads.keys())
+        this.linked.deferSavedRefresh(reader, `mine:${id}`);
+    }
     const scripts = this.workspaceScripts();
     if (scripts.length) {
       this.pausedScriptReader ??= this.selectedCandleReader ?? this.readerIdentity();
@@ -5843,7 +5850,10 @@ export class ChartAnalysisPageComponent {
     )
       return;
     const reader = this.readability ? this.secondaryReader() : undefined;
-    if (reader === null) return;
+    if (reader === null) {
+      if (savedIdOfKey(key) !== null) this.linked.deferSavedRefresh(this.readerIdentity(), key);
+      return;
+    }
     const attached = this.chartScriptRows().filter((row) => row.item.key === key);
     // A paused row can retain a private id. It cannot authorise even a
     // lookup, including a catalog refresh triggered by the same push.
@@ -5884,6 +5894,10 @@ export class ChartAnalysisPageComponent {
       this.markSavedRefresh(this.restoringScripts(), 'all');
     if (this.readability && !this.scriptAccess()?.allowed) return;
     const reader = this.readability ? this.secondaryReader() : undefined;
+    if (reader === null) {
+      this.linked.deferSavedRefresh(this.readerIdentity());
+      return;
+    }
     const ids = new Set<number>();
     for (const row of this.chartScriptRows()) {
       if (!ownsPanelScript(row, reader)) continue;

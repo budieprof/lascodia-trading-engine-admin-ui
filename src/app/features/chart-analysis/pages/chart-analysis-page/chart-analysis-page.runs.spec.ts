@@ -26,6 +26,7 @@ import type { ChartScriptResult } from '../../scripts/chart-script.model';
 import { LiveRerunScheduler } from '../../scripts/live-bar';
 import { MAX_BUSY_RETRIES } from '../../scripts/script-run-state';
 import { ScriptSettings } from '../../scripts/script-settings';
+import { SplitPanelsController } from '../../compare/split-panels.controller';
 import { ChartAnalysisPageComponent, type ChartScriptRun } from './chart-analysis-page.component';
 import { realtimePageState } from './chart-analysis-page.realtime.testing';
 import { dockPageState } from './chart-analysis-page.dock.testing';
@@ -793,7 +794,8 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     const linked = new ChartLinkedCharts({
       comparePanels: panels,
       scriptRuns: p.scriptRuns,
-      readScope: readable ? reader : undefined,
+      panelHosts: () => [],
+      readScope: readable ? () => p.secondaryReader() : undefined,
       replayActive: readable ? p.replayActive : undefined,
       scriptDenial: readable ? (it: ChartScriptItem) => p.scriptDenial(it) : undefined,
       chartScripts: p.chartScripts,
@@ -1352,6 +1354,124 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       display,
     });
     expect(p.workspaceScripts()[0]).not.toHaveProperty('strategyProperties');
+  });
+
+  function linkedCandleGap() {
+    const fixture = candleGap('shared');
+    const { p, panels, send, suspend, candles } = fixture;
+    const split = Object.assign(
+      new SplitPanelsController({
+        readScope: p.secondaryReader,
+        retirePanel: (id: string) => p.linked.retirePanel(id),
+      } as never),
+      { panels },
+    );
+    p.split = split;
+    split.syncScope();
+    send(0, 'first');
+    TestBed.tick();
+    expect(p.linked.panelLayerMap().get('p')[0].result).toBe(p.scriptRuns()[0].result);
+    const outage = () => {
+      suspend();
+      split.syncScope();
+      TestBed.tick();
+      expect(panels()[0].bars).toEqual([]);
+    };
+    const ready = (symbol = 'EURUSD') => {
+      candles.set(true);
+      split.syncScope();
+      panels.update(([panel]) => [
+        { ...panel, symbol, load: { kind: 'ready' }, bars: [{ time: 1234 }] },
+      ]);
+    };
+    return { ...fixture, outage, ready };
+  }
+
+  it.each([
+    'same',
+    'changed pane',
+    'independent',
+    'pane first',
+    'main first',
+    'reconnect',
+    'burst',
+    'in flight',
+    'pane in flight',
+    'removed',
+    'reader',
+    'no change',
+    'other script',
+  ])('keeps a saved notification with the surviving pane during a candle outage (%s)', (stage) => {
+    const { p, reader, requests, runOnChart, trigger, send, panels, outage, ready, resume } =
+      linkedCandleGap();
+    const flight = stage === 'in flight' || stage === 'pane in flight';
+    if (stage === 'pane in flight') {
+      p.removeScriptFromChart('mine:9');
+      TestBed.tick();
+    }
+    if (flight) trigger('push');
+    outage();
+    runOnChart.mockClear();
+    const prior = requests.length;
+    const key = 'mine:9';
+    if (stage === 'independent') p.removeScriptFromChart(key);
+    if (stage === 'other script') p.onChartScriptChanged({ chartScriptId: 13 });
+    else if (!flight && stage !== 'no change')
+      trigger(stage === 'reconnect' ? 'reconnect' : 'push');
+    if (stage === 'burst') {
+      trigger('push');
+      trigger('reconnect');
+    }
+    if (stage === 'reader') reader.set('other');
+    if (stage === 'removed') p.linked.removePanelScript('p', key);
+    if (flight) send(1, 'late');
+    TestBed.tick();
+    expect(requests).toHaveLength(prior);
+    expect(runOnChart).not.toHaveBeenCalled();
+    const distinct = stage === 'changed pane' || stage === 'pane first';
+    const unchanged = stage === 'no change' || stage === 'other script';
+    if (stage === 'main first') {
+      resume();
+      send(prior, 'latest');
+      TestBed.tick();
+    }
+    ready(stage === 'changed pane' ? 'USDJPY' : 'EURUSD');
+    if (stage === 'pane first') {
+      TestBed.tick();
+      expect.soft(runOnChart).not.toHaveBeenCalled();
+      expect(requests).toHaveLength(prior + 1);
+      send(prior, 'latest');
+      TestBed.tick();
+      expect(panels()[0].scripts[0].item.pineSource).toBe('latest');
+    }
+    resume();
+    if (stage === 'reader') {
+      expect(requests).toHaveLength(prior);
+      expect(runOnChart).not.toHaveBeenCalled();
+      expect(p.linked.panelLayerMap().get('p')).toEqual([]);
+      return;
+    }
+    if (!unchanged && stage !== 'main first') {
+      if (stage !== 'pane first') expect.soft(runOnChart).not.toHaveBeenCalled();
+      expect(requests).toHaveLength(prior + (distinct ? 2 : 1));
+      if (stage !== 'pane first') send(prior, 'latest');
+      if (distinct) send(prior + 1, 'latest');
+    }
+    TestBed.tick();
+    const source = unchanged ? 'first' : 'latest';
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+      distinct ? [source, source] : [source],
+    );
+    if (stage === 'removed') {
+      expect(panels()[0].scripts).toEqual([]);
+      return;
+    }
+    expect(panels()[0].scripts[0].item.pineSource).toBe(source);
+    const layers = p.linked.panelLayerMap().get('p');
+    expect(layers).toHaveLength(1);
+    if (stage === 'independent' || stage === 'changed pane' || stage === 'pane in flight')
+      expect(layers[0].result).toBe(panels()[0].scripts[0].result);
+    else expect(layers[0].result).toBe(p.scriptRuns()[0].result);
   });
 
   function recoveringReplay(where: 'main' | 'layout' | 'shared' | 'shared layout') {

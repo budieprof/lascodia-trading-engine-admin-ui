@@ -570,16 +570,32 @@ export class ChartLinkedCharts {
 
   pauseDeniedScripts(): void {
     const denied = this.deps.scriptDenial;
-    if (!denied) return;
+    if (denied) this.pauseScripts((script) => denied(script.item));
+  }
+
+  /** A save can arrive when no candles are readable. Keep the affected
+   * attachment paused until a matching main result or its own fresh read. */
+  deferSavedRefresh(reader: string, key?: string): void {
+    if (!reader || !this.deps.readScope) return;
+    this.pauseScripts((script) =>
+      script.reader === reader &&
+      (!key || script.item.key === key) &&
+      savedIdOfKey(script.item.key) !== null
+        ? 'Paused · waiting for the saved script.'
+        : null,
+    );
+  }
+
+  private pauseScripts(reasonFor: (script: PanelScript) => string | null): void {
     const main = this.deps.scriptRuns();
     for (const run of this.panelRuns.values())
-      if (denied(run.script.item)) run.subscription.unsubscribe();
+      if (reasonFor(run.script)) run.subscription.unsubscribe();
     this.deps.comparePanels.update((panels) => {
       let changed = false;
       const next = panels.map((panel) => {
         let touched = false;
         const scripts = panel.scripts.map((script) => {
-          const reason = denied(script.item);
+          const reason = reasonFor(script);
           if (!reason) return script;
           let item = script.item;
           if (savedIdOfKey(item.key) !== null) {
