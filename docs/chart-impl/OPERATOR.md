@@ -442,3 +442,22 @@ Turn 52 is on a valid subject (Focus and Return while a session opens). Finish i
    - Tests, each failing without the fix: on 120 and 240, a push arrives, the read is sent at once and its older answer lands 61 s later, the push keeps the close; the same for a spread on 120; on 1 and 60, a spread leg pushed after its coverage keeps its price when the answers land 61 s later, and gives way when the next answer covers it; a push already older than 60 s when the read is sent still gives way on 120. Change the present "during poll", "during catch-up", "during page follow-up" and "expired by tail" cases to this rule and name them in the report.
 
 Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
+
+## 2026-12-27 08:45 · review of d746e299, 1374d1b7, 648efbc2, 50c7eb45, e3355896 (binding for turn 55; do not interrupt turn 54)
+
+Independent review, by reading, at `540ce4ad`. Paths are under `src/app/features/chart-analysis/`.
+
+**Accepted:** `1374d1b7`, `648efbc2`, `50c7eb45`, `e3355896`. The slow-answer item of the 08:05 section is closed. They build on `d746e299`, so they wait for item 1 and then go to the integrator together with it.
+
+**`d746e299` waits for item 1.**
+
+1. **Required, do this first: Return from Focus can leave another symbol's candles on the chart.** On 2h and longer with a real instrument, `holdForFocus` no longer saves the bars at once. It relies on `beginLoad` to save them, and `beginLoad` does so only while `accepted` is true. A refresh that failed for an ordinary reason (server error, no network) leaves `accepted` false, `loading` false and the old bars on screen, so `enterFocus` allows Focus. Then: switch to another symbol, let it load, Return. `opening.restore` is undefined, nothing is restored, and the chart is named EURUSD while `bars` and `barsFor` are still USDJPY's, without an error. Before `d746e299` the held bars came back.
+   - Save a fallback with `holdBars` when Focus is entered. `beginLoad` replaces it once with the later accepted state, as now. The fallback carries no pending prices.
+   - After a switched Return, `barsFor` must always be the returned symbol and interval. If nothing can be restored, clear the bars and show the reload message, as `1374d1b7` does for a refused reader.
+   - Tests on 120 and 240 through the page's own `reload`, `enterFocus` and `returnFromFocus`, failing without the fix: the refresh fails with a 500, enter Focus, switch, the other symbol loads, Return: symbol, `barsFor` and bars are the original ones and no request is sent. Add a control that already passes: the refresh fails inside Focus before the switch.
+
+Two gaps seen at `540ce4ad` seem to be closed by turn 54. They need nothing more unless its review says so:
+- An invalid ratio candle could stay while its numerator was missing (`3f5d234e`).
+- A real price on the later leg did not show in the first open interval while the chart waited for that leg's history (`0617a58a`).
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
