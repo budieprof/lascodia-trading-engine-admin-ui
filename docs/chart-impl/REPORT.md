@@ -1,6 +1,37 @@
 # Chart integration handoff · 27 December 2026
 
-## 05:47 items 2–5 · current candidate `21ad7244`
+## Turn 46 · current candidate `8b228221`
+
+Pushed through `8b2282219d1509b98b28ab8ea94711687f74076a` to `origin/wip/feat/chart-readability`. The five requested changes are separate commits in order. See the two sections below for the shared-lookup handoff, the original linked-run changes and the detailed reverse proofs. The operator reviewed the preceding account, export and age changes. These candidates await review and the combined gate.
+
+| 05:47 item | Commit | Test and reverse proof |
+| --- | --- | --- |
+| Shared calendar | `11d043af` | `candle-reader.spec.ts` · `retries the main chart’s shared trading hours after panel %s and keeps the 14:30 open` · 3/21 failed on `38118caa`. |
+| First load | `85a957fe` | `chart-synthetic-recovery.spec.ts` · `keeps the first %s load provisional until the open leg arrives on the timer` · 3/59 failed on `fdcdbf84`. |
+| Session periods | `abaabf5e` | `chart-synthetic-recovery.spec.ts` · `returns to the first open gap on %s after later pairs arrive` · 12/71 failed on `85a957fe`. |
+| Mid-bar trading | `c1a1a309` | `chart-synthetic-recovery.spec.ts` · `waits for %s trading entirely inside the other hour on first load and resync` · 3/76 failed on `abaabf5e`. |
+| Market status | `21ad7244` | `market-status.spec.ts` · `identifies the closed leg independently of fresh activity on the other one` · 5/11 failed on `c1a1a309`. |
+| Interrupted comparison | `fb00d60a` | `chart-analysis-page.compare.spec.ts` · `names the interrupted comparisons on Return after a symbol switch without starting a display read` · 1/20 failed on `0a8e5d91`. |
+| Detached split prices | `8d944dee` | `split-panel-recovery.spec.ts` · `keeps both held charts live through a Focus switch without reading candles on Return` · 1/23 failed on `fb00d60a`. |
+| Quiet-leg poll | `52fe5e28` | `chart-synthetic-recovery.spec.ts` · `bounds a quiet %s poll to the missing bucket and still completes a late repair` · 3/79 failed on `8d944dee`. |
+| Retired ranges | `d08aa1c4` | `chart-linked-charts.spec.ts` · `rejects a retired host and a reused host still on the old symbol without moving the main chart` · 2/38 failed on `52fe5e28`. |
+| Sharing a Pine result | `f7b1cf35` | `chart-linked-charts.spec.ts` · `refuses a same-key main result from another %s` and the inputs case failed 7/45, plus `chart-analysis-page.runs.spec.ts` reader case 1/30 on `d08aa1c4`. |
+| Replaced saved script | `8b228221` | `chart-analysis-page.runs.spec.ts` · `retires an older source lookup so it cannot undo a newer saved script on either pane` · 4/35 failed on `f7b1cf35`. |
+
+**Why 24 hours** · A full day covers every intraday interval. At two rows per minute to allow duplicates, plus two minutes of headroom, that is at most 2,884 rows of a 5,000-row page. Each routine retry while waiting is limited to one page per leg. For longer gaps first check only the missing bucket. The two checks together requested 12 rows on M1 or 248 on H1 at 2, 14 and 60 days. Previously a two-day M1 wait requested 10,000 rows. A truncated check never lands. Only a resolved bucket triggers the full paired repair on a timer. Actual reconnect reads still cover the full interval and can span multiple pages. A quiet minute may remain provisional indefinitely.
+
+**Turn 46 checks** · 597/597 distinct cases in 29 default unit specs. Totals count the latest pass per file across the increments. Each ran via `LASCODIA_HEAVY_HELD=1 npm test -- <one file>`. Both app and spec type checks passed before every commit. TypeScript parsed 19 changed files and Angular parsed the one changed page template. Exact filters relative to `src/app/features/chart-analysis/` follow.
+
+- `pages/chart-analysis-page/` · `chart-linked-charts.spec.ts` 45, `chart-analysis-page.split.spec.ts` 10, `secondary-candle-reader.spec.ts` 3, `chart-analysis-page.route.spec.ts` 36, `chart-analysis-page.compare.spec.ts` 20, `chart-synthetic-recovery.spec.ts` 80, `chart-analysis-page.live.spec.ts` 30, `chart-candle-recovery.spec.ts` 52, `chart-session-store.spec.ts` 9, `chart-analysis-page.quote-age.spec.ts` 4, `chart-analysis-page.runs.spec.ts` 35, `chart-analysis-page.editor.spec.ts` 10, `chart-analysis-page.strategy.spec.ts` 5.
+- `compare/` · `split-panel-recovery.spec.ts` 24, `synthetic.spec.ts` 7, `split-panels.spec.ts` 5.
+- `workspace/` · `chart-panels.spec.ts` 4.
+- `datafeed/` · `candle-reader.spec.ts` 21, `candle-feed.spec.ts` 49, `session-bars.spec.ts` 32, `session-calendar.spec.ts` 20, `aggregate.spec.ts` 10, `market-status.spec.ts` 12, `feed-age.spec.ts` 10, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `candle-recovery-pages.spec.ts` 16.
+- `datafeed/quality/` · `data-quality.spec.ts` 30.
+- `scripts/` · `script-changes.spec.ts` 4.
+
+Retain the earlier combined checks. See [Focus](READY-C39-focus-prices.md), [quiet retries](READY-C39-quiet-polls.md), [range ownership](READY-C39-linked-ranges.md) and [script sharing](READY-C39-linked-source.md). Please include interrupted Focus return, real frame ordering, both market states, no extra display submissions and the prior long outage mock in the combined browser gate.
+
+## 05:47 items 2–5 · included candidate `21ad7244`
 
 Review through `21ad724438c7ac80cde645000190d887800938ed` on `origin/wip/feat/chart-readability`. Item 1 was handed over separately at `11d043af`. Items 2–5 use the existing `chart-readability` guard. No flag defaults, orders, styles or thresholds changed.
 
