@@ -20,6 +20,7 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { decisionSections } from './decision-reconstruction';
 import { executionComparison } from './execution-comparison';
 import { inspectorLinks } from './trade-inspector-links';
+import { currentInspectorLink, InspectorLinkGuard } from './inspector-link-guard';
 import { TradeInspectorLoader } from './trade-inspector-loader';
 import { tradeSections } from './trade-inspector-model';
 import type { TradeEvidence, TradeInspectorSubject } from './trade-inspector.types';
@@ -42,7 +43,7 @@ const SOURCE_BADGE: Record<TradeInspectorSubject['source'], string> = {
 @Component({
   selector: 'app-trade-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModalA11yDirective, RouterLink, ExitReplayPanelComponent],
+  imports: [ModalA11yDirective, RouterLink, InspectorLinkGuard, ExitReplayPanelComponent],
   providers: [TradeInspectorLoader],
   host: {
     '(pointerdown)': '$event.stopPropagation()',
@@ -127,7 +128,12 @@ const SOURCE_BADGE: Record<TradeInspectorSubject['source'], string> = {
               @for (l of links(); track l.id) {
                 <li>
                   @if (l.url) {
-                    <a [routerLink]="l.url" [queryParams]="l.queryParams ?? null">{{ l.label }}</a>
+                    <a
+                      [routerLink]="l.url"
+                      [queryParams]="l.queryParams ?? null"
+                      [appInspectorLink]="l.current"
+                      >{{ l.label }}</a
+                    >
                   } @else {
                     <span class="missing">{{ l.label }} · {{ l.blocked }}</span>
                   }
@@ -259,6 +265,8 @@ export class TradeInspectorComponent {
   private readonly loader = inject(TradeInspectorLoader);
 
   readonly subject = input.required<TradeInspectorSubject>();
+  /** Read the parent's selection synchronously, even before inputs refresh. */
+  readonly currentSubject = input.required<() => TradeInspectorSubject | null>();
   /** Pips a compared fill may move before it counts as a divergence. */
   readonly tolerancePips = input(0.5);
   readonly closed = output<void>();
@@ -301,7 +309,13 @@ export class TradeInspectorComponent {
       bff: this.auth.mode === 'bff',
       platformStaff: false,
     };
-    return inspectorLinks(this.subject(), this.evidence(), who);
+    const subject = this.subject();
+    return inspectorLinks(subject, this.evidence(), who).map((link) => ({
+      ...link,
+      current: () =>
+        this.tab() === 'decision' &&
+        currentInspectorLink(link, subject, this.currentSubject()(), this.evidence(), who),
+    }));
   });
   protected readonly status = computed(() => {
     const pending = Object.values(this.evidence() as TradeEvidence).filter(
