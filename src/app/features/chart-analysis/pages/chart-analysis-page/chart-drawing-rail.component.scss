@@ -250,6 +250,7 @@ $rail-width: 52px;
 // can be painted a pixel higher or lower. Even heights keep the 24 and 28 px icons on whole pixels too. Below the last
 // step the rail scrolls. The query sees the rail without its padding: the buttons and three separators of 13 px.
 .draw-rail {
+  top: var(--rail-top, 0);
   container: drawing-rail / size;
 
   > .rail-tool,

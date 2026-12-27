@@ -3,7 +3,9 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import {
   ChangeDetectionStrategy,
   Component,
-  type ElementRef,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
   inject,
   input,
   signal,
@@ -44,6 +46,23 @@ export class ChartDrawingRailComponent {
   /** C13: the search popover is open. */
   readonly searchOpen = signal(false);
   private readonly searchButton = viewChild<ElementRef<HTMLElement>>('searchButton');
+
+  constructor() {
+    // The bars above can end on a fraction of a pixel. The rail starts on the whole pixel its edge is painted on, so no
+    // icon is a pixel higher or lower than its neighbours. The chart body's height follows those bars.
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const destroy = inject(DestroyRef);
+    afterNextRender(() => {
+      const body = host.parentElement;
+      if (!body || typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(() => {
+        const { top } = body.getBoundingClientRect();
+        host.style.setProperty('--rail-top', Math.round(top) - top + 'px');
+      });
+      observer.observe(body);
+      destroy.onDestroy(() => observer.disconnect());
+    });
+  }
 
   /** C13: open the drawing-tool search (e.g. from a page command). Does nothing with the search off. */
   openToolSearch(): void {
