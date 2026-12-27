@@ -832,6 +832,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
   function recoveringSavedScript(
     where: 'main' | 'layout' | 'linked' | 'both' | 'shared' | 'shared layout',
     schedule = false,
+    strategy = false,
   ) {
     ensureTestBed();
     onTestFinished(() => {
@@ -855,7 +856,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
         })),
       ),
     );
-    const mine = item('mine:9');
+    const mine = item('mine:9', strategy ? 'strategy' : 'indicator');
     const values = { len: 14 };
     const display = { precision: 3 };
     const hasPanel = where === 'linked' || where === 'both' || where.startsWith('shared');
@@ -2160,6 +2161,9 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
 
   function restartSettings(p: Page) {
     return new ScriptSettings<ChartScriptRun>(p.scriptRuns, {
+      propertiesChanged: p.readability
+        ? (previous, next) => p.savedPropertiesChanged(previous, next)
+        : undefined,
       reader: p.readability ? p.readerIdentity : undefined,
       canRead: p.chartScripts.savedReadAllowed,
       run: (script, values) => p.runScript(script, values, true),
@@ -2168,6 +2172,68 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       notify: vi.fn(),
     });
   }
+
+  it.each([
+    'reading',
+    'failed read',
+    'calculating',
+    'failed run',
+    'reset',
+    'newer save',
+    'save after identical text',
+    'removed',
+    'editor',
+  ])('keeps strategy property edits with a verified saved revision (%s)', (stage) => {
+    const { p, runOnChart, requests, trigger, values } = recoveringSavedScript('main', false, true);
+    const settings = restartSettings(p);
+    const key = 'mine:9';
+    const reply = (i: number, source: string) => {
+      requests[i].next(item(key, 'strategy', source));
+      requests[i].complete();
+    };
+    const first = new Subject<ChartScriptResult>();
+    const newer = stage === 'newer save' || stage === 'save after identical text';
+    const initial = stage === 'save after identical text' ? '// mine:9' : 'second';
+    const calculating = stage === 'calculating' || stage === 'failed run' || newer;
+    if (calculating) {
+      runOnChart.mockReturnValueOnce(first);
+      reply(0, initial);
+      if (stage === 'failed run') first.error(new Error('Calculation failed'));
+    }
+    if (stage === 'failed read') requests[0].error(new Error('Offline'));
+    if (newer) trigger('push');
+    TestBed.tick();
+    const properties = { initialCapital: 5000, pyramiding: 2 };
+    settings.applyProperties(key, properties);
+    TestBed.tick();
+    if (!calculating) expect.soft(runOnChart).not.toHaveBeenCalled();
+    if (stage === 'reset') settings.applyProperties(key, {});
+    if (stage === 'removed') p.removeScriptFromChart(key);
+    if (stage === 'editor')
+      p.runScript(item(key, 'strategy', 'manual'), values, false, undefined, undefined, {
+        replaces: key,
+      });
+    if (stage === 'failed read') p.resumePine();
+    if (newer) reply(1, 'third');
+    if (!calculating) reply(stage === 'failed read' ? 1 : 0, 'second');
+    TestBed.tick();
+    expect(requests).toHaveLength(stage === 'failed read' || newer ? 2 : 1);
+    if (stage === 'removed') {
+      expect(p.scriptRuns()).toEqual([]);
+      expect(runOnChart).not.toHaveBeenCalled();
+      return;
+    }
+    const text = stage === 'editor' ? 'manual' : initial;
+    const expected = calculating ? [initial, text] : [text];
+    if (newer) expected.push('third');
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(expected);
+    expect(first.observed).toBe(false);
+    const effective = stage === 'editor' || stage === 'reset' ? undefined : properties;
+    expect(runOnChart.mock.calls.at(-1)?.[0].strategyProperties).toEqual(effective);
+    expect(p.scriptRuns()[0].item.strategyProperties).toEqual(effective);
+    expect(p.scriptRuns()[0].values).toEqual(values);
+    expect(p.pinePauseRows()).toEqual([]);
+  });
 
   it.each([
     'inputs',

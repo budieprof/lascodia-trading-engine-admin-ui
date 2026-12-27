@@ -37,6 +37,8 @@ export interface ScriptSettingsHost {
   canWrite?: () => boolean;
   /** An explicit run of a script on the chart with these overrides (supersedes the one in flight). */
   run(item: ChartScriptItem, values: ScriptInputValues): void;
+  /** A strategy property edit keeps the same saved script attached. */
+  propertiesChanged?(previous: ChartScriptItem, next: ChartScriptItem): void;
   /** An engine strategy's stored inputs (`GET strategy/{id}`). */
   storedInputs(strategyId: number): Observable<ScriptInputValues>;
   /** "Save as default" for a script in "My scripts". */
@@ -245,6 +247,7 @@ export class ScriptSettings<R extends SettingsRun> {
     const item: ChartScriptItem = Object.keys(properties).length
       ? { ...rest, strategyProperties: { ...properties } }
       : rest;
+    this.host.propertiesChanged?.(run.item, item);
     this.runs.update((runs) => runs.map((r) => (r === run ? { ...r, item } : r)));
     this.host.run(item, run.values);
   }

@@ -4932,7 +4932,7 @@ export class ChartAnalysisPageComponent {
   }
 
   private permissionPauses?: Map<ChartScriptItem, string>;
-  private permissionReads?: Map<ChartScriptItem, Subscription>;
+  private permissionReads?: Map<ChartScriptItem, { item: ChartScriptItem; read: Subscription }>;
   // A settled failure stays paused until Reload, a new grant or a saved-script notification.
   private failedPermissionReads?: WeakSet<ChartScriptItem>;
   // A detail response only verifies the source. Until its calculation
@@ -5083,24 +5083,27 @@ export class ChartAnalysisPageComponent {
     reader: string,
     replacement?: Observable<SavedChartScript>,
   ): void {
-    const reads = (this.permissionReads ??= new Map<ChartScriptItem, Subscription>());
-    if (replacement) reads.get(item)?.unsubscribe();
+    const reads = (this.permissionReads ??= new Map<
+      ChartScriptItem,
+      { item: ChartScriptItem; read: Subscription }
+    >());
+    if (replacement) reads.get(item)?.read.unsubscribe();
     else if (reads.has(item)) return;
     if (this.failedPermissionReads?.delete(item) || this.recoveryCalculations?.delete(item))
       this.engine.dropFailure(item.key);
     const access = this.scriptAccess();
-    const read = new Subscription();
-    reads.set(item, read);
+    const target = { item, read: new Subscription() };
+    reads.set(item, target);
     const attached = () =>
-      reads.get(item) === read &&
+      reads.get(target.item) === target &&
       access === this.scriptAccess() &&
       reader === this.readerIdentity() &&
       [...this.scriptRuns(), ...this.pendingScripts().values()].find(
-        (row) => row.reader === reader && row.item === item,
+        (row) => row.reader === reader && row.item === target.item,
       );
     const failed = (error?: unknown) => {
       if (!attached()) return;
-      (this.failedPermissionReads ??= new WeakSet()).add(item);
+      (this.failedPermissionReads ??= new WeakSet()).add(target.item);
       const reason = toScriptingError(error, '');
       this.engine.setFailure(item.key, {
         kind: 'error',
@@ -5115,14 +5118,14 @@ export class ChartAnalysisPageComponent {
         atMs: Date.now(),
       });
     };
-    read.add(
+    target.read.add(
       defer(() => replacement ?? this.chartScripts.latest(String(id)))
         .pipe(
           take(1),
           defaultIfEmpty(null),
           takeUntilDestroyed(this.destroyRef),
           finalize(() => {
-            if (reads.get(item) === read) reads.delete(item);
+            if (reads.get(target.item) === target) reads.delete(target.item);
           }),
         )
         .subscribe({
@@ -5139,12 +5142,12 @@ export class ChartAnalysisPageComponent {
               return;
             }
             const latest =
-              refreshedItem(item, {
+              refreshedItem(row.item, {
                 name: saved.name,
                 pineSource: saved.source,
                 kind: saved.kind,
-              }) ?? item;
-            this.calculateSavedScript(item, latest, reader, row.values);
+              }) ?? row.item;
+            this.calculateSavedScript(row.item, latest, reader, row.values);
           },
           error: failed,
         }),
@@ -5159,7 +5162,7 @@ export class ChartAnalysisPageComponent {
     const rows = [...this.scriptRuns(), ...this.pendingScripts().values()];
     for (const [item, owner] of held) {
       if (owner !== reader || !rows.some((row) => row.item === item && row.reader === reader)) {
-        this.permissionReads?.get(item)?.unsubscribe();
+        this.permissionReads?.get(item)?.read.unsubscribe();
         this.recoveryCalculations?.delete(item);
         this.failedPermissionReads?.delete(item);
         held.delete(item);
@@ -5171,7 +5174,7 @@ export class ChartAnalysisPageComponent {
       const item = row.item;
       const reason = this.scriptDenial(item);
       if (reason) {
-        this.permissionReads?.get(item)?.unsubscribe();
+        this.permissionReads?.get(item)?.read.unsubscribe();
         if (this.failedPermissionReads?.delete(item)) this.engine.dropFailure(item.key);
         if (this.recoveryCalculations?.delete(item) || !held.has(item)) {
           held.set(item, reader);
@@ -5836,7 +5839,53 @@ export class ChartAnalysisPageComponent {
     for (const id of ids) this.refreshSavedScript(id);
   }
 
-  private savedScriptReads?: Map<number, { read: Subscription; attachment: { removed: boolean } }>;
+  private savedScriptReads?: Map<
+    number,
+    {
+      read: Subscription;
+      attachment: {
+        removed: boolean;
+        main?: ChartScriptItem | null;
+        calculating?: ChartScriptItem;
+      };
+    }
+  >;
+
+  // Properties replace the item object. Carry exactly this attachment
+  // through the read and calculation, without admitting an editor Update
+  // or a fresh attachment of the same saved id.
+  private savedPropertiesChanged(previous: ChartScriptItem, next: ChartScriptItem): void {
+    const id = savedIdOfKey(previous.key);
+    if (id === null) return;
+    const attachment = this.savedScriptReads?.get(id)?.attachment;
+    if (attachment?.main === previous) attachment.main = next;
+    if (attachment?.calculating === previous) attachment.calculating = next;
+    const owner = this.permissionPauses?.get(previous);
+    if (!owner || owner !== this.readerIdentity()) return;
+    this.permissionPauses?.delete(previous);
+    this.permissionPauses?.set(next, owner);
+    const pending = this.permissionReads?.get(previous);
+    if (pending) {
+      this.permissionReads?.delete(previous);
+      pending.item = next;
+      this.permissionReads?.set(next, pending);
+    }
+    if (this.failedPermissionReads?.delete(previous)) this.failedPermissionReads.add(next);
+    const attempt = this.recoveryCalculations?.get(previous);
+    if (!attempt) return;
+    const { strategyProperties: _old, ...source } = attempt.item;
+    // An identical response reuses the held item. Keep the edited
+    // identity too, so a later save still follows this calculation.
+    const verified =
+      attempt.item === previous
+        ? next
+        : next.strategyProperties
+          ? { ...source, strategyProperties: next.strategyProperties }
+          : source;
+    if (attachment?.calculating === attempt.item) attachment.calculating = verified;
+    this.recoveryCalculations?.delete(previous);
+    this.recoveryCalculations?.set(next, { ...attempt, item: verified });
+  }
 
   /** Read saved script `id` as the engine has it now and run it wherever the chart shows an older source. */
   private refreshSavedScript(id: number): void {
@@ -5856,7 +5905,7 @@ export class ChartAnalysisPageComponent {
         : undefined;
     const recovering = row && this.permissionPauses?.has(row.item) && !calculating;
     const main = recovering ? null : row?.item;
-    const attachment = { removed: false };
+    const attachment = { removed: false, main, calculating };
     // Finishing or retrying a candle load replaces the panel's load
     // state. The same attached script still needs the newly saved source.
     const copies = reads
@@ -5906,6 +5955,7 @@ export class ChartAnalysisPageComponent {
         )
           return;
         const latest = { name: dto.name, pineSource: dto.pineSource, kind: dto.kind };
+        const { main, calculating } = attachment;
         for (const r of this.refreshableMainScripts()) {
           if (
             r.item.key !== key ||
@@ -6184,7 +6234,7 @@ export class ChartAnalysisPageComponent {
     if (lookup) lookup.attachment.removed = true;
     for (const held of this.permissionPauses?.keys() ?? []) {
       if (held.key !== key) continue;
-      this.permissionReads?.get(held)?.unsubscribe();
+      this.permissionReads?.get(held)?.read.unsubscribe();
       this.recoveryCalculations?.delete(held);
       this.failedPermissionReads?.delete(held);
       this.permissionPauses?.delete(held);
@@ -6373,6 +6423,9 @@ export class ChartAnalysisPageComponent {
 
   /** A Pine script's Settings dialog (TradingView's study Settings): its inputs, applied live. */
   readonly settings = new ScriptSettings(this.scriptRuns, {
+    propertiesChanged: this.readability
+      ? (previous, next) => this.savedPropertiesChanged(previous, next)
+      : undefined,
     reader: this.readability ? () => this.readerIdentity() || null : undefined,
     canRead: this.readability ? () => !!this.scriptAccess()?.allowed : undefined,
     canReadStrategy: this.readability ? () => this.chartScripts.strategyReadAllowed() : undefined,
