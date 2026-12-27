@@ -337,7 +337,7 @@ import {
   type CompareSeriesSpec,
 } from '../../compare/compare-series';
 import { CompareDialogComponent } from '../../compare/compare-dialog.component';
-import { panelScriptRows, sharedRun } from '../../workspace/chart-panels';
+import { ownsPanelScript, panelScriptRows, sharedRun } from '../../workspace/chart-panels';
 import { restoredAppearance, type ChartAppearance } from '../../chart/appearance';
 import {
   recalled,
@@ -5244,32 +5244,37 @@ export class ChartAnalysisPageComponent {
   onChartScriptChanged(e: ChartScriptChanged): void {
     const key = changedScriptKey(e);
     if (!key) return;
+    const reader = this.readability ? this.secondaryReader() : undefined;
+    if (reader === null) return;
+    const attached = this.chartScriptRows().filter((row) => row.item.key === key);
+    // A paused row can retain a private id. It cannot authorise even a
+    // lookup, including a catalog refresh triggered by the same push.
+    if (attached.length && !attached.some((row) => ownsPanelScript(row, reader))) return;
     if (this.scriptCatalog()) this.onEditorSaved();
     const id = savedIdOfKey(key);
     if (id === null) {
       for (const r of this.scriptRuns())
-        if (r.item.key === key) this.runScript(r.item, r.values, true);
+        if (r.item.key === key && ownsPanelScript(r, reader))
+          this.runScript(r.item, r.values, true);
       this.linked.rerunChangedScript(key, () => null, true);
       return;
     }
-    const onChart =
-      this.scriptRuns().some((r) => r.item.key === key) ||
-      this.comparePanels().some((p) => p.scripts.some((s) => s.item.key === key));
-    if (onChart) this.refreshSavedScript(id);
+    if (attached.length) this.refreshSavedScript(id);
+  }
+
+  private chartScriptRows() {
+    return [...this.scriptRuns(), ...this.comparePanels().flatMap((panel) => panel.scripts)];
   }
 
   /** Every saved script on the chart, checked against the engine (after a reconnect: a push may have been missed). */
   private recheckSavedScripts(): void {
+    const reader = this.readability ? this.secondaryReader() : undefined;
     const ids = new Set<number>();
-    for (const r of this.scriptRuns()) {
-      const id = savedIdOfKey(r.item.key);
+    for (const row of this.chartScriptRows()) {
+      if (!ownsPanelScript(row, reader)) continue;
+      const id = savedIdOfKey(row.item.key);
       if (id !== null) ids.add(id);
     }
-    for (const p of this.comparePanels())
-      for (const sc of p.scripts) {
-        const id = savedIdOfKey(sc.item.key);
-        if (id !== null) ids.add(id);
-      }
     for (const id of ids) this.refreshSavedScript(id);
   }
 
@@ -5284,13 +5289,15 @@ export class ChartAnalysisPageComponent {
     reads?.get(id)?.unsubscribe();
     const reader = reads ? this.secondaryReader() : undefined;
     if (reader === null) return;
-    const main = reads ? this.scriptRuns().find((r) => r.item.key === key)?.item : null;
+    const main = reads
+      ? this.scriptRuns().find((r) => r.item.key === key && ownsPanelScript(r, reader))?.item
+      : null;
     // Finishing or retrying a candle load replaces the panel's load
     // state. The same attached script still needs the newly saved source.
     const copies = reads
       ? this.comparePanels().flatMap((panel) =>
           panel.scripts
-            .filter((s) => s.item.key === key)
+            .filter((s) => s.item.key === key && ownsPanelScript(s, reader))
             .map((s) => ({
               id: panel.id,
               item: s.item,
@@ -5298,6 +5305,7 @@ export class ChartAnalysisPageComponent {
             })),
         )
       : null;
+    if (reads && !main && !copies?.length) return;
     const read = this.scriptingApi
       .getChartScript(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -5306,7 +5314,8 @@ export class ChartAnalysisPageComponent {
           if (!dto?.pineSource || (reads && reader !== this.secondaryReader())) return;
           const latest = { name: dto.name, pineSource: dto.pineSource, kind: dto.kind };
           for (const r of this.scriptRuns()) {
-            if (r.item.key !== key || (reads && r.item !== main)) continue;
+            if (r.item.key !== key || (reads && (r.item !== main || !ownsPanelScript(r, reader))))
+              continue;
             const item = refreshedItem(r.item, latest);
             if (item) this.runScript(item, r.values, true);
           }

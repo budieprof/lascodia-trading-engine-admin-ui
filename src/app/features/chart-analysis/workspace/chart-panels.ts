@@ -24,7 +24,10 @@ export interface PanelScript {
   ranTo: number | null;
 }
 
-export function ownsPanelScript(script: PanelScript, reader?: string | null): boolean {
+export function ownsPanelScript(
+  script: Pick<PanelScript, 'reader'>,
+  reader?: string | null,
+): boolean {
   return reader === undefined || (!!reader && script.reader === reader);
 }
 

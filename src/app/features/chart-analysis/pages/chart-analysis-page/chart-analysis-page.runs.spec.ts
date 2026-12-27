@@ -431,7 +431,7 @@ const optsOf = (runOnChart: ReturnType<typeof page>['runOnChart'], call = 0) =>
 describe('chart page — runs on the bars the chart draws (PC-09)', () => {
   function refresh(readable = true) {
     const mine = item('mine:9');
-    const { p, runOnChart } = page([onChart(mine)]);
+    const { p, runOnChart } = page([{ ...onChart(mine), ...(readable ? { reader: 'one' } : {}) }]);
     const requests: Subject<ChartScriptItem>[] = [];
     const reader = signal<string | null>('one');
     const panel = () => ({
@@ -478,6 +478,39 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     };
     return { p, panels, panel, reader, read, send, requests, runOnChart };
   }
+  it.each(
+    ['reconnect', 'push'].flatMap((trigger) =>
+      ['linked', 'main', 'mixed', 'same reader', 'no permission', 'flag off'].map(
+        (owner) => [trigger, owner] as const,
+      ),
+    ),
+  )('checks the owner before a saved script lookup on %s (%s)', (trigger, owner) => {
+    const { p, panels, reader, requests, runOnChart, send } = refresh(owner !== 'flag off');
+    p.scriptCatalog = () => ({});
+    p.onEditorSaved = vi.fn();
+    if (owner === 'main') panels.set([]);
+    if (owner === 'linked') p.scriptRuns.set([]);
+    if (owner !== 'same reader') reader.set(owner === 'no permission' ? null : 'two');
+    if (owner === 'mixed')
+      panels.update((list) =>
+        list.map((row) => ({
+          ...row,
+          scripts: row.scripts.map((script) => ({ ...script, reader: 'two' })),
+        })),
+      );
+    if (trigger === 'push') p.onChartScriptChanged({ chartScriptId: 9 });
+    else p.recheckSavedScripts();
+    const allowed = ['mixed', 'same reader', 'flag off'].includes(owner);
+    expect.soft(requests).toHaveLength(Number(allowed));
+    expect.soft(p.onEditorSaved).toHaveBeenCalledTimes(Number(allowed && trigger === 'push'));
+    if (requests.length) send(0, 'plot(low)');
+    expect(runOnChart).toHaveBeenCalledTimes(allowed ? (owner === 'mixed' ? 1 : 2) : 0);
+    if (owner === 'mixed') {
+      expect(p.scriptRuns()[0].item.pineSource).toBe('// mine:9');
+      expect(panels()[0].scripts[0].item.pineSource).toBe('plot(low)');
+    }
+  });
+
   it.each(['initial load', 'retry'])(
     'applies the saved script when a panel finishes its %s before the source arrives',
     (reason) => {
