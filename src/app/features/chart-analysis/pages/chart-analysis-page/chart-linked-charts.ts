@@ -457,7 +457,7 @@ export class ChartLinkedCharts {
                   ...p.scripts,
                   {
                     item,
-                    ...(reader !== undefined ? { reader } : {}),
+                    ...(reader !== undefined ? { reader, attachment: Symbol() } : {}),
                     values: {},
                     result: null,
                     error: null,

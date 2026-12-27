@@ -495,6 +495,7 @@ import { ChartEditorState } from './chart-editor-state';
 import {
   ChartScriptEngine,
   type RunOutcome,
+  type RunInFlight,
   type ScriptEngineHost,
   type ScriptUpdate,
 } from './chart-script-engine';
@@ -5719,15 +5720,16 @@ export class ChartAnalysisPageComponent {
     for (const id of ids) this.refreshSavedScript(id);
   }
 
-  private savedScriptReads?: Map<number, Subscription>;
+  private savedScriptReads?: Map<number, { read: Subscription; attachment: { removed: boolean } }>;
+  // Only a calculation started by a saved-source notification can carry
+  // this read across its landing. Editor Updates are separate attachments.
+  private savedCalculations?: WeakMap<RunInFlight, ChartScriptItem>;
 
   /** Read saved script `id` as the engine has it now and run it wherever the chart shows an older source. */
   private refreshSavedScript(id: number): void {
     const key = `mine:${id}`;
-    const reads = this.readability
-      ? (this.savedScriptReads ??= new Map<number, Subscription>())
-      : null;
-    reads?.get(id)?.unsubscribe();
+    const reads = this.readability ? (this.savedScriptReads ??= new Map()) : null;
+    reads?.get(id)?.read.unsubscribe();
     const access = reads ? this.scriptAccess() : undefined;
     if (reads && !access?.allowed) return;
     const reader = reads ? this.secondaryReader() : undefined;
@@ -5741,6 +5743,9 @@ export class ChartAnalysisPageComponent {
         : undefined;
     const recovering = row && this.permissionPauses?.has(row.item) && !calculating;
     const main = recovering ? null : row?.item;
+    const attachment = { removed: false };
+    const flight = main ? this.runsInFlight.get(key) : undefined;
+    const updating = flight ? this.savedCalculations?.get(flight) : undefined;
     // Finishing or retrying a candle load replaces the panel's load
     // state. The same attached script still needs the newly saved source.
     const copies = reads
@@ -5752,6 +5757,7 @@ export class ChartAnalysisPageComponent {
               return {
                 id: panel.id,
                 item: s.item,
+                attachment: s.attachment,
                 values: s.values,
                 recovering,
                 waiting: recovering && this.waitsForLayoutRun(panel, s),
@@ -5792,7 +5798,10 @@ export class ChartAnalysisPageComponent {
         for (const r of this.refreshableMainScripts()) {
           if (
             r.item.key !== key ||
-            (reads && ((r.item !== main && r.item !== calculating) || !ownsPanelScript(r, reader)))
+            (reads &&
+              (attachment.removed ||
+                (r.item !== main && r.item !== calculating && r.item !== updating) ||
+                !ownsPanelScript(r, reader)))
           )
             continue;
           if (calculating && reader && this.permissionPauses?.has(r.item)) {
@@ -5801,8 +5810,13 @@ export class ChartAnalysisPageComponent {
               this.calculateSavedScript(r.item, next ?? calculating, reader, r.values);
             continue;
           }
-          const item = refreshedItem(r.item, latest);
-          if (item) this.runScript(item, r.values, true);
+          const current = updating && this.runsInFlight.get(key) === flight ? updating : r.item;
+          const item = refreshedItem(current, latest);
+          if (item) {
+            this.runScript(item, r.values, true);
+            const started = reads && this.runsInFlight.get(key);
+            if (started) (this.savedCalculations ??= new WeakMap()).set(started, item);
+          }
         }
         if (copies) {
           this.linked.rerunChangedScript(
@@ -5811,7 +5825,13 @@ export class ChartAnalysisPageComponent {
             false,
             (p, s) =>
               copies.some(
-                (c) => !c.recovering && c.id === p.id && c.item === s.item && c.values === s.values,
+                (c) =>
+                  !c.recovering &&
+                  c.id === p.id &&
+                  c.item === s.item &&
+                  (c.attachment !== undefined
+                    ? c.attachment === s.attachment
+                    : c.values === s.values),
               ),
           );
         } else this.linked.rerunChangedScript(key, (item) => refreshedItem(item, latest));
@@ -5820,9 +5840,9 @@ export class ChartAnalysisPageComponent {
       error: () => undefined,
     });
     if (reads && !read.closed) {
-      reads.set(id, read);
+      reads.set(id, { read, attachment });
       read.add(() => {
-        if (reads.get(id) === read) reads.delete(id);
+        if (reads.get(id)?.read === read) reads.delete(id);
       });
     }
   }
@@ -6029,6 +6049,9 @@ export class ChartAnalysisPageComponent {
   });
 
   removeScript(key: string): void {
+    const id = savedIdOfKey(key);
+    const lookup = id === null ? undefined : this.savedScriptReads?.get(id);
+    if (lookup) lookup.attachment.removed = true;
     // Its run in flight must not bring it back, nor a re-run waiting to start — nor an edit of it
     // still on its way ("Update on chart").
     // A grant change can retire the running request before its chip is
@@ -6679,7 +6702,7 @@ export class ChartAnalysisPageComponent {
       link: linkGroupOf(p.link),
       ...(p.view ? { view: restoredPanelView(p.view) } : {}),
       scripts: (p.scripts ?? []).map((w) => ({
-        ...(this.readability ? { reader: this.readerIdentity() } : {}),
+        ...(this.readability ? { reader: this.readerIdentity(), attachment: Symbol() } : {}),
         item: restoredScriptItem(w, this.chartScripts.savedScripts()),
         values: { ...w.values },
         result: null,

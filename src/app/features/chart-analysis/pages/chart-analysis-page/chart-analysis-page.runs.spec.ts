@@ -777,7 +777,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       scripts: [
         {
           item: mine,
-          ...(readable ? { reader: reader() } : {}),
+          ...(readable ? { reader: reader(), attachment: Symbol() } : {}),
           values: {},
           result: null,
           error: null,
@@ -1603,6 +1603,86 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       expect(p.scriptItemByKey('mine:9').pineSource).toBe('plot(high)');
     },
   );
+
+  describe.each(['main', 'linked'])('successive saved revisions on %s', (where) => {
+    it.each([
+      'second first',
+      'third first',
+      'revert',
+      'echo',
+      'inputs',
+      'remove',
+      'reattach',
+      'editor',
+      'older reply',
+    ])('applies the latest read only to the surviving attachment (%s)', (stage) => {
+      const { p, panels, read, requests, runOnChart, send, reader, panel } = refresh();
+      p.runReader = p.readerIdentity = reader;
+      p.scriptAccess = p.createScriptAccess();
+      const main = where === 'main';
+      if (main) panels.set([]);
+      else p.scriptRuns.set([]);
+      const row = () => (main ? p.scriptRuns()[0] : panels()[0].scripts[0]);
+      const initial = row();
+      const r2 = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(r2);
+      read();
+      send(0, 'second');
+      expect(r2.observed).toBe(true);
+      read();
+      const finish = () => {
+        r2.next(ok(item('mine:9', 'indicator', 'second')));
+        r2.complete();
+      };
+      if (stage === 'second first' || stage === 'inputs') finish();
+      if (stage === 'inputs') {
+        if (main) p.scriptRuns.set([{ ...row(), values: { len: 8 } }]);
+        else panels.set([{ ...panels()[0], scripts: [{ ...row(), values: { len: 8 } }] }]);
+      }
+      if (stage === 'editor') {
+        if (main) p.runScript(item('mine:9', 'indicator', 'manual'), {}, true);
+        else
+          panels.set([
+            {
+              ...panels()[0],
+              scripts: [{ ...row(), item: item('mine:9', 'indicator', 'manual') }],
+            },
+          ]);
+      }
+      if (stage === 'remove' || stage === 'reattach') {
+        if (main) {
+          p.removeScriptFromChart('mine:9');
+          if (stage === 'reattach') p.runScript(initial.item, {});
+        } else {
+          p.linked.removePanelScript('p', 'mine:9');
+          if (stage === 'reattach') panels.set([panel()]);
+        }
+      }
+      if (stage === 'older reply') {
+        read();
+        expect(requests[1].observed).toBe(false);
+        send(2, 'fourth');
+      }
+      const newest = stage === 'echo' ? 'second' : stage === 'revert' ? '// mine:9' : 'third';
+      send(1, newest);
+      if (stage === 'echo') expect(r2.observed).toBe(true);
+      finish();
+      const texts = runOnChart.mock.calls.map(([it]) => it.pineSource);
+      if (stage === 'remove' || stage === 'reattach' || stage === 'editor') {
+        expect(texts).not.toContain('third');
+        if (stage !== 'remove')
+          expect(row().item.pineSource).toBe(stage === 'editor' ? 'manual' : '// mine:9');
+        return;
+      }
+      const expected = stage === 'older reply' ? 'fourth' : newest;
+      expect(texts).toEqual(stage === 'echo' ? ['second'] : ['second', expected]);
+      expect(row().item.pineSource).toBe(expected);
+      if (stage === 'inputs') {
+        expect(row().values).toEqual({ len: 8 });
+        expect(runOnChart.mock.calls.at(-1)?.at(3)).toEqual({ len: 8 });
+      }
+    });
+  });
 
   it('retires an older source lookup so it cannot undo a newer saved script on either pane', () => {
     const { p, panels, read, send, requests, runOnChart } = refresh();

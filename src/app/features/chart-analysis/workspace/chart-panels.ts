@@ -12,6 +12,8 @@ import { defaultParams, type IndicatorDef } from '../indicators/registry';
 
 /** A Pine indicator on one of the other charts, and its latest run there. */
 export interface PanelScript {
+  /** Session identity survives input changes. A new addition gets a fresh identity. */
+  attachment?: symbol;
   item: ChartScriptItem;
   /** In memory only. A candle retry must never adopt another reader's source or inputs. */
   reader?: string | null;
