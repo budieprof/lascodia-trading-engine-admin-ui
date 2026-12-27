@@ -671,6 +671,8 @@ export class CandleFeedService {
       signal,
     );
     checkSelection(signal, current);
+    if (signal && res.symbol && res.symbol.toUpperCase() !== symbol.toUpperCase())
+      throw new Error('Session bars belong to a different instrument.');
     this.recordSession(symbol, res, resolution);
     return res.bars.map(toSessionBar);
   }

@@ -3,6 +3,14 @@ import { bucketStartFor, foldBars, type BarGrid } from './aggregate';
 import type { Bar, CandleFeedService, SessionBar } from './candle-feed.service';
 import type { TvResolution } from './resolution';
 
+/** Exclusive end of each leg's confirmed coverage. On a forming session
+ * bar only the opening instant is known. */
+export type LegCoverage = readonly [number, number];
+
+function sessionThrough(bar: SessionBar): number {
+  return bar.forming ? bar.time : (bar.closeTime ?? bar.time + 1);
+}
+
 /** A spread or ratio exists only in the console. Recover the two real
  * instruments against the same selection and use the history join so a
  * closed market holds its last close on the other market's grid. */
@@ -13,7 +21,7 @@ export async function syntheticSessionTail(
   since: number,
   signal: AbortSignal,
   current: () => boolean,
-): Promise<SessionBar[] | null> {
+): Promise<{ bars: SessionBar[]; coverage: LegCoverage } | null> {
   const read = (leg: string) => feed.sessionTail(leg, resolution, since, signal, current);
   const [a, b] = await Promise.all([read(spec.a), read(spec.b)]);
   // Both reads must reach the held bar. Otherwise a missing predecessor
@@ -23,7 +31,10 @@ export async function syntheticSessionTail(
   const newest = bars.at(-1);
   if (!newest || newest.time < since) return null;
   const forming = [a.at(-1), b.at(-1)].some((last) => last?.forming && last.time === newest.time);
-  return bars.map((bar) => ({ ...bar, forming: forming && bar === newest }));
+  return {
+    bars: bars.map((bar) => ({ ...bar, forming: forming && bar === newest })),
+    coverage: [sessionThrough(a[a.length - 1]), sessionThrough(b[b.length - 1])],
+  };
 }
 
 type MinuteFeed = Pick<CandleFeedService, 'minuteBarsSince' | 'gridOf'>;
@@ -53,7 +64,7 @@ export async function syntheticMinuteTail(
   stored: number,
   signal: AbortSignal,
   current: () => boolean,
-): Promise<{ folded: Bar[]; through: number; open: number[] } | null> {
+): Promise<{ folded: Bar[]; coverage: LegCoverage; open: number[] } | null> {
   const join = { current, now: Date.now() };
   const read = (symbol: string) => feed.minuteBarsSince(symbol, stored + 1, signal, join);
   const [a, b] = await Promise.all([read(spec.a), read(spec.b)]);
@@ -78,5 +89,5 @@ export async function syntheticMinuteTail(
     return null;
   const folded = syntheticBars(spec, left.bars, right.bars).bars.filter((bar) => bar.time > stored);
   if (!folded.length) return null;
-  return { folded, through: Math.max(left.through, right.through), open };
+  return { folded, coverage: [left.through, right.through], open };
 }

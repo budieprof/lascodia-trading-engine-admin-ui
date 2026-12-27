@@ -6,6 +6,7 @@ import {
   syntheticGrid,
   syntheticMinuteTail,
   syntheticSessionTail,
+  type LegCoverage,
 } from '../../datafeed/synthetic-recovery';
 import {
   applyStoredTick,
@@ -122,6 +123,7 @@ export class ChartSessionStore {
   private lastTickAt: number | null = null;
   /** Exclusive end of the newest closed M1 row recovered for these bars. */
   private minuteThrough = -Infinity;
+  private legCoverage?: LegCoverage;
   /** {@link ticksApplied} when the engine's newest bars were last laid over the chart's. */
   private tailMergedAt = 0;
   /** A timer and a rollover can share a read. A catch-up needs a new one even for the same series. */
@@ -155,6 +157,7 @@ export class ChartSessionStore {
     this.accepted = true;
     this.lastTickAt = null;
     this.minuteThrough = -Infinity;
+    this.legCoverage = undefined;
     this.historyStart.set(null);
     this.bars.set(bars);
     this.barsFor.set({ symbol, resolution });
@@ -169,6 +172,7 @@ export class ChartSessionStore {
       start = this.historyStart();
     const stored = this.lastStored,
       through = this.minuteThrough,
+      coverage = this.legCoverage,
       tick = this.lastTickAt;
     const ticked = this.ticksApplied !== this.tailMergedAt;
     return () => {
@@ -176,6 +180,7 @@ export class ChartSessionStore {
       this.resumeHeld(symbol, resolution, bars, start);
       this.lastStored = stored;
       this.minuteThrough = through;
+      this.legCoverage = coverage;
       this.lastTickAt = tick;
       if (ticked) this.tailMergedAt = this.ticksApplied - 1;
     };
@@ -289,6 +294,15 @@ export class ChartSessionStore {
     return done;
   }
 
+  /** The join's last timestamp alone cannot detect a truncated answer on
+   * the other market. Reject the pair before it can replace any prices. */
+  private acceptCoverage(next: LegCoverage): boolean {
+    const held = this.legCoverage;
+    if (held && (next[0] < held[0] || next[1] < held[1])) return false;
+    this.legCoverage = next;
+    return true;
+  }
+
   private async fetchMinutes(
     current: () => boolean = () => true,
     signal?: AbortSignal,
@@ -312,7 +326,8 @@ export class ChartSessionStore {
         !current() ||
         stored !== this.lastStored ||
         !this.isCurrent(symbol, resolution) ||
-        !onScreen()
+        !onScreen() ||
+        !this.acceptCoverage(result.coverage)
       )
         return;
       const tick = this.lastTickAt;
@@ -320,7 +335,14 @@ export class ChartSessionStore {
         tick === null
           ? null
           : bucketStartFor(resolution, tick, syntheticGrid(feed, spec, resolution, tick));
-      this.mergeMinutes(stored, tickBefore, bucket, result.folded, result.through, result.open);
+      this.mergeMinutes(
+        stored,
+        tickBefore,
+        bucket,
+        result.folded,
+        Math.max(...result.coverage),
+        result.open,
+      );
       return;
     }
     const cancellation: [AbortSignal] | [] = signal ? [signal] : [];
@@ -417,10 +439,21 @@ export class ChartSessionStore {
     const cancellation: [AbortSignal, () => boolean] | [] = signal ? [signal, current] : [];
     const since = held[held.length - 1].time;
     const spec = signal && parseSynthetic(symbol);
-    const tail =
-      signal && spec
-        ? await syntheticSessionTail(this.deps.feed, spec, resolution, since, signal, current)
-        : await this.deps.feed.sessionTail(symbol, resolution, since, ...cancellation);
+    let tail: SessionBar[] | null;
+    if (signal && spec) {
+      const result = await syntheticSessionTail(
+        this.deps.feed,
+        spec,
+        resolution,
+        since,
+        signal,
+        current,
+      );
+      if (!result || !current() || !onScreen() || !this.acceptCoverage(result.coverage)) return;
+      tail = result.bars;
+    } else {
+      tail = await this.deps.feed.sessionTail(symbol, resolution, since, ...cancellation);
+    }
     // A failed request leaves the chart as it is; a switch made meanwhile has bars of its own.
     if (!current() || !tail || !onScreen()) return;
     const ticked = this.ticksApplied !== this.tailMergedAt && this.ticksApplied !== staleTicks;

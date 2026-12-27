@@ -449,3 +449,54 @@ describe('C39 reading two venue calendars', () => {
     expect(chartBars).not.toHaveBeenCalled();
   });
 });
+
+describe('C39 each leg must retain its confirmed coverage', () => {
+  it.each([false, true])(
+    'rejects a shorter B minute answer even while A advances (Focus %s)',
+    async (focus) => {
+      const { store, a, b } = stored();
+      await store.syncFormingBars(true);
+      const old = store.bars();
+      if (focus) {
+        const resume = store.holdForFocus();
+        store.symbol.set('BTC-USD');
+        store.resumeHeld('BTC-USD', '60', [bar(T, 10)], null);
+        store.symbol.set(spread);
+        resume();
+      }
+      a.push(bar(T + 2 * H + M, 20));
+      const lastB = b.pop()!;
+      b[b.length - 1] = bar(T + 2 * H - M, 2);
+      await store.syncFormingBars();
+      expect(store.bars()).toBe(old);
+      b.push(lastB);
+      await store.syncFormingBars();
+      expect(store.bars().at(-1)?.close).toBe(8);
+    },
+  );
+  it('rejects a shorter B session even when the join still ends at the same UTC instant', async () => {
+    const { store, b } = setup();
+    await store.syncFormingBars(true);
+    const old = store.bars();
+    b.pop();
+    await store.syncFormingBars();
+    expect(store.bars()).toBe(old);
+  });
+  it('ignores a session response for a different symbol before recording that leg’s metadata', async () => {
+    const { store, feed, chartBars, session } = setup();
+    const old = store.bars();
+    chartBars.mockImplementation((r) => of(session(r.symbol === 'GBPUSD' ? 'USDJPY' : r.symbol)));
+    await store.syncFormingBars(true);
+    expect(store.bars()).toBe(old);
+    expect(feed.sessionOf('GBPUSD')).toBeNull();
+  });
+  it('forgets the previous pair’s coverage on a full series load', async () => {
+    const { store, a, b } = stored();
+    await store.syncFormingBars(true);
+    store.resumeHeld(spread, '60', [bar(T, 6)], null);
+    a.pop();
+    b.pop();
+    await store.syncFormingBars(true);
+    expect(store.bars().at(-1)).toEqual(bar(T + H, 6, 18, -1, 4));
+  });
+});
