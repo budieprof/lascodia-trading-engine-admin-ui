@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -82,6 +82,7 @@ function setup(subject: TradeInspectorSubject = ACCOUNT_SUBJECT, grants = ALL) {
   });
   const fixture = TestBed.createComponent(TradeInspectorComponent);
   fixture.componentRef.setInput('subject', subject);
+  fixture.componentRef.setInput('currentSubject', () => subject);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   const button = (text: string) =>
@@ -150,6 +151,24 @@ describe('TradeInspectorComponent', () => {
       '/strategy-intelligence/dossier/strategies/77?asOf=2026-10-08T10:00:00.000Z',
     );
     expect(links).toContain('/strategy-intelligence/execution/chains/9001');
+  });
+
+  it('blocks a stale RouterLink before the next render and preserves allowed navigation', () => {
+    const { root, tab, fixture, write } = setup();
+    let current: TradeInspectorSubject | null = ACCOUNT_SUBJECT;
+    fixture.componentRef.setInput('currentSubject', () => current);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    tab('Decision');
+    const dossier = root.querySelector<HTMLAnchorElement>('[data-section="links"] a')!;
+    dossier.click();
+    expect(navigate).toHaveBeenCalledOnce();
+    current = null;
+    dossier.click();
+    const openTab = new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true });
+    dossier.dispatchEvent(openTab);
+    expect(openTab.defaultPrevented).toBe(true);
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('names the key a hidden link needs', () => {
