@@ -43,7 +43,10 @@ export function panelStudyChoices(defs: readonly IndicatorDef[]): IndicatorDef[]
 
 /** A run on the main chart, as far as sharing reads it. */
 export interface MainRun {
-  item: { key: string };
+  item: Pick<ChartScriptItem, 'key'> & Partial<ChartScriptItem>;
+  /** Session-only provenance for sharing a completed result between panes. */
+  reader?: string | null;
+  landedInputs?: ScriptInputValues;
   values: ScriptInputValues;
   symbol: string;
   resolution: string;
@@ -61,6 +64,7 @@ export function sharedRun(
   script: Pick<PanelScript, 'item' | 'values'>,
   symbol: string,
   resolution: string,
+  reader?: string | null,
 ): MainRun | null {
   return (
     main.find(
@@ -70,7 +74,17 @@ export function sharedRun(
         r.resolution === resolution &&
         r.until === undefined &&
         (r.chartType ?? 'standard') === 'standard' &&
-        JSON.stringify(r.values) === JSON.stringify(script.values),
+        (reader === undefined ||
+          (!!reader &&
+            r.reader === reader &&
+            r.item.kind === script.item.kind &&
+            r.item.source === script.item.source &&
+            r.item.pineSource === script.item.pineSource &&
+            r.item.strategyId === script.item.strategyId &&
+            JSON.stringify(r.item.strategyProperties) ===
+              JSON.stringify(script.item.strategyProperties))) &&
+        JSON.stringify(reader === undefined ? r.values : (r.landedInputs ?? r.values)) ===
+          JSON.stringify(script.values),
     ) ?? null
   );
 }
@@ -81,10 +95,11 @@ export function panelLayers(
   main: readonly MainRun[],
   symbol: string,
   resolution: string,
+  reader?: string | null,
 ): ChartScriptLayer[] {
   const out: ChartScriptLayer[] = [];
   for (const s of scripts) {
-    const result = sharedRun(main, s, symbol, resolution)?.result ?? s.result;
+    const result = sharedRun(main, s, symbol, resolution, reader)?.result ?? s.result;
     if (result) out.push({ key: s.item.key, result });
   }
   return out;

@@ -412,6 +412,23 @@ const optsOf = (runOnChart: ReturnType<typeof page>['runOnChart'], call = 0) =>
   };
 
 describe('chart page — runs on the bars the chart draws (PC-09)', () => {
+  it('captures the candle reader when a shareable run starts, before the reply lands', () => {
+    const m = item('mine:9');
+    const { p, answers } = page();
+    const pending = new Subject<ChartScriptResult>();
+    const reader = signal('first');
+    p.runReader = reader;
+    answers.set(m.key, [() => pending]);
+    p.runScript(m, {});
+    reader.set('second');
+    pending.next(ok(m));
+    pending.complete();
+    expect(p.scriptRuns()[0].reader).toBe('first');
+    const legacy = page().p;
+    legacy.runScript(m, {});
+    expect(legacy.scriptRuns()[0]).not.toHaveProperty('reader');
+  });
+
   it('under Heikin-Ashi candles a run is made on the Heikin-Ashi bars, and says so', () => {
     const m = item('mine:9');
     const { p, runOnChart } = page();

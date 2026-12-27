@@ -613,7 +613,7 @@ export class ChartLinkedCharts {
     const out = new Map<string, ChartScriptLayer[]>();
     for (const p of this.deps.comparePanels()) {
       const next = this.canDraw(p)
-        ? panelLayers(p.scripts, main, p.symbol, p.resolution)
+        ? panelLayers(p.scripts, main, p.symbol, p.resolution, this.deps.readScope?.())
         : this.noLayers;
       const prev = this.panelLayerCache.get(p.id);
       const layers = prev && sameLayers(prev, next) ? prev : next;

@@ -204,6 +204,7 @@ describe('C39 · linked Pine runs', () => {
     const layers = () => linked.panelLayerMap().get('a') ?? [];
     const shared = (s: PanelScript = script()): MainRun => ({
       item: s.item,
+      ...(enabled ? { reader: reader() } : {}),
       values: s.values,
       symbol: panel().symbol,
       resolution: panel().resolution,
@@ -366,6 +367,38 @@ describe('C39 · linked Pine runs', () => {
     split.deny('GBPUSD');
     expect(layers()).toEqual([]);
     expect(requests).toHaveLength(1);
+  });
+
+  it.each(['source', 'kind', 'strategy', 'settings', 'reader', 'unattributed'])(
+    'refuses a same-key main result from another %s',
+    (change) => {
+      const { shared, mainRuns, layers, run, requests } = runs();
+      run();
+      const own = result('own');
+      requests[0].next(own);
+      requests[0].complete();
+      const main = shared();
+      if (change === 'source') main.item = { ...main.item, pineSource: 'previous' };
+      if (change === 'kind') main.item = { ...main.item, kind: 'strategy' };
+      if (change === 'strategy') main.item = { ...main.item, strategyId: 42 };
+      if (change === 'settings') main.landedInputs = { length: 9 };
+      if (change === 'reader') main.reader = 'someoneElse';
+      if (change === 'unattributed') delete main.reader;
+      mainRuns.set([main]);
+      expect(layers()[0].result).toBe(own);
+      mainRuns.set([shared()]);
+      expect(layers()[0].result.title).toBe('main');
+    },
+  );
+  it('uses the actual inputs of the completed main run during an edit, preserving legacy sharing', () => {
+    const { shared, mainRuns, layers } = runs();
+    const main = { ...shared(), values: { length: 9 }, landedInputs: {} };
+    mainRuns.set([main]);
+    expect(layers()[0]?.result).toBe(main.result);
+    const off = runs(false);
+    const legacy = off.shared();
+    off.mainRuns.set([{ ...legacy, item: { ...legacy.item, pineSource: 'other' } }]);
+    expect(off.layers()[0]?.result).toBe(legacy.result);
   });
 
   it('coalesces one run through a tick, a history prepend and a display change', () => {
