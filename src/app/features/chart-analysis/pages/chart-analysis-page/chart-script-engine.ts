@@ -183,6 +183,9 @@ export class ChartScriptEngine {
   readonly runningKeys: WritableSignal<ReadonlyMap<string, number>>;
   /** Each script's last failed run, by key (PC-05, PC-13): never one line for all of them. */
   readonly scriptFailures: WritableSignal<ReadonlyMap<string, ScriptFailure>>;
+  /** Explicit scripts waiting only for the first replay close. A first
+   * run may have no chart entry yet, or a replacement may have new inputs. */
+  private readonly awaitingClose = new Map<string, Pick<PendingScript, 'item' | 'values'>>();
   /**
    * Scripts asked onto the chart whose first run has not landed — on its way, or failed (a dialog
    * pick, a restored layout): their chips show it, with the way to open or remove them.
@@ -254,6 +257,17 @@ export class ChartScriptEngine {
     }
     if (this.host.replayActive() && this.stepReplayRun(run, ticket)) return;
     this.runScript(run.item, run.values, true, undefined, ticket);
+  }
+
+  /** Resume once on the selected series. Keep these keys out of the
+   * simultaneous quiet rerun, even if a transport answers synchronously. */
+  resumeAfterClose(): ReadonlySet<string> {
+    const resumed = new Set(this.awaitingClose.keys());
+    for (const key of resumed) {
+      const pending = this.awaitingClose.get(key);
+      if (pending) this.runScript(pending.item, pending.values, true);
+    }
+    return resumed;
   }
 
   /** Bar Replay moved forward (CC-I4): the run follows through its engine replay session ({@link ChartReplayRuns}). */
@@ -338,7 +352,12 @@ export class ChartScriptEngine {
       // forming, then.
       const replay = this.host.replayActive();
       const head = replay ? this.host.replayClosedHead() : null;
-      if (this.host.readability && replay && !head) {
+      const held = this.host.readability && replay ? this.host.barsFor() : null;
+      if (
+        this.host.readability &&
+        replay &&
+        (!head || (held && !sameSeries(held, { symbol, resolution })))
+      ) {
         // A null upper bound would run through the live candle. The
         // replay head effect will resume existing runs at the first close.
         const current = finish();
@@ -352,6 +371,10 @@ export class ChartScriptEngine {
             failureOfError(new Error(message), 'error', Date.now()),
           );
           if (update) this.host.notify.error(message);
+          else {
+            this.runScheduler.cancel(key);
+            this.awaitingClose.set(key, { item, values });
+          }
         }
         done?.({ error: current ? message : SUPERSEDED });
         return;
@@ -829,6 +852,7 @@ export class ChartScriptEngine {
   }
 
   dropFailure(key: string): void {
+    this.awaitingClose.delete(key);
     if (!this.scriptFailures().has(key)) return;
     this.scriptFailures.update((m) => {
       const next = new Map(m);
@@ -880,6 +904,7 @@ export class ChartScriptEngine {
 
   /** Abort every run in flight and forget every script's sequence (a layout is being replaced). */
   abortAllRuns(why: string): void {
+    this.awaitingClose.clear();
     for (const key of [...this.runsInFlight.keys()]) this.abortRun(key, why);
     this.runScheduler.cancelAll();
     this.replayRuns.stopAll();
@@ -897,6 +922,7 @@ export class ChartScriptEngine {
   /** Destroying the page also cancels explicit busy retries. During backoff
    * there is no active HTTP subscription for takeUntilDestroyed to cancel. */
   disposeRuns(): void {
+    this.awaitingClose.clear();
     for (const run of this.runsInFlight.values()) run.sub.unsubscribe();
     this.runsInFlight.clear();
     this.runScheduler.dispose();

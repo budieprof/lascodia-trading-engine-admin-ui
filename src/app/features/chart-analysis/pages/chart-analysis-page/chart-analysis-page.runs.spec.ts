@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { computed, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 import { of, Subject, throwError, type Observable } from 'rxjs';
 
 import { ScriptingApiError } from '@core/services/scripting.service';
@@ -103,7 +105,11 @@ const onChart = (it: ChartScriptItem, values: ScriptInputValues = {}): ChartScri
  */
 type Page = any;
 
-function page(runs: ChartScriptRun[] = [], saved: Partial<SavedChartScript>[] = []) {
+function page(
+  runs: ChartScriptRun[] = [],
+  saved: Partial<SavedChartScript>[] = [],
+  schedule = false,
+) {
   const p = Object.create(ChartAnalysisPageComponent.prototype) as Page;
   /** How the engine answers each script key, in order; the last answer repeats. */
   const answers = new Map<string, (() => Observable<ChartScriptResult>)[]>();
@@ -137,7 +143,9 @@ function page(runs: ChartScriptRun[] = [], saved: Partial<SavedChartScript>[] = 
     runsInFlight: new Map(),
     runningKeys,
     scriptRunning: computed(() => runningKeys().size > 0),
-    runScheduler: new LiveRerunScheduler(vi.fn()),
+    runScheduler: new LiveRerunScheduler(
+      schedule ? (key, ticket) => p.rerunQuietly(key, ticket) : vi.fn(),
+    ),
     scriptError: signal(null),
     scriptFailures: signal(new Map()),
     pendingScripts,
@@ -747,6 +755,187 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     p.runScript(m, {}, true);
     expect(p.scriptRuns()[0].until).toBe(T0 + 9 * H);
     expect(request).toHaveBeenCalledWith('mine:5');
+  });
+});
+
+describe('C24 page effects when no replay candle has closed', () => {
+  const at = (hour: number, minute = 0) => Date.UTC(2026, 8, 18, hour, minute);
+  const candle = (time: number) => ({ time, open: 1, low: 1, high: 1, close: 1, volume: 1 });
+  const existing = item('existing');
+  const pending = item('first');
+  async function beforeClose(switching = true) {
+    vi.useFakeTimers();
+    ensureTestBed();
+    const fixture = page([onChart(existing, { len: 7 })], [], true);
+    const { p, answers, runOnChart } = fixture;
+    const replay = new ReplayController({
+      readability: true,
+      bars: p.bars,
+      resolution: p.resolution,
+      heldResolution: () => p.barsFor()?.resolution,
+      digits: () => 5,
+      symbolFacts: () => ({ pipSize: 0.0001, unitLabel: 'pips', valuePerPrice: 100_000 }),
+      fetchIntrabar: async () => [],
+      tickData: {
+        history: async () => ({ sources: [], message: null, truncated: false }),
+        now: () => at(14),
+        symbol: p.symbol,
+        sourceId: () => null,
+      },
+    });
+    Object.assign(p, {
+      readability: true,
+      replay,
+      replayActive: replay.active,
+      replayClosedHead: replay.closedHead,
+      replayHead: computed(() => replay.closedHead()?.time ?? null),
+      replayingTrade: () => !!replay.tradeFocus(),
+    });
+    p.bars.set([candle(at(10)), candle(at(11))]);
+    p.barsFor.set({ symbol: p.symbol(), resolution: p.resolution() });
+    const late = new Subject<ChartScriptResult>();
+    if (switching) {
+      answers.set(pending.key, [() => late, () => of(ok(pending))]);
+      p.runScript(pending, { len: 3 });
+      expect(late.observed).toBe(true);
+      runOnChart.mockClear();
+    }
+    replay.intrabar.set(false);
+    replay.start(1);
+    replay.setTickMode(true);
+    await replay.tick!.seek(at(10, 40));
+    TestBed.runInInjectionContext(() => {
+      p.watchScriptSeries();
+      p.watchReplayRuns();
+    });
+    TestBed.tick();
+    expect(p.replayHead()).toBeNull();
+    expect(runOnChart).not.toHaveBeenCalled();
+    return { ...fixture, replay, late };
+  }
+  afterEach(() => TestBed.resetTestingModule());
+
+  describe.each(['symbol', 'interval'])('%s switch', (change) => {
+    it.each(['on arrival', 'on first close', 'on exit'])(
+      'resumes each stopped script once %s',
+      async (when) => {
+        const { p, replay, runOnChart, late } = await beforeClose();
+        const interval = change === 'interval';
+        if (interval) p.resolution.set('15');
+        else p.symbol.set('USDJPY');
+        TestBed.tick();
+        expect(late.observed).toBe(false);
+        expect(runOnChart).not.toHaveBeenCalled();
+        const open = interval ? at(10, 30) : at(10);
+        const previous = interval ? at(10, 15) : at(9);
+        const end = interval ? at(10, 45) : at(11);
+        const times = when === 'on arrival' ? [previous, open, end] : [open, end];
+        p.bars.set(times.map(candle));
+        p.barsFor.set({ symbol: p.symbol(), resolution: p.resolution() });
+        replay.reanchorTick(at(10, 40));
+        TestBed.tick();
+        if (when !== 'on arrival') {
+          vi.advanceTimersByTime(5000);
+          expect(runOnChart).not.toHaveBeenCalled();
+          if (when === 'on exit') replay.exit();
+          else await replay.tick!.seek(end);
+        }
+        TestBed.tick();
+        vi.advanceTimersByTime(10000);
+        TestBed.tick();
+        expect(runOnChart).toHaveBeenCalledTimes(2);
+        const calls = runOnChart.mock.calls as unknown as [
+          ChartScriptItem,
+          string,
+          string,
+          ScriptInputValues,
+        ][];
+        expect(calls.map(([it]) => it.key).sort()).toEqual(['existing', 'first']);
+        for (const [i, [it, symbol, res, values]] of calls.entries()) {
+          expect([symbol, res, values]).toEqual([
+            p.symbol(),
+            p.resolution(),
+            { len: it.key === 'first' ? 3 : 7 },
+          ]);
+          expect(optsOf(runOnChart, i).toMs).toBe(
+            when === 'on exit' ? null : when === 'on arrival' ? open : end,
+          );
+        }
+        expect(p.scriptFailures().size).toBe(0);
+        expect(p.pendingScripts().size).toBe(0);
+        expect(p.scriptRunning()).toBe(false);
+      },
+    );
+  });
+
+  it('waits for the selected candles even when the previous series closes during loading', async () => {
+    const { p, replay, runOnChart } = await beforeClose();
+    p.symbol.set('USDJPY');
+    await replay.tick!.seek(at(11));
+    TestBed.tick();
+    vi.advanceTimersByTime(5000);
+    expect(runOnChart).not.toHaveBeenCalled();
+    p.bars.set([candle(at(9)), candle(at(10)), candle(at(11))]);
+    p.barsFor.set({ symbol: 'USDJPY', resolution: '60' });
+    TestBed.tick();
+    vi.advanceTimersByTime(5000);
+    expect(runOnChart).toHaveBeenCalledTimes(2);
+    expect(optsOf(runOnChart, 0).toMs).toBe(at(11));
+    expect(optsOf(runOnChart, 1).toMs).toBe(at(11));
+    expect(p.scriptFailures().size).toBe(0);
+  });
+
+  it('resumes the latest inputs once and leaves an unanswered run in flight', async () => {
+    const { p, replay, answers, runOnChart } = await beforeClose(false);
+    const result = new Subject<ChartScriptResult>();
+    answers.set(existing.key, [() => result]);
+    p.runScript(existing, { len: 12 }, true);
+    p.runScript(existing, { len: 14 }, true);
+    expect(runOnChart).not.toHaveBeenCalled();
+    await replay.tick!.seek(at(11));
+    TestBed.tick();
+    expect(p.scriptFailures().size).toBe(0);
+    expect(runOnChart).toHaveBeenCalledOnce();
+    expect((runOnChart.mock.calls[0] as unknown[])[3]).toEqual({ len: 14 });
+    result.next(ok(existing));
+    vi.advanceTimersByTime(10000);
+    expect(runOnChart).toHaveBeenCalledOnce();
+    expect(p.scriptRuns()[0].values).toEqual({ len: 14 });
+  });
+
+  it('forgets scripts waiting for replay when a layout is replaced', async () => {
+    const { p, replay, runOnChart } = await beforeClose(false);
+    p.runScript(pending, { len: 3 });
+    p.abortAllRuns('new layout');
+    p.scriptRuns.set([]);
+    replay.exit();
+    TestBed.tick();
+    vi.advanceTimersByTime(10000);
+    expect(runOnChart).not.toHaveBeenCalled();
+    expect(p.scriptFailures().size).toBe(0);
+  });
+
+  it('reruns an existing script once at the first close without switching', async () => {
+    const { p, replay, runOnChart } = await beforeClose(false);
+    await replay.tick!.seek(at(11));
+    TestBed.tick();
+    vi.advanceTimersByTime(10000);
+    expect(runOnChart).toHaveBeenCalledOnce();
+    expect(optsOf(runOnChart).toMs).toBe(at(11));
+    expect(p.scriptFailures().size).toBe(0);
+  });
+
+  it('resumes a first run without a switch and never restarts a removed script', async () => {
+    const { p, replay, runOnChart } = await beforeClose(false);
+    p.runScript(pending, { len: 3 });
+    p.runScript(item('removed'), {});
+    p.removeScript('removed');
+    expect(runOnChart).not.toHaveBeenCalled();
+    await replay.tick!.seek(at(11));
+    TestBed.tick();
+    vi.advanceTimersByTime(10000);
+    expect(runOnChart.mock.calls.map(([it]) => it.key).sort()).toEqual(['existing', 'first']);
+    expect(p.scriptFailures().size).toBe(0);
   });
 });
 

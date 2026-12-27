@@ -3407,24 +3407,7 @@ export class ChartAnalysisPageComponent {
       if (!this.returningFocus) untracked(() => void this.loadCompareBars(symbols, resolution));
     });
 
-    // A Pine run describes ONE symbol+timeframe; re-run on a switch rather than paint
-    // another instrument's plots over this one. Its outputs leave the chart at once
-    // (scriptResults); these explicit runs supersede the old series' runs still in flight.
-    effect(() => {
-      const symbol = this.symbol();
-      const resolution = this.resolution();
-      if (this.returningFocus) return;
-      untracked(() => {
-        const runs = this.scriptRuns();
-        if (runs.some((r) => r.symbol !== symbol || r.resolution !== resolution)) {
-          for (const r of runs) this.runScript(r.item, r.values, true);
-        }
-        // Scripts whose first run was for the series the chart left start over on this one.
-        for (const p of this.pendingScripts().values())
-          if (p.symbol !== symbol || p.resolution !== resolution)
-            this.runScript(p.item, p.values, true);
-      });
-    });
+    this.watchScriptSeries();
 
     // A run is computed on the bars the chart draws (PC-09): a switch between Heikin-Ashi and a
     // standard style runs every script again on the other bars — meanwhile its panes stay, nothing
@@ -3449,20 +3432,7 @@ export class ChartAnalysisPageComponent {
       document.removeEventListener('visibilitychange', resumeReruns);
       this.engine.disposeRuns();
     });
-    /**
-     * Quiet re-runs of the scripts on this chart (`filter`: which of them). A hidden indicator is not
-     * kept current — nothing of it shows — and runs again when shown (toggleScriptVisible); a hidden
-     * strategy is, for its Strategy Tester.
-     */
-    const rerunScripts = (filter: (r: ChartScriptRun) => boolean) => {
-      // Not on a chart type runs cannot sit on (a price-based style): nothing of them shows there.
-      if (this.chartBasis() === null) return;
-      const chart = { symbol: this.symbol(), resolution: this.resolution() };
-      for (const r of this.scriptRuns()) {
-        const hidden = r.result.kind !== 'strategy' && !resolveDisplay(r.display).visible;
-        if (sameSeries(r, chart) && !hidden && filter(r)) this.runScheduler.request(r.item.key);
-      }
-    };
+    const rerunScripts = (filter: (r: ChartScriptRun) => boolean) => this.rerunScripts(filter);
 
     // Chart live v2: a hub reconnect or the tab showing again catches the chart up at once — the forming bar (and, on
     // 1m, the minutes closed meanwhile), every warm session's state, the scripts the hub does not keep current, the
@@ -3556,31 +3526,7 @@ export class ChartAnalysisPageComponent {
       });
     });
 
-    // Bar Replay (PC-08, PC-I8): the scripts run to the head — on the bars the chart shows, never
-    // one past them — when replay starts and each time the head moves; leaving replay runs them to
-    // now again. Quiet re-runs through the scheduler: stepping or playing faster than a run comes
-    // back collapses into one run to wherever the head is when it starts. Meanwhile a run past the
-    // head shows nothing (its future would be on the chart) and one short of it shows as far as it
-    // goes (scriptResults).
-    // Undefined means replay is before its first close. Null is live.
-    let replayedTo: number | null | undefined = null;
-    effect(() => {
-      const head = this.replayHead();
-      if (this.readability && this.replayActive() && head === null) {
-        replayedTo = undefined;
-        return;
-      }
-      untracked(() => {
-        // A selected trade plays entirely from held data. The information cut
-        // suspends future results while the original live runs remain intact.
-        if (this.replayingTrade() || head === replayedTo) return;
-        replayedTo = head;
-        // Return restores the held runs with the candles. A display
-        // action must not schedule a fresh Pine run at the restored head.
-        if (this.returningFocus) return;
-        rerunScripts((r) => (r.until ?? null) !== head);
-      });
-    });
+    this.watchReplayRuns();
 
     // A pick on its way for a Settings dialog that closed (its script left the chart): the chart
     // stops waiting for the click (PC-I12).
@@ -3995,6 +3941,78 @@ export class ChartAnalysisPageComponent {
       return;
     }
     this.secondaryRecovery?.interrupt(this.secondarySeries());
+  }
+
+  private watchScriptSeries(): void {
+    // A Pine run describes ONE symbol+timeframe; re-run on a switch rather than paint
+    // another instrument's plots over this one. Its outputs leave the chart at once
+    // (scriptResults); these explicit runs supersede the old series' runs still in flight.
+    effect(() => {
+      const symbol = this.symbol();
+      const resolution = this.resolution();
+      if (this.returningFocus) return;
+      untracked(() => {
+        const runs = this.scriptRuns();
+        if (runs.some((r) => r.symbol !== symbol || r.resolution !== resolution)) {
+          for (const r of runs) this.runScript(r.item, r.values, true);
+        }
+        // Scripts whose first run was for the series the chart left start over on this one.
+        for (const p of this.pendingScripts().values())
+          if (p.symbol !== symbol || p.resolution !== resolution)
+            this.runScript(p.item, p.values, true);
+      });
+    });
+  }
+
+  /**
+   * Quiet re-runs of the scripts on this chart (`filter`: which of them). A hidden indicator is not
+   * kept current — nothing of it shows — and runs again when shown (toggleScriptVisible); a hidden
+   * strategy is, for its Strategy Tester.
+   */
+  private rerunScripts(filter: (r: ChartScriptRun) => boolean): void {
+    // Not on a chart type runs cannot sit on (a price-based style): nothing of them shows there.
+    if (this.chartBasis() === null) return;
+    const chart = { symbol: this.symbol(), resolution: this.resolution() };
+    for (const r of this.scriptRuns()) {
+      const hidden = r.result.kind !== 'strategy' && !resolveDisplay(r.display).visible;
+      if (sameSeries(r, chart) && !hidden && filter(r)) this.runScheduler.request(r.item.key);
+    }
+  }
+
+  private watchReplayRuns(): void {
+    // Bar Replay (PC-08, PC-I8): the scripts run to the head — on the bars the chart shows, never
+    // one past them — when replay starts and each time the head moves; leaving replay runs them to
+    // now again. Quiet re-runs through the scheduler: stepping or playing faster than a run comes
+    // back collapses into one run to wherever the head is when it starts. Meanwhile a run past the
+    // head shows nothing (its future would be on the chart) and one short of it shows as far as it
+    // goes (scriptResults).
+    // Undefined means replay is before its first close. Null is live.
+    let replayedTo: number | null | undefined = null;
+    effect(() => {
+      const head = this.replayHead();
+      if (this.readability && this.replayActive()) {
+        const held = this.barsFor();
+        if (
+          head === null ||
+          (held && !sameSeries(held, { symbol: this.symbol(), resolution: this.resolution() }))
+        ) {
+          replayedTo = undefined;
+          return;
+        }
+      }
+      untracked(() => {
+        // A selected trade plays entirely from held data. The information cut
+        // suspends future results while the original live runs remain intact.
+        if (this.replayingTrade() || head === replayedTo) return;
+        const waiting = replayedTo === undefined;
+        replayedTo = head;
+        // Return restores the held runs with the candles. A display
+        // action must not schedule a fresh Pine run at the restored head.
+        if (this.returningFocus) return;
+        const resumed = waiting ? this.engine.resumeAfterClose() : null;
+        this.rerunScripts((r) => !resumed?.has(r.item.key) && (r.until ?? null) !== head);
+      });
+    });
   }
 
   /** What a catch-up does ({@link ChartCatchUp}); `rerunScripts` is the constructor's quiet re-run of scripts. */
