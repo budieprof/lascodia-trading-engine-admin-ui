@@ -320,9 +320,8 @@ export class CandleFeedService {
   /**
    * Every stored M1 bar from `sinceMs` to now, ascending, uncached.
    *
-   * <p>The raw material for the bar that is still forming. Returns null — not an empty list — when
-   * the window is too wide to cover in one request, because a fold over a truncated window builds a
-   * bar whose open is simply wrong, which is worse than keeping the tick-built one.</p>
+   * <p>Never return a truncated fold. Scoped recovery can walk backwards
+   * through full pages. Other consumers keep the original one-read limit.</p>
    */
   async minuteBarsSince(
     symbol: string,
@@ -332,30 +331,52 @@ export class CandleFeedService {
     const now = Date.now();
     const needed = Math.ceil((now - sinceMs) / 60_000) + 2;
     if (needed <= 0) return [];
-    if (needed > MAX_PAGE) return null;
+    if (!Number.isFinite(needed) || (needed > MAX_PAGE && !signal)) return null;
     // Headroom for duplicate rows: the handler pages by ROW, newest first, so if a minute is
     // stored twice the page stops short of `sinceMs` and the oldest bucket folds from a partial
     // set of minutes — a wrong open, which is the bug this exists to fix.
     const rows = Math.min(MAX_PAGE, needed * 2);
 
-    const res = await firstCandleAnswer(
-      this.marketData.listCandles({
-        currentPage: 1,
-        itemCountPerPage: rows,
-        filter: { symbol, timeframe: 'M1', to: new Date(now).toISOString() },
-      }),
-      signal,
-    ).catch((error: unknown) => recoveryFailure(error, signal));
-    if (signal && !signal.aborted && candleDenial(res)) throw res;
-    if (signal?.aborted || !res?.status || !res.data) return null;
+    const read = (to: number) =>
+      firstCandleAnswer(
+        this.marketData.listCandles({
+          currentPage: 1,
+          itemCountPerPage: rows,
+          filter: { symbol, timeframe: 'M1', to: new Date(to).toISOString() },
+        }),
+        signal,
+      ).catch((error: unknown) => recoveryFailure(error, signal));
+    if (!signal) {
+      const res = await read(now);
+      if (!res?.status || !res.data) return null;
+      const all = (res.data.data ?? []).map(toBar).filter((b) => Number.isFinite(b.time));
+      if (all.length >= rows && all.every((b) => b.time > sinceMs)) return null;
+      return all.filter((b) => b.time >= sinceMs).sort((a, b) => a.time - b.time);
+    }
 
-    const page = res.data.data ?? [];
-    if (signal) return recoveryMinutes(page, symbol, sinceMs, rows);
-    const all = page.map(toBar).filter((b) => Number.isFinite(b.time));
-    // A full page whose oldest row is still after `sinceMs` did not reach back far enough.
-    if (all.length >= rows && all.every((b) => b.time > sinceMs)) return null;
-
-    return all.filter((b) => b.time >= sinceMs).sort((a, b) => a.time - b.time);
+    const minutes = new Map<number, Bar>();
+    let to = now;
+    while (!signal.aborted) {
+      const res = await read(to);
+      if (signal.aborted) return null;
+      if (candleDenial(res)) throw res;
+      if (!res?.status || !res.data) return null;
+      const page = res.data.data ?? [];
+      const span = addRecoveryMinutes(minutes, page, symbol, sinceMs);
+      if (!span || page.length > rows || span.newest > to || (to !== now && span.newest !== to))
+        return null;
+      const total = res.data.pager?.totalItemCount;
+      if (total != null && total < page.length) return null;
+      const exhausted = total == null ? page.length < rows : total === page.length;
+      if (exhausted || span.oldest < sinceMs)
+        return [...minutes.values()].sort((a, b) => a.time - b.time);
+      // Use the inclusive oldest timestamp again. An identical overlap
+      // proves continuity and checks duplicates split across the boundary.
+      // Refuse a short page with outstanding records or a stalled cursor.
+      if (page.length < rows || span.oldest >= to) return null;
+      to = span.oldest;
+    }
+    return null;
   }
 
   /** US04: each synthetic series' last build (`symbol|resolution`): what the chart's notice says about it. */
@@ -695,28 +716,27 @@ export function toSessionBar(b: ChartBarDto): SessionBar {
   return bar;
 }
 
-/** Check coverage against the raw page length before removing duplicates.
- * A conflicting minute or a mixed page would produce an invented open or
- * volume. Keep the held series and retry at the next ordinary resync. */
-function recoveryMinutes(
+/** Keep the raw page span separate from the closed rows used in a fold.
+ * A mixed series or conflicting copy invalidates the whole read. */
+function addRecoveryMinutes(
+  minutes: Map<number, Bar>,
   page: CandleDto[],
   symbol: string,
   sinceMs: number,
-  limit: number,
-): Bar[] | null {
-  const minutes = new Map<number, Bar>();
-  let reached = page.length < limit;
+): { oldest: number; newest: number } | null {
+  let oldest = Infinity,
+    newest = -Infinity;
   for (const row of page) {
     if (
       (row.symbol && row.symbol.toUpperCase() !== symbol.toUpperCase()) ||
       (row.timeframe && row.timeframe.toUpperCase() !== 'M1')
     )
       return null;
-    if (row.isClosed === false) continue;
     const bar = toBar(row);
     if (!Number.isFinite(bar.time)) return null;
-    if (bar.time <= sinceMs) reached = true;
-    if (bar.time < sinceMs) continue;
+    oldest = Math.min(oldest, bar.time);
+    newest = Math.max(newest, bar.time);
+    if (bar.time < sinceMs || row.isClosed === false) continue;
     const prior = minutes.get(bar.time);
     if (
       prior &&
@@ -730,7 +750,7 @@ function recoveryMinutes(
       return null;
     minutes.set(bar.time, bar);
   }
-  return reached ? [...minutes.values()].sort((a, b) => a.time - b.time) : null;
+  return { oldest, newest };
 }
 
 /** Signals change synchronously. The effect aborting a request can still be
