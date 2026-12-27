@@ -1,6 +1,50 @@
 # Chart integration handoff · 27 December 2026
 
-## C39 duplicate fills and historical links · current candidate `8380f62d`
+## C39 and C40 chart exports · current candidate `f774d3ff`
+
+Pushed `f774d3ffaf02297b0afdfc539a92b0c0dc26b468` to `origin/wip/feat/chart-readability` after `f0f487cf`. See [READY-C40-exports.md](READY-C40-exports.md). The operator controls `chart-readability`. This change adds no network client, storage, live order path, configuration, global styles or baselines.
+
+### C40 export checks
+
+| Commit | Finding and regression | Reverse evidence |
+| --- | --- | --- |
+| `f04e7bcd` | Direct writes bypassed review. Layout actions · `%s opens review before touching the legacy host or any write surface` and `reports a refused snapshot to the assistant and never falls back to a screenshot` | On `f0f487cf`, 4 failed and 26 passed. All three actions reached the legacy host. The flag-off control kept its original calls. |
+| `c3590cb9` | Private records and spreadsheet fields. Export data · `neutralises a spreadsheet formula in the source and exit note %j without changing negative numbers` | With the original RFC 4180 writer alone, 6 failed and 12 passed. The text guard covers whitespace, control characters, full-width signs and quoted values. Raw negative plot and money values stay numeric. |
+| `e0126705` | Stale document and clipboard authority. Export review · `discards a prepared document on %s change and never revives it`, `rechecks the clipboard after creating the PNG item` and `revokes an unused URL after access changed during file preparation` | Removing the scope and confirmation guards gave 18 failures and 8 passes in the initial 26-case harness. With checks in place, stale file and clipboard actions produced zero writes. |
+| `1134e04c` | A record map includes unpainted legs. Display layer · `exports only the painted cluster and retires it before a new filter, cut or scope paints` | Returning all records gave 1 failure and 37 passes. The painted subset contains 14 entries out of 28 legs. The pending or suppressed frame supplies none. |
+| `30c6ad81` | A hidden Pine plot can retain its data-window flag. Export plots · `excludes hidden Pine plots and markers even if the data window still lists them, without changing Pine` | Filtering on data-window visibility alone gave 1 failure and 3 passes. The corrected view checks both flags on both panes and leaves the source model byte-identical. |
+| `fe4679db` | Chart access and candle ownership. Export access · `refuses the frame before capture for %j` | Without the access checks, 12 failed and 2 passed. Reader, session, entitlement, loading, selected series and replay inconsistencies now prevent capture. The enabled page attaches the preview dialog inside the fullscreen chart. |
+| `2b12a5a9` | A run can be replaced under the same key. Export review · `retires an old Pine column when the same layer key gets a new result (included %s)` | On `fe4679db`, 2 failed and 27 passed. Both an included column and one available for later selection survived the replacement. Both now expire. |
+| `17b2f5e5` | Four mocked journeys · `readability C40` | Written for the combined gate. The reversals above cover the underlying model and guards. No browser result here. |
+| `f774d3ff` | Candle reader in the page harness · `requires a fresh candle response for the new reader before reviewing the same series` | The existing A → B → A case failed on `17b2f5e5` with 14 passes because the prototype fixture lacked the two reader signals. Supplied them, retained the event-load assertion and added reader and error assertions. The new three-organisation test also passes. |
+
+**297/297 targeted default unit cases passed**. Each ran separately using `LASCODIA_HEAVY_HELD=1 npm test -- <one file>`. Counts exclude repeat runs.
+
+| Spec under `src/app/features/chart-analysis/` | Passed |
+| --- | ---: |
+| `pages/chart-analysis-page/chart-layout-actions.spec.ts` | 30 |
+| `chart/export/export-access.spec.ts` | 14 |
+| `chart/export/export-data.spec.ts` | 18 |
+| `chart/export/export-plots.spec.ts` | 4 |
+| `chart/export/export-review.spec.ts` | 29 |
+| `display/chart-display-layer.spec.ts` | 38 |
+| `chart/snapshot.spec.ts` | 6 |
+| `chart/plotted-bars.spec.ts` | 10 |
+| `pages/chart-analysis-page/chart-session-store.spec.ts` | 9 |
+| `pages/chart-analysis-page/chart-keyboard.spec.ts` | 42 |
+| `chart-commands.spec.ts` | 60 |
+| `replay/cut/information-cut.spec.ts` | 21 |
+| `pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 16 |
+
+Scoped two-pass formatting, syntax parsing of 18 TypeScript files and three Angular templates, and `git diff --check` passed. The preview style initializer is 2,258 source bytes. No local compilation, component suite, browser or visual execution.
+
+**Integrator filters**
+
+- Include the 13 files above, `src/app/features/chart-analysis/chart/chart-host.component.spec.ts`, `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.routing.component.spec.ts` and the [C39 fill and link checks](#c39-fill-and-link-checks).
+- Under the isolated mocked `playwright.chart.config.ts`, include `e2e/chart-matrix.spec.ts -g 'readability C40|readability C39|readability C24'` and `e2e/order-safety.spec.ts -g 'chart readability order safety'`. Preserve the earlier filters and the network block. C40 adds exact CSV and PNG file and stub clipboard comparisons, opt-in and redaction checks, Alt+S, focus return, full-page axe, revocation at 390 px, 347 known UTC bars at replay and a flag-off six-column CSV and direct PNG.
+- Keep the 28 kB compiled component limit, 100% history recovery, zero changed anchors or Pine hashes, zero tickets or disallowed requests, zero serious or critical findings, exact visuals and performance bars. Verify the new image composition, opt-in numbered Pine columns and CSV row types described in READY. No baseline updates.
+
+## C39 duplicate fills and historical links · included candidate `8380f62d`
 
 Pushed `8380f62dbfe62d3858ef82ed6c9c3f66969efc59` to `origin/wip/feat/chart-readability` after `f22c2d26`. See [READY-C39-fills.md](READY-C39-fills.md). Behavior uses the existing `chart-readability` flag. No live order handler, alert, HEAP, configuration, engine, style or baseline changes.
 
