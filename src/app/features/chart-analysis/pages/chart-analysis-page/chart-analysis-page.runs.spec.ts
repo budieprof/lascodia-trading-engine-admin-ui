@@ -1265,6 +1265,104 @@ describe('C24 linked Pine through the page effect', () => {
   });
 });
 
+describe('Pine history extensions on the chart page', () => {
+  const start = Date.UTC(2026, 8, 18, 10);
+  const hour = 3_600_000;
+  const bars = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      time: start + (i + 2 - n) * hour,
+      open: 1,
+      high: 1,
+      low: 1,
+      close: 1,
+      volume: 1,
+    }));
+  const m = item('average', 'indicator', 'plot(close)');
+  const series = { symbol: 'EURUSD', resolution: '60' };
+  function history(runs: ChartScriptRun[], readability = true) {
+    vi.useFakeTimers();
+    ensureTestBed();
+    const fixture = page(runs);
+    const { p } = fixture;
+    Object.assign(p, { readability, diagnostics: readability, replayingTrade: () => false });
+    p.barsFor.set(series);
+    p.bars.set(bars(1500));
+    p.displayBars.set([{ time: start }]);
+    p.replayActive.set(true);
+    TestBed.runInInjectionContext(() => p.watchScriptHistory());
+    TestBed.tick();
+    return fixture;
+  }
+  const prepend = (p: Page, n: number) => {
+    p.bars.set(bars(n));
+    TestBed.tick();
+  };
+  afterEach(() => TestBed.resetTestingModule());
+
+  it.each(['first', 'switch', 'busy retry', 'failed', 'removed', 'flag off'])(
+    'covers history prepended during a slow Pine run (%s)',
+    (state) => {
+      const runs = state === 'switch' ? [{ ...onChart(m), symbol: 'USDJPY' }] : [];
+      const { p, answers, runOnChart } = history(runs, state !== 'flag off');
+      const response = new Subject<ChartScriptResult>();
+      answers.set(m.key, [
+        ...(state === 'busy retry' ? [() => busy(2000)] : []),
+        () => response,
+        () => of(ok(m)),
+      ]);
+      p.runScript(m, { len: 14 }, true);
+      const initial = state === 'busy retry' ? 2 : 1;
+      prepend(p, 1800);
+      vi.advanceTimersByTime(500);
+      prepend(p, 2300);
+      vi.advanceTimersByTime(3000);
+      expect(runOnChart).toHaveBeenCalledTimes(initial);
+      expect(response.observed).toBe(true);
+      if (state === 'removed') p.removeScript(m.key);
+      response.next(state === 'failed' ? runtimeError(m) : ok(m));
+      TestBed.tick();
+      vi.advanceTimersByTime(6000);
+      TestBed.tick();
+      if (['failed', 'removed', 'flag off'].includes(state)) {
+        expect(runOnChart).toHaveBeenCalledTimes(initial);
+        expect(p.scriptFailures().has(m.key)).toBe(state === 'failed');
+        return;
+      }
+      expect(runOnChart).toHaveBeenCalledTimes(initial + 1);
+      expect(runOnChart).toHaveBeenLastCalledWith(
+        m,
+        'EURUSD',
+        '60',
+        { len: 14 },
+        2300,
+        expect.objectContaining({ toMs: start + hour }),
+      );
+      expect(p.scriptRuns()[0]).toMatchObject({
+        requestedBars: 2300,
+        landedInputs: { len: 14 },
+        until: start,
+      });
+    },
+  );
+
+  it('extends once during continuous last-bar updates without extending on a display edit', () => {
+    const { p, runOnChart } = history([onChart(m)]);
+    prepend(p, 1800);
+    for (let i = 0; i < 6; i++) {
+      vi.advanceTimersByTime(100);
+      const current = p.bars();
+      p.bars.set([...current.slice(0, -1), { ...current.at(-1), close: 1 + i / 1000 }]);
+      p.setScriptDisplay(m.key, { precision: i + 1 });
+      TestBed.tick();
+    }
+    expect(runOnChart).toHaveBeenCalledOnce();
+    expect(p.scriptRuns()[0].requestedBars).toBe(1800);
+    expect(p.scriptRuns()[0].display).toEqual({ precision: 6 });
+    vi.advanceTimersByTime(1800);
+    expect(runOnChart).toHaveBeenCalledOnce();
+  });
+});
+
 describe('C24 page effects when no replay candle has closed', () => {
   const at = (hour: number, minute = 0) => Date.UTC(2026, 8, 18, hour, minute);
   const candle = (time: number) => ({ time, open: 1, low: 1, high: 1, close: 1, volume: 1 });

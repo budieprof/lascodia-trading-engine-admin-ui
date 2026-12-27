@@ -4379,6 +4379,53 @@ describe('C26 main candle selection', () => {
       expect(unsubscribe).toHaveBeenCalledTimes(warm ? 1 : 0);
     });
 
+    it.each(['queued', 'waiting for a run'])(
+      'drops a temporary history extension on Focus Return (%s)',
+      async (state) => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+          vi.useRealTimers();
+        });
+        const { p, feed, switchSeries } = await focused((p) => {
+          p.scriptRuns.set(pineAtHead(p));
+        });
+        const saved = p.scriptRuns();
+        const runScript = vi.fn();
+        const inFlight = new Map();
+        Object.assign(p, {
+          bars: p.session.bars,
+          runScript,
+          runsInFlight: inFlight,
+          destroyRef: { onDestroy: () => () => undefined },
+          replayingTrade: () => false,
+        });
+        TestBed.runInInjectionContext(() => p['watchScriptHistory']());
+        TestBed.tick();
+        await switchSeries();
+        const run = pineAtHead(p)[0];
+        p.scriptRuns.set([{ ...run, requestedBars: 1 }]);
+        TestBed.tick();
+        if (state === 'waiting for a run') {
+          inFlight.set(run.item.key, {});
+          await vi.advanceTimersByTimeAsync(600);
+          inFlight.clear();
+        }
+        await vi.advanceTimersByTimeAsync(599);
+        const reads = feed.getBars.mock.calls.length;
+        p.returnFromFocus();
+        TestBed.tick();
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(runScript).not.toHaveBeenCalled();
+        expect(feed.getBars).toHaveBeenCalledTimes(reads);
+        expect(p.scriptRuns()).toBe(saved);
+        expect(p.session.bars()).toBe(original);
+        p.session.bars.set([candle(0), ...original]);
+        TestBed.tick();
+        await vi.advanceTimersByTimeAsync(600);
+        expect(runScript).toHaveBeenCalledExactlyOnceWith(saved[0].item, saved[0].values, true);
+      },
+    );
+
     it('holds the latest replay head and history boundary through repeated refreshes and a final 500', async () => {
       const fixture = await focused();
       const { p, pending, feed, switchSeries } = fixture;

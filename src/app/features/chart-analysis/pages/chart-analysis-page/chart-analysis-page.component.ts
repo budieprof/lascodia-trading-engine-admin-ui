@@ -3466,35 +3466,7 @@ export class ChartAnalysisPageComponent {
     this.catchUp = this.createCatchUp(rerunScripts);
     this.destroyRef.onDestroy(() => this.catchUp?.dispose());
 
-    // Scroll-back paging prepends history; a run only covers the bars it asked for, so its plots
-    // would stop where its window began. Re-run (debounced: one page = one run, not one per
-    // page while the operator keeps dragging) once the loaded history outgrows a run's window.
-    let extendTimer: ReturnType<typeof setTimeout> | undefined;
-    this.destroyRef.onDestroy(() => clearTimeout(extendTimer));
-    effect(() => {
-      const loaded = this.bars().length;
-      untracked(() => {
-        clearTimeout(extendTimer);
-        if (this.returningFocus) return;
-        const want = Math.min(loaded, MAX_SCRIPT_BARS);
-        if (!this.scriptRuns().some((r) => r.requestedBars < want)) return;
-        const extend = (): void => {
-          if (this.replayingTrade()) return;
-          const chart = { symbol: this.symbol(), resolution: this.resolution() };
-          const short = this.scriptRuns().filter(
-            (r) => sameSeries(r, chart) && r.requestedBars < want,
-          );
-          // A run in flight (live re-runs included) has not recorded its window yet: wait for it
-          // rather than start a second one beside it — or abort it.
-          if (short.some((r) => this.runsInFlight.has(r.item.key))) {
-            extendTimer = setTimeout(extend, 600);
-            return;
-          }
-          for (const r of short) this.runScript(r.item, r.values, true);
-        };
-        extendTimer = setTimeout(extend, 600);
-      });
-    });
+    this.watchScriptHistory();
 
     // Keep runs live. The engine runs the forming bar (folded from closed M1 candles) as the realtime bar,
     // so a run is current to the minute it was made — and only then: left alone, the overlay falls a bar
@@ -3989,6 +3961,52 @@ export class ChartAnalysisPageComponent {
             )
               this.linked.runPanelScript(p.id, s.item.key);
         }
+      });
+    });
+  }
+
+  private watchScriptHistory(): void {
+    // A first run can land after a history page. Watch both, but don't
+    // restart the debounce on every new price, plot value or eye toggle.
+    const extension = computed(
+      () => {
+        const chart = { symbol: this.symbol(), resolution: this.resolution() };
+        if (!sameSeries(this.barsFor(), chart)) return null;
+        const want = Math.min(this.bars().length, MAX_SCRIPT_BARS);
+        return this.scriptRuns().some((r) => sameSeries(r, chart) && r.requestedBars < want)
+          ? { ...chart, want }
+          : null;
+      },
+      { equal: (a, b) => a === b || (!!a && !!b && sameSeries(a, b) && a.want === b.want) },
+    );
+    let extendTimer: ReturnType<typeof setTimeout> | undefined;
+    this.destroyRef.onDestroy(() => clearTimeout(extendTimer));
+    effect(() => {
+      const target = this.readability ? extension() : null;
+      const want = this.readability
+        ? (target?.want ?? 0)
+        : Math.min(this.bars().length, MAX_SCRIPT_BARS);
+      untracked(() => {
+        clearTimeout(extendTimer);
+        if (this.returningFocus) return;
+        if (!this.scriptRuns().some((r) => r.requestedBars < want)) return;
+        const extend = (): void => {
+          // The timer may fire before the page's effects see a switch or Return.
+          if (target && (this.returningFocus || extension() !== target)) return;
+          if (this.replayingTrade()) return;
+          const chart = { symbol: this.symbol(), resolution: this.resolution() };
+          const short = this.scriptRuns().filter(
+            (r) => sameSeries(r, chart) && r.requestedBars < want,
+          );
+          // A run in flight (live re-runs included) has not recorded its window yet: wait for it
+          // rather than start a second one beside it — or abort it.
+          if (short.some((r) => this.runsInFlight.has(r.item.key))) {
+            extendTimer = setTimeout(extend, 600);
+            return;
+          }
+          for (const r of short) this.runScript(r.item, r.values, true);
+        };
+        extendTimer = setTimeout(extend, 600);
       });
     });
   }
