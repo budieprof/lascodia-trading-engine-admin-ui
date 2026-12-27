@@ -318,7 +318,11 @@ export class CandleFeedService {
    * the window is too wide to cover in one request, because a fold over a truncated window builds a
    * bar whose open is simply wrong, which is worse than keeping the tick-built one.</p>
    */
-  async minuteBarsSince(symbol: string, sinceMs: number): Promise<Bar[] | null> {
+  async minuteBarsSince(
+    symbol: string,
+    sinceMs: number,
+    signal?: AbortSignal,
+  ): Promise<Bar[] | null> {
     const now = Date.now();
     const needed = Math.ceil((now - sinceMs) / 60_000) + 2;
     if (needed <= 0) return [];
@@ -328,14 +332,15 @@ export class CandleFeedService {
     // set of minutes — a wrong open, which is the bug this exists to fix.
     const rows = Math.min(MAX_PAGE, needed * 2);
 
-    const res = await firstValueFrom(
+    const res = await firstCandleAnswer(
       this.marketData.listCandles({
         currentPage: 1,
         itemCountPerPage: rows,
         filter: { symbol, timeframe: 'M1', to: new Date(now).toISOString() },
       }),
+      signal,
     ).catch(() => null);
-    if (!res?.status || !res.data) return null;
+    if (signal?.aborted || !res?.status || !res.data) return null;
 
     const all = (res.data.data ?? []).map(toBar).filter((b) => Number.isFinite(b.time));
     // A full page whose oldest row is still after `sinceMs` did not reach back far enough.
@@ -503,6 +508,7 @@ export class CandleFeedService {
     symbol: string,
     resolution: TvResolution,
     sinceMs: number,
+    signal?: AbortSignal,
   ): Promise<SessionBar[] | null> {
     if (!isSessionResolution(resolution)) return null;
     const bars = await this.fetchSession(
@@ -510,7 +516,9 @@ export class CandleFeedService {
       resolution,
       null,
       tailCount(resolution, sinceMs, Date.now()),
+      signal,
     ).catch(() => null);
+    if (signal?.aborted) return null;
     if (bars?.length)
       this.mergeIntoCache(
         symbol,

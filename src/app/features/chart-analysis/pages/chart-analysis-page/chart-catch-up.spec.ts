@@ -56,6 +56,26 @@ function setup() {
 }
 
 describe('ChartCatchUp', () => {
+  it('invalidates pending reads before the settle interval on hide and reconnect', () => {
+    const f = fakeEnv();
+    const calls: string[] = [];
+    const catchUp = new ChartCatchUp(
+      f.env,
+      () => calls.push('run'),
+      () => calls.push('cancel'),
+    );
+    f.setHidden(true);
+    expect(calls).toEqual(['cancel']);
+    f.setHidden(false);
+    catchUp.reconnected('trading');
+    expect(calls).toEqual(['cancel', 'cancel']);
+    f.advance(CATCH_UP_SETTLE_MS);
+    expect(calls).toEqual(['cancel', 'cancel', 'run']);
+    catchUp.dispose();
+    catchUp.reconnected('trading');
+    expect(calls).toHaveLength(3);
+  });
+
   it('a hub reconnect catches up once things settle', () => {
     const { f, runs, catchUp } = setup();
     catchUp.reconnected('trading');

@@ -24,11 +24,12 @@ export interface ChartSessionFeed extends Pick<ChartHistoryPagerDeps['feed'], 'g
   invalidate(symbol?: string, resolution?: TvResolution): void;
   sessionOf(symbol: string): SessionSpec | null;
   gridOf(symbol: string): BarGrid;
-  minuteBarsSince(symbol: string, sinceMs: number): Promise<Bar[] | null>;
+  minuteBarsSince(symbol: string, sinceMs: number, signal?: AbortSignal): Promise<Bar[] | null>;
   sessionTail(
     symbol: string,
     resolution: TvResolution,
     sinceMs: number,
+    signal?: AbortSignal,
   ): Promise<SessionBar[] | null>;
 }
 
@@ -108,10 +109,12 @@ export class ChartSessionStore {
   private ticksApplied = 0;
   /** {@link ticksApplied} when the engine's newest bars were last laid over the chart's. */
   private tailMergedAt = 0;
-  /** The request for the newest session bars in flight, by series — shared by the minute resync and a rollover. */
-  private tailInFlight: { series: string; done: Promise<void> } | null = null;
+  /** A timer and a rollover can share a read. A catch-up needs a new one even for the same series. */
+  private tailInFlight: { series: string; done: Promise<void>; abort?: AbortController } | null =
+    null;
+  private accepted = false;
   /** One request per bar change when ticks pass the newest session bar's close (`SessionRollover`). */
-  private readonly rollover = new SessionRollover(() => Date.now());
+  private rollover = new SessionRollover(() => Date.now());
 
   /** Still the chart's series? A switch made while a load is out has a load of its own. */
   isCurrent(symbol: string, resolution: TvResolution): boolean {
@@ -124,6 +127,7 @@ export class ChartSessionStore {
    */
   beginLoad(symbol: string, resolution: TvResolution): void {
     this.cancelRecovery(true);
+    this.accepted = false;
     this.requested = { symbol, resolution };
     this.loading.set(true);
     this.error.set(null);
@@ -133,6 +137,7 @@ export class ChartSessionStore {
 
   /** A load's bars on screen as `symbol`/`resolution`'s, with the forming-bar bookkeeping reset to them. */
   acceptBars(symbol: string, resolution: TvResolution, bars: Bar[]): void {
+    this.accepted = true;
     this.historyStart.set(null);
     this.bars.set(bars);
     this.barsFor.set({ symbol, resolution });
@@ -165,6 +170,21 @@ export class ChartSessionStore {
   cancelRecovery(replaced = false): void {
     if (!this.deps.recovery) return;
     this._historyPager?.cancel(replaced);
+    this.cancelLiveRecovery();
+  }
+
+  cancelLiveRecovery(): void {
+    if (!this.deps.recovery) return;
+    this.tailInFlight?.abort?.abort();
+    this.tailInFlight = null;
+    // An old rollover can finish after a new one for the very same bar.
+    this.rollover = new SessionRollover();
+  }
+
+  private liveScope(): string | null {
+    const recovery = this.deps.recovery;
+    if (!recovery) return `${this.symbol()}|${this.resolution()}`;
+    return this.accepted && recovery.live() ? recovery.scope() : null;
   }
 
   /** Built on first use. */
@@ -199,28 +219,47 @@ export class ChartSessionStore {
    * <p>Ticks still move the close between syncs; this corrects everything else.</p>
    *
    * <p>On the session grid (2h … 1M) the engine builds the forming bar itself, on its own calendar:
-   * this re-reads the newest bars from it instead ({@link syncSessionTail}).</p>
+   * this re-reads the newest bars from it instead ({@link fetchSessionTail}).</p>
    */
   async syncFormingBars(catchUp = false): Promise<void> {
+    const session = isSessionResolution(this.resolution());
+    if (!session && this.resolution() === '1' && !catchUp) return;
+    // Preserve the original unshared M1 polling path when readability is off.
+    if (!session && !this.deps.recovery) return this.fetchMinutes();
+    const series = this.liveScope();
+    if (series === null) return;
+    if (this.tailInFlight?.series === series && !(catchUp && this.deps.recovery))
+      return this.tailInFlight.done;
+    this.tailInFlight?.abort?.abort();
+    const abort = this.deps.recovery ? new AbortController() : undefined;
+    const current = () => !abort || (!abort.signal.aborted && series === this.liveScope());
+    const read = session
+      ? this.fetchSessionTail(current, abort?.signal)
+      : this.fetchMinutes(current, abort?.signal);
+    const done: Promise<void> = read.finally(() => {
+      if (this.tailInFlight?.done === done) this.tailInFlight = null;
+    });
+    this.tailInFlight = { series, done, abort };
+    return done;
+  }
+
+  private async fetchMinutes(
+    current: () => boolean = () => true,
+    signal?: AbortSignal,
+  ): Promise<void> {
     const resolution = this.resolution();
     const symbol = this.symbol();
-    if (isSessionResolution(resolution)) return this.syncSessionTail();
     const stored = this.lastStored;
     // While a switch loads, the bars (and `lastStored`) are still the previous series'.
     const onScreen = () => sameSeries(this.barsFor(), { symbol, resolution });
     // 1m: ticks build every bar, so the minute resync has nothing to fold — but after a reconnect or a hidden tab
     // (`catchUp`, chart live v2) the minutes closed meanwhile are missing: they are read like any other timeframe's.
-    if (
-      (resolution === '1' && !catchUp) ||
-      stored === null ||
-      this.bars().length === 0 ||
-      !onScreen()
-    )
-      return;
+    if (stored === null || this.bars().length === 0 || !onScreen()) return;
 
     const feed = this.deps.feed;
-    const minutes = await feed.minuteBarsSince(symbol, stored + 1);
-    if (!minutes || minutes.length === 0) return;
+    const cancellation: [AbortSignal] | [] = signal ? [signal] : [];
+    const minutes = await feed.minuteBarsSince(symbol, stored + 1, ...cancellation);
+    if (!current() || !minutes || minutes.length === 0) return;
     // The operator may have switched symbol or timeframe while the request was in flight.
     if (
       symbol !== this.symbol() ||
@@ -242,17 +281,7 @@ export class ChartSessionStore {
    * ({@link mergeSessionTail}). Shared by the minute resync and a tick past the newest bar's close:
    * one request at a time per series.
    */
-  private syncSessionTail(): Promise<void> {
-    const series = `${this.symbol()}|${this.resolution()}`;
-    if (this.tailInFlight?.series === series) return this.tailInFlight.done;
-    const done: Promise<void> = this.fetchSessionTail().finally(() => {
-      if (this.tailInFlight?.done === done) this.tailInFlight = null;
-    });
-    this.tailInFlight = { series, done };
-    return done;
-  }
-
-  private async fetchSessionTail(): Promise<void> {
+  private async fetchSessionTail(current: () => boolean, signal?: AbortSignal): Promise<void> {
     const symbol = this.symbol();
     const resolution = this.resolution();
     const onScreen = () =>
@@ -262,9 +291,15 @@ export class ChartSessionStore {
     const held = this.bars();
     if (held.length === 0 || !onScreen()) return;
 
-    const tail = await this.deps.feed.sessionTail(symbol, resolution, held[held.length - 1].time);
+    const cancellation: [AbortSignal] | [] = signal ? [signal] : [];
+    const tail = await this.deps.feed.sessionTail(
+      symbol,
+      resolution,
+      held[held.length - 1].time,
+      ...cancellation,
+    );
     // A failed request leaves the chart as it is; a switch made meanwhile has bars of its own.
-    if (!tail || !onScreen()) return;
+    if (!current() || !tail || !onScreen()) return;
     // Ticks since the last merge are newer than the engine's forming bar: they keep its close.
     const ticked = this.ticksApplied !== this.tailMergedAt;
     this.tailMergedAt = this.ticksApplied;
@@ -342,7 +377,8 @@ export class ChartSessionStore {
     }
     if (outcome.kind !== 'rollover') return;
     const key = `${this.symbol()}|${this.resolution()}|${current[current.length - 1].time}`;
-    if (!this.rollover.request(key)) return;
-    void this.syncSessionTail().finally(() => this.rollover.done(key));
+    const rollover = this.rollover;
+    if (!rollover.request(key)) return;
+    void this.syncFormingBars().finally(() => rollover.done(key));
   }
 }

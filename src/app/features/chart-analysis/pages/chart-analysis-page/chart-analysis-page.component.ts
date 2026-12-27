@@ -901,7 +901,7 @@ export class ChartAnalysisPageComponent {
     recovery: this.readability
       ? {
           scope: () => this.recoveryScope(),
-          live: () => !this.replayActive(),
+          live: () => !this.replayActive() && !document.hidden,
         }
       : undefined,
     feed: this.feed,
@@ -3164,6 +3164,9 @@ export class ChartAnalysisPageComponent {
       if (!this.returningFocus) untracked(() => this.loadTradingOverlays());
     });
     if (this.readability) {
+      effect(() => {
+        if (this.replayActive()) untracked(() => this.session.cancelLiveRecovery());
+      });
       this.destroyRef.onDestroy(() => {
         this.session.cancelRecovery(true);
         this.candleRequests?.dispose();
@@ -3343,8 +3346,10 @@ export class ChartAnalysisPageComponent {
     // Chart live v2: a hub reconnect or the tab showing again catches the chart up at once — the forming bar (and, on
     // 1m, the minutes closed meanwhile), every warm session's state, the scripts the hub does not keep current, the
     // paper trades, and after a trading-hub reconnect the trade layers whose events may have been missed.
-    this.catchUp = new ChartCatchUp(browserCatchUpEnv(), (reasons) =>
-      this.runCatchUp(reasons, rerunScripts),
+    this.catchUp = new ChartCatchUp(
+      browserCatchUpEnv(),
+      (reasons) => this.runCatchUp(reasons, rerunScripts),
+      this.readability ? () => this.session.cancelLiveRecovery() : undefined,
     );
     this.destroyRef.onDestroy(() => this.catchUp?.dispose());
 

@@ -45,6 +45,7 @@ export class ChartCatchUp {
   constructor(
     private readonly env: CatchUpEnv,
     private readonly run: (reasons: ReadonlySet<CatchUpReason>) => void,
+    private readonly interrupt?: () => void,
   ) {
     this.wasHidden = env.hidden();
     this.unsubscribe = env.onVisibility(() => this.onVisibility());
@@ -52,6 +53,8 @@ export class ChartCatchUp {
 
   /** A hub came back: what it pushed meanwhile is lost. */
   reconnected(hub: 'trading' | 'scripting'): void {
+    if (this.disposed) return;
+    this.interrupt?.();
     this.request(hub === 'trading' ? 'trading-reconnected' : 'scripting-reconnected');
   }
 
@@ -65,6 +68,7 @@ export class ChartCatchUp {
   private onVisibility(): void {
     const hidden = this.env.hidden();
     if (hidden) {
+      this.interrupt?.();
       this.wasHidden = true;
       return;
     }
