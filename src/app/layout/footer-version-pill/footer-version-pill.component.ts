@@ -123,6 +123,9 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
         background: var(--bg-secondary);
         border-top: 1px solid var(--border);
         font-size: var(--text-xs);
+        /* Whole pixels: 1.5 x 11px left the text on a half pixel, and it was drawn one pixel higher
+           whenever the footer was painted once before its first values arrived. */
+        line-height: 16px;
         color: var(--text-secondary);
       }
       .cluster {
