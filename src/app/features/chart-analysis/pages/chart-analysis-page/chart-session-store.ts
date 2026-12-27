@@ -652,15 +652,12 @@ export class ChartSessionStore {
         : edge;
     if (since === undefined || !onScreen()) return;
 
-    // Session tails are folded from closed minutes. After a gap a print
-    // older than a full feed minute no longer has priority. Remember the
-    // counter so a push delivered during the read still wins.
-    // On a synthetic even a routine poll reconciles individual live
-    // prices. A print cannot keep winning for the whole session.
+    // Synthetic feeds reconcile the two legs individually. Preserve the
+    // pre-read counter fallback for callers without a leg reconciler.
     const spec = signal && parseSynthetic(symbol);
-    const now = catchUp || spec ? this.deps.recovery?.feedNow?.() : undefined;
-    const staleTicks =
-      now !== undefined && this.lastTickAt !== null && this.lastTickAt < now - 60_000
+    const pairNow = spec ? this.deps.recovery?.feedNow?.() : undefined;
+    const stalePairTicks =
+      pairNow !== undefined && this.lastTickAt !== null && this.lastTickAt < pairNow - 60_000
         ? this.ticksApplied
         : null;
     const cancellation: [signal?: AbortSignal, current?: () => boolean] = signal
@@ -705,9 +702,12 @@ export class ChartSessionStore {
     }
     // A failed request leaves the chart as it is; a switch made meanwhile has bars of its own.
     if (!current() || !tail || !onScreen()) return;
-    const ticked = this.ticksApplied !== this.tailMergedAt && this.ticksApplied !== staleTicks;
+    const ticked = this.ticksApplied !== this.tailMergedAt;
+    const keepClose = spec
+      ? live === undefined && ticked && this.ticksApplied !== stalePairTicks
+      : this.keepSessionClose(ticked);
     this.tailMergedAt = this.ticksApplied;
-    const merged = mergeSessionTail(kept ?? this.bars(), tail, live === undefined ? ticked : false);
+    const merged = mergeSessionTail(kept ?? this.bars(), tail, keepClose);
     if (live && tail.at(-1)?.forming && isCurrentPeriod(merged.at(-1), live.at)) {
       rejoinClose(merged, tail, live);
       this.lastTickAt = live.at;
@@ -734,10 +734,20 @@ export class ChartSessionStore {
     )
       return;
     this.bars.set(merged);
-    if (this.pendingPrices && tail.length) {
-      this.restorePendingPrices(tail[tail.length - 1]);
-      this.tailMergedAt = this.ticksApplied;
-    }
+    // Restored prices count as pushes after this merge.
+    if (this.pendingPrices && tail.length) this.restorePendingPrices(tail[tail.length - 1]);
+  }
+
+  /** The engine folds closed minutes. Compare with the feed clock when
+   * the answer lands, including on ordinary polls. A current-minute push
+   * wins every read. Across the boundary it wins once, up to 60 s old. */
+  private keepSessionClose(ticked: boolean): boolean {
+    const at = this.lastTickAt;
+    if (at === null || !this.deps.recovery) return ticked;
+    const now = this.deps.recovery.feedNow?.();
+    if (now === undefined) return ticked;
+    if (at >= Math.floor(now / 60_000) * 60_000) return true;
+    return ticked && at >= now - 60_000;
   }
 
   /** Only a real instrument's own prints can be replayed here. A synthetic

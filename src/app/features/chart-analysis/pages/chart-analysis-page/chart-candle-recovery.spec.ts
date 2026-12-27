@@ -273,6 +273,155 @@ describe('C39 unconfirmed main session opening', () => {
   );
 });
 
+describe.each(['120', '240'] as const)('C39 real %s session close', (resolution) => {
+  const start = 8 * H;
+  const width = Number(resolution) * 60_000;
+  const current: SessionBar = { ...bar(8), closeTime: start + width, forming: true };
+  const previous: SessionBar = {
+    ...current,
+    time: start - width,
+    closeTime: start,
+    forming: false,
+  };
+  const print = 1.283741;
+  const engine = { ...current, low: 0.93, close: 1.169347, volume: 13 };
+
+  function active(readable = true) {
+    const chart = setup(readable);
+    chart.access.now = start + 30 * 60_000;
+    chart.store.resolution.set(resolution);
+    chart.store.resumeHeld('EURUSD', resolution, [current], null);
+    chart.feed.sessionTail.mockResolvedValue([engine]);
+    return chart;
+  }
+
+  async function pending(page: SessionBar) {
+    const chart = active();
+    const { store, access } = chart;
+    store.beginLoad('EURUSD', resolution);
+    await store.syncFormingBars(true);
+    store.applyPrice(print, access.now);
+    store.acceptBars('EURUSD', resolution, [page]);
+    store.resetFormingState([page], resolution);
+    await store.syncFormingBars();
+    return chart;
+  }
+
+  function checkNext({ store, access }: ReturnType<typeof active>) {
+    store.applyPrice(1.142857, access.now + 1);
+    expect(store.bars().at(-1)).toMatchObject({
+      time: start,
+      close: 1.142857,
+      high: print,
+      low: engine.low,
+      volume: engine.volume,
+    });
+  }
+
+  it.each(['tail restore', 'page restore', 'ordinary push'])(
+    'keeps the current feed minute through repeated reads after %s',
+    async (source) => {
+      const chart =
+        source === 'ordinary push'
+          ? active()
+          : await pending(source === 'tail restore' ? previous : current);
+      const { store, access, feed } = chart;
+      if (source === 'ordinary push') {
+        store.applyPrice(print, access.now);
+        await store.syncFormingBars();
+      }
+      expect(store.bars().at(-1)).toMatchObject({
+        time: start,
+        high: print,
+        low: engine.low,
+        close: print,
+      });
+      access.now += 59_999;
+      await store.syncFormingBars();
+      expect.soft(store.bars().at(-1)?.close).toBe(print);
+      await store.syncFormingBars(true);
+      expect.soft(store.bars().at(-1)?.close).toBe(print);
+      expect(feed.sessionTail).toHaveBeenCalledTimes(3);
+      checkNext(chart);
+    },
+  );
+
+  it.each(['before poll', 'during poll', 'during catch-up', 'during page follow-up'])(
+    'takes the engine close when a print expires %s',
+    async (when) => {
+      const chart = active();
+      const { store, access, feed } = chart;
+      const reply = hold<SessionBar[]>();
+      feed.sessionTail.mockReturnValueOnce(reply.promise);
+      const restoring = when === 'during page follow-up';
+      if (restoring) {
+        store.beginLoad('EURUSD', resolution);
+        await store.syncFormingBars(true);
+      }
+      store.applyPrice(print, access.now);
+      if (restoring) {
+        store.acceptBars('EURUSD', resolution, [current]);
+        store.resetFormingState([current], resolution);
+      }
+      expect(store.bars().at(-1)?.close).toBe(print);
+      if (when === 'before poll') access.now += 60_001;
+      const read = store.syncFormingBars(when === 'during catch-up');
+      if (when !== 'before poll') access.now += 60_001;
+      reply.finish([engine]);
+      await read;
+      expect
+        .soft(store.bars().at(-1))
+        .toMatchObject({ close: engine.close, high: print, low: engine.low });
+      expect(feed.sessionTail).toHaveBeenCalledOnce();
+      checkNext(chart);
+    },
+  );
+
+  it('counts a tail restore once when the next answer is exactly 60 seconds later', async () => {
+    const chart = await pending(previous);
+    const { store, access } = chart;
+    expect(store.bars().at(-1)?.close).toBe(print);
+    access.now += 60_000;
+    await store.syncFormingBars();
+    expect.soft(store.bars().at(-1)?.close).toBe(print);
+    await store.syncFormingBars();
+    expect(store.bars().at(-1)?.close).toBe(engine.close);
+    checkNext(chart);
+  });
+
+  it('uses the counter when the second read crosses a minute before the push expires', async () => {
+    const chart = active();
+    const { store, access, feed } = chart;
+    access.now += 59_500;
+    store.applyPrice(print, access.now);
+    await store.syncFormingBars();
+    expect(store.bars().at(-1)?.close).toBe(print);
+    const reply = hold<SessionBar[]>();
+    feed.sessionTail.mockReturnValueOnce(reply.promise);
+    const read = store.syncFormingBars();
+    access.now += 500;
+    reply.finish([engine]);
+    await read;
+    expect(store.bars().at(-1)?.close).toBe(engine.close);
+    checkNext(chart);
+  });
+
+  it('keeps the original one-read rule without recovery', async () => {
+    const chart = active(false);
+    const { store, access, feed } = chart;
+    store.applyPrice(print, access.now);
+    await store.syncFormingBars();
+    expect(store.bars().at(-1)?.close).toBe(print);
+    await store.syncFormingBars();
+    expect(store.bars().at(-1)?.close).toBe(engine.close);
+    expect(feed.sessionTail.mock.calls).toEqual([
+      ['EURUSD', resolution, start],
+      ['EURUSD', resolution, start],
+    ]);
+    checkNext(chart);
+  });
+});
+
 describe('C39 forming candles', () => {
   it('replaces a pre-gap session close on wake and keeps a print arriving during recovery', async () => {
     const { store, feed, access } = sessionGrid();
