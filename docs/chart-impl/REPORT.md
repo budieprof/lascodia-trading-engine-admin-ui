@@ -1,6 +1,35 @@
 # Chart integration handoff · 27 December 2026
 
-## C39 candle recovery · current candidate `9dd1f480`
+## Operator review 04:23 · current candidate `116fcfc7`
+
+Pushed `116fcfc74a15286a1f6671dcba18aa8488cfa5c6` to `origin/wip/feat/chart-readability`. Both required fixes use `chart-readability`. See [READY-C39-C40-review.md](READY-C39-C40-review.md). The console integrator owns the keyboard rewrite. This branch has no new changes to `chart-keyboard.ts`.
+
+### Operator regressions and reverse proof
+
+| Commit | Test | Before the fix |
+| --- | --- | --- |
+| `f9b4c133` | `uses B at now-300 after A at now-100 and places the spread at the later print` | On `bbeed31d`, 2/14 live cases failed. The real spread used stale B and produced 3 instead of 2. An unseeded ratio failed to update. Both now use the later UTC instant and still reject an older print from the same leg. |
+| `116fcfc7` | `keeps a reviewed CSV across an identical paper poll and waits for the real marks paint before download`, `blocks %s writes while paint is pending, even with no previous fills` | On `f9b4c133` with the new layer method forwarding to the old painted records, 3/41 layer and 5/34 review cases failed. The second paper answer lost the document before draw. Empty records could authorise a write. Repaint now retains the same reviewed bytes on 14 identical fills and expires changed or absent fills. |
+
+242/242 default unit cases passed, each run separately with `LASCODIA_HEAVY_HELD=1 npm test -- <one file>`. Exact filters under `src/app/features/chart-analysis/` follow.
+
+| Spec | Passed |
+| --- | ---: |
+| `pages/chart-analysis-page/chart-analysis-page.live.spec.ts` | 14 |
+| `pages/chart-analysis-page/chart-analysis-page.quote-age.spec.ts` | 4 |
+| `compare/synthetic.spec.ts` | 7 |
+| `pages/chart-analysis-page/chart-candle-recovery.spec.ts` | 52 |
+| `display/chart-display-layer.spec.ts` | 41 |
+| `chart/export/export-review.spec.ts` | 34 |
+| `chart/export/export-access.spec.ts` | 14 |
+| `chart/export/export-data.spec.ts` | 18 |
+| `chart/export/export-plots.spec.ts` | 4 |
+| `pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 24 |
+| `pages/chart-analysis-page/chart-layout-actions.spec.ts` | 30 |
+
+**Combined gate only** · Keep the earlier checks below. Include `chart/chart-host.component.spec.ts` and `pages/chart-analysis-page/chart-analysis-page.routing.component.spec.ts` under the same root. In the isolated mocked `playwright.chart.config.ts` run use `e2e/chart-matrix.spec.ts -g 'readability C39|readability C40|readability C24'` and `e2e/order-safety.spec.ts -g 'chart readability order safety'`. Check paper preview across poll and repaint, byte equality, permission changes, no unapproved requests or tickets, both flags, anchors and Pine hashes, accessibility, exact visuals and performance. Build, components and browser evidence remain with the integrator.
+
+## C39 candle recovery · included candidate `9dd1f480`
 
 Pushed `9dd1f480d67f126e9bf6dd7d0041c9713a28ed3c` to `origin/wip/feat/chart-readability` after `fd41ebcf`. See [READY-C39-candles.md](READY-C39-candles.md). The operator controls `chart-readability`. No flag edits, live order handler, alert, HEAP, P2, engine, style or picture changes.
 
