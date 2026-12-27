@@ -20,7 +20,7 @@ import { MarketDataService } from '@core/services/market-data.service';
 import { ScriptingApiError, ScriptingService } from '@core/services/scripting.service';
 import { CandleFeedService, toBar } from '../../datafeed/candle-feed.service';
 import { FocusSession } from '../../workspace/modes/focus-session';
-import { ChartAnalysisPageComponent } from './chart-analysis-page.component';
+import { ChartAnalysisPageComponent, type ChartScriptRun } from './chart-analysis-page.component';
 import { ChartSessionStore, type ChartSessionFeed } from './chart-session-store';
 import { browserCatchUpEnv, CATCH_UP_SETTLE_MS, ChartCatchUp } from './chart-catch-up';
 import { browserSchedulerEnv, ChartScheduler } from './chart-scheduler';
@@ -2699,6 +2699,34 @@ describe('C26 main candle selection', () => {
     );
   });
 
+  it('keeps the last accepted spread note with the candles after a failed Focus refresh', async () => {
+    const { p, feed, pending, seed, start, bar } = firstPair('SPREAD', '120');
+    prepareFocus(p);
+    const first = p.reload();
+    seed();
+    await first;
+    p.enterFocus();
+    const refresh = p.reload();
+    const updated = [bar(start - 7_200_000, 8), bar(start, 9)];
+    const synthetic = { bars: updated, lastA: 11, lastB: 2, carriedA: 0, carriedB: 1, dropped: 0 };
+    pending[1].resolve({ bars: updated, synthetic });
+    await refresh;
+    const note = p.syntheticNote();
+    expect(note).toContain('GBPUSD on 1 bar');
+    const failed = p.reload();
+    pending[2].reject({ status: 500 });
+    await failed;
+    p.symbol.set('USDJPY');
+    const other = p.reload();
+    pending[3].resolve({ bars: [bar(start, 90)] });
+    await other;
+    expect(p.syntheticNote()).toBeNull();
+    p.returnFromFocus();
+    expect(p.session.bars()).toBe(updated);
+    expect(p.syntheticNote()).toBe(note);
+    expect(feed.getBars).toHaveBeenCalledTimes(4);
+  });
+
   describe.each(['symbol', 'interval'])('C39 scroll-back across a Focus %s switch', (change) => {
     const start = Date.UTC(2026, 8, 18);
     const candle = (hour: number, width = 2) => ({
@@ -2712,7 +2740,7 @@ describe('C26 main candle selection', () => {
         ? [-2, 0, 2, 4, 6, 8].map((hour) => candle(hour))
         : [0, 4, 8].map((hour) => candle(hour, 4));
 
-    async function focused() {
+    async function focused(beforeFocus?: (p: Page) => void) {
       const fixture = controlled();
       const { p, pending, feed } = fixture;
       prepareFocus(p);
@@ -2729,6 +2757,7 @@ describe('C26 main candle selection', () => {
       const first = p.reload();
       pending[0].resolve({ bars: original });
       await first;
+      beforeFocus?.(p);
       p.enterFocus();
       const switchSeries = async () => {
         if (change === 'symbol') p.symbol.set('USDJPY');
@@ -2776,6 +2805,62 @@ describe('C26 main candle selection', () => {
       Object.assign(p, { timeNav: nav });
       return { nav, replay, warning, fetchIntrabar };
     }
+
+    function pineAtHead(p: Page) {
+      const until = p.replayHead() ?? undefined;
+      return [
+        {
+          symbol: p.symbol(),
+          resolution: p.resolution(),
+          item: { key: 'average' },
+          values: {},
+          requestedBars: original.length,
+          result: { kind: 'indicator', run: { bars: [{ t: until }] } },
+          until,
+        } as ChartScriptRun,
+      ];
+    }
+
+    it.each(['forward', 'back', 'start', 'reselect'])(
+      'restores the Pine result at the held replay head after %s inside Focus',
+      async (action) => {
+        const fixture = await focused((p) => {
+          if (action !== 'start') p.replay.start(3);
+          p.scriptRuns.set(pineAtHead(p));
+        });
+        const { p, feed, pending, switchSeries } = fixture;
+        const { replay, fetchIntrabar } = navigation(fixture);
+        const request = vi.fn(),
+          runOnChart = vi.fn();
+        Object.assign(p, { runScheduler: { request }, scriptingApi: { runOnChart } });
+        if (action === 'start') replay.start(3);
+        else await replay.step(action === 'back' ? -1 : 1);
+        const cut = replay.cut();
+        const landed = pineAtHead(p);
+        p.scriptRuns.set(landed);
+        expect(landed[0].until).toBe(
+          candle(action === 'back' ? 4 : action === 'start' ? 6 : 8).time,
+        );
+        await switchSeries();
+        p.scriptRuns.set(pineAtHead(p));
+        if (action === 'reselect') {
+          p.symbol.set(landed[0].symbol);
+          p.resolution.set(landed[0].resolution);
+          const failed = p.reload();
+          pending.at(-1)!.reject({ status: 500 });
+          await failed;
+        }
+        const reads = feed.getBars.mock.calls.length;
+        p.returnFromFocus();
+        expect(replay.cut()).toEqual(cut);
+        expect(p.scriptRuns()[0].until).toBe(p.replayHead());
+        expect(p.scriptRuns()).toBe(landed);
+        expect(request).not.toHaveBeenCalled();
+        expect(runOnChart).not.toHaveBeenCalled();
+        expect(fetchIntrabar).not.toHaveBeenCalled();
+        expect(feed.getBars).toHaveBeenCalledTimes(reads);
+      },
+    );
 
     it('holds the latest replay head and history boundary through repeated refreshes and a final 500', async () => {
       const fixture = await focused();

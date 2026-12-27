@@ -6282,15 +6282,19 @@ export class ChartAnalysisPageComponent {
     const pair = this.synthetic();
     let restoreReplay = this.replay.holdForFocus();
     let restoreTicks = this.holdSyntheticTicks();
+    let runs = this.scriptRuns(),
+      note = this.syntheticNote();
     const resumeCandles = this.session.holdForFocus(() => {
+      // Replay can move and a spread can refresh inside Focus. Keep the
+      // results that went with these bars so Return never has to run Pine.
+      runs = this.scriptRuns();
+      note = this.syntheticNote();
       restoreReplay = this.replay.holdForFocus();
       // Snapshot both prices and their clocks alongside the departing
       // bars. A change of account or reader invalidates the old tracker.
       if (pair && this.syntheticTicks === tracker) restoreTicks = this.holdSyntheticTicks();
     });
-    const restoreReader = this.holdCandleReader(),
-      runs = this.scriptRuns(),
-      note = this.syntheticNote();
+    const restoreReader = this.holdCandleReader();
     const resumeEvents = this.eventsState.holdForFocus(),
       resumeBook = this.tradeLayers.holdForFocus();
     const resumeCompare = this.compareState.holdForFocus(),
@@ -6353,10 +6357,8 @@ export class ChartAnalysisPageComponent {
         const resumed = allowed && resumeCandles();
         if (resumed) {
           this.candleRefusal.set(null);
-          if (switched) {
-            this.scriptRuns.set(runs);
-            this.relearnSession();
-          }
+          this.scriptRuns.set(runs);
+          if (switched) this.relearnSession();
           this.syntheticNote.set(note);
         } else {
           // A discarded snapshot must never leave the other symbol's
