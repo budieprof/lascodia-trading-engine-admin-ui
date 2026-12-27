@@ -59,7 +59,7 @@ import type { CommissionOutcome, PortfolioObservationDto } from '../../types/pi-
 interface ObsNotice {
   tone: 'ok' | 'warn' | 'bad';
   text: string;
-  commissionId?: number;
+  commissionId?: number | null;
   investigationId?: number | null;
 }
 
@@ -674,7 +674,7 @@ export class PiObservationsPageComponent implements OnInit {
     const refused = kind === 'duplicateRefused' || kind === 'loopRefused';
     return {
       tone: refused ? 'warn' : 'ok',
-      text: `${label} — ${o.reason} (status ${o.status}).`,
+      text: `${label} — ${o.reason}${o.status ? ` (status ${o.status})` : ''}.`,
       commissionId: o.commissionId,
       investigationId: o.investigationId,
     };

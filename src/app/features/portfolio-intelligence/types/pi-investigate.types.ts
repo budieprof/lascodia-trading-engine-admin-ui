@@ -123,11 +123,16 @@ export interface CommissionRequest {
   observationFingerprint: string;
 }
 
-/** `CommissionOutcome` — the answer of `POST commissions`. */
+/**
+ * `CommissionAnswer` — the answer of `POST commissions` (engine 07fa1ebfb). When the commission is hidden from the
+ * reader, its id, status and links are null and `commissionLink` is `withheld`; action and reason are still sent.
+ */
 export interface CommissionOutcome {
-  commissionId: number;
+  commissionId: number | null;
+  /** Not sent by engines before U131. */
+  commissionLink?: LinkState | string;
   action: CommissionAction | string;
-  status: PortfolioCommissionStatus | string;
+  status: PortfolioCommissionStatus | string | null;
   reason: string;
   created: boolean;
   investigationId: number | null;

@@ -119,6 +119,41 @@ describe('PiObservationsPageComponent', () => {
     expect(s.q('pi-obs-notice-link')!.textContent).toContain('#501');
   });
 
+  it('a commission hidden from the reader is reported without a status or a link (U136)', async () => {
+    s = setupPi(PiObservationsPageComponent, {
+      permissions: ['portfolio.read', 'portfolio.manage'],
+    });
+    refuseAccounts(s);
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/observations`))
+      .flush(ok([piObservation()]));
+    await s.render();
+    s.fixture.componentInstance.select(s.fixture.componentInstance.rows()[0]);
+    s.fixture.componentInstance.commission();
+    s.http.expectOne(`${PI_URL}/commissions`).flush(
+      ok(
+        piCommissionOutcome({
+          commissionId: null,
+          commissionLink: 'withheld',
+          action: 'Replay',
+          status: null,
+          reason: 'the same observation was already commissioned: no new commission',
+          created: false,
+          investigationId: null,
+          researchQuestionId: null,
+        }),
+      ),
+    );
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/observations`))
+      .flush(ok([piObservation({ commissionLink: 'withheld' })]));
+    await s.render();
+    const notice = s.q('pi-obs-notice')!.textContent!;
+    expect(notice).toContain('already commissioned: no new commission.');
+    expect(notice).not.toMatch(/status|null/);
+    expect(s.q('pi-obs-notice-link')).toBeNull();
+  });
+
   it('a reader has no commission action; an engine without PI-4 is not available yet', async () => {
     s = setupPi(PiObservationsPageComponent, { permissions: ['portfolio.read'] });
     refuseAccounts(s);
