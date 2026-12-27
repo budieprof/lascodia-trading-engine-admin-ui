@@ -69,6 +69,28 @@ function setup(readable = true) {
 }
 
 describe('C39 independent split reads', () => {
+  it('ignores a late price and its wick and stops ticks before a pending reader change', () => {
+    const { split, access, first } = setup();
+    split.applyTick({ symbol: 'ABC', bid: 11, timeUtc: T + H / 2 - 100 });
+    const held = first().bars;
+    split.applyTick({ symbol: 'ABC', bid: 15, high: 16, low: 2, timeUtc: T + H / 2 - 200 });
+    expect(first().bars).toBe(held);
+    access.account = '9';
+    split.applyTick({ symbol: 'ABC', bid: 17, timeUtc: T + H / 2 });
+    expect(first().bars).toBe(held);
+  });
+  it('keeps an early closing venue still while the other panel trades through the same hour', () => {
+    const { split, config, first } = setup();
+    Object.assign(config.feed, {
+      gridOf: (sym: string) =>
+        sym === 'ABC' ? { kind: 'session', calendar: { periodAt: () => null } } : { kind: 'epoch' },
+    });
+    const old = first().bars;
+    for (const symbol of ['ABC', 'DEF'])
+      split.applyTick({ symbol, bid: 11, high: 12, low: 9, timeUtc: T + H / 2 });
+    expect(first().bars).toBe(old);
+    expect(split.panels()[1].bars[0]).toEqual({ ...bar(0), close: 11, high: 12, low: 9 });
+  });
   it('retires other intervals for the refused instrument, including an in-flight success', async () => {
     const { split, work, first } = setup();
     split.panels.set([panel(), { ...panel('q'), resolution: '120' }]);

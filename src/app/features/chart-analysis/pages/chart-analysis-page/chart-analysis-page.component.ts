@@ -646,9 +646,19 @@ export class ChartAnalysisPageComponent {
   private knownRun(result: ChartScriptResult): boolean {
     return !this.replayLimited() || runKnownAt(this.informationCut(), result, this.replayHead());
   }
-  private closedBars(bars: Bar[], resolution: string): Bar[] {
+  private closedBars(bars: Bar[], resolution: string, symbol: string): Bar[] {
     const step = resolutionMs(resolution) ?? NaN;
-    return cutBars(this.informationCut(), bars, (b) => ownBarEnd(b, step));
+    const cut = this.informationCut();
+    return cutBars(cut, bars, (b) => {
+      const end = ownBarEnd(b, step);
+      if (end <= cut.until || b.closeTime !== undefined || isSessionResolution(resolution))
+        return end;
+      // An exchange may close partway through a stored hour. Only its
+      // own calendar can shorten the bar, never a future bar's open.
+      const grid = this.feed.gridOf(symbol);
+      const session = grid.kind === 'session' ? grid.calendar.periodAt(b.time) : null;
+      return session ? Math.min(end, session.close) : end;
+    });
   }
   /** P1-LINK trade-target guard (own flag, default off): the order ticket trades only from the selected main chart. */
   readonly linkTradeGuard = inject(FeatureFlagsService).isOn('chart-link-trade-guard');
@@ -1643,7 +1653,7 @@ export class ChartAnalysisPageComponent {
       : Object.fromEntries(
           Object.entries(others).map(([key, bars]) => [
             key,
-            this.closedBars(bars, this.resolution()),
+            this.closedBars(bars, this.resolution(), key),
           ]),
         );
   });
@@ -2929,7 +2939,7 @@ export class ChartAnalysisPageComponent {
     if (!this.replayLimited()) return panels;
     return panels.map((panel) => ({
       ...panel,
-      bars: this.closedBars(panel.bars, panel.resolution),
+      bars: this.closedBars(panel.bars, panel.resolution, panel.symbol),
     }));
   });
   readonly visiblePanelLayers = computed(() => {
@@ -4425,14 +4435,15 @@ export class ChartAnalysisPageComponent {
   }
 
   /** A symbol's trading calendar, once the engine has reported its session. */
-  private readonly calendars = new Map<string, TradingCalendar>();
+  private readonly calendars = new Map<string | SessionSpec, TradingCalendar>();
   private calendarOf(symbol: string): TradingCalendar | null {
     const spec = this.feed.sessionOf(symbol);
     if (!spec) return null;
-    const key = `${spec.session}|${spec.timeZone}`;
+    const key = this.readability ? spec : `${spec.session}|${spec.timeZone}`;
     let calendar = this.calendars.get(key);
     if (!calendar) {
       calendar = new TradingCalendar(spec);
+      if (this.readability && this.calendars.size >= 32) this.calendars.clear();
       this.calendars.set(key, calendar);
     }
     return calendar;

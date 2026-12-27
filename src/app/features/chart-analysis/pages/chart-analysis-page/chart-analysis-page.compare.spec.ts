@@ -84,6 +84,21 @@ describe('C39 comparison history', () => {
     expect(work).toHaveLength(4);
     expect(state.bars()).toEqual({ ABC: [bar(11)] });
   });
+  it('rejects stale and out-of-order comparison ticks including their wicks across scrollback', async () => {
+    const { state, work } = guarded();
+    const p = state.loadBars(['ABC'], '60');
+    work[0].resolve({ bars: [bar(10)] });
+    await p;
+    const now = 11 * H - 1;
+    state.applyTick({ symbol: 'ABC', bid: 20, high: 21, low: 1, timeUtc: now - 61_000 });
+    expect(state.bars()['ABC']).toEqual([bar(10)]);
+    state.applyTick({ symbol: 'ABC', bid: 12, timeUtc: now - 100 });
+    const older = state.extendBars(9 * H);
+    work[1].resolve({ bars: [bar(9)] });
+    await older;
+    state.applyTick({ symbol: 'ABC', bid: 11, high: 30, low: 2, timeUtc: now - 200 });
+    expect(state.bars()['ABC']).toEqual([bar(9), { ...bar(10), close: 12, high: 12 }]);
+  });
   it('stops after a stale history failure without asking for another symbol', async () => {
     const { state, work, access, loaded } = guarded();
     await loaded();

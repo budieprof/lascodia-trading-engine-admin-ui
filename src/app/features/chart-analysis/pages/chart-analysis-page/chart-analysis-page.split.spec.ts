@@ -100,6 +100,44 @@ function setup(getBars = vi.fn(() => Promise.resolve({ bars: hours(5, 6), noData
 }
 
 describe('chart page — split panels (CC-12)', () => {
+  it('does not reuse an early close for another venue with the same trading hours', () => {
+    const { p } = setup();
+    const early = {
+      session: '0930-1600:23456',
+      timeZone: 'Etc/UTC',
+      closures: [{ fromMs: NOW, toMs: NOW + 3 * H, kind: 'EarlyClose' }],
+    };
+    const regular = { session: early.session, timeZone: early.timeZone };
+    Object.assign(p, {
+      readability: true,
+      feed: { sessionOf: (s: string) => (s === 'ABC' ? early : regular) },
+    });
+    const a = p['calendarOf']('ABC')!;
+    const b = p['calendarOf']('DEF')!;
+    expect(a.periodAt(NOW)).toBeNull();
+    expect(b.periodAt(NOW)).not.toBeNull();
+    expect(p['calendarOf']('ABC')).toBe(a);
+  });
+  it('shows a venue hour in replay only at its own early close, independent of later prices', () => {
+    const { p } = setup();
+    const cut = { basis: 'bar', until: NOW - 1 };
+    const gridOf = (s: string) =>
+      s === 'ABC'
+        ? {
+            kind: 'session',
+            calendar: { periodAt: () => ({ open: NOW - H, anchor: NOW - H, close: NOW }) },
+          }
+        : { kind: 'epoch' };
+    Object.assign(p, { readability: true, feed: { gridOf }, informationCut: () => cut });
+    const hour = bar(NOW - H / 2);
+    const visible = (symbol: string, future: number) =>
+      p['closedBars']([hour, bar(NOW + H, future)], '60', symbol);
+    expect(visible('ABC', 4)).toEqual([]);
+    cut.until = NOW;
+    expect(visible('ABC', 4)).toEqual([hour]);
+    expect(visible('ABC', 99)).toEqual([hour]);
+    expect(visible('DEF', 4)).toEqual([]);
+  });
   it('restores the layout’s arrangement and each chart’s series, studies and link, and loads them', async () => {
     const { p, getBars } = setup();
     const rsi = { uid: 'r', defId: 'rsi', params: { length: 14 }, visible: true };
