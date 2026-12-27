@@ -22,6 +22,7 @@ import { appStorage } from '@core/storage/app-storage';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { DrawingGroups } from './ui/drawing-groups.service';
 import { instrumentKey } from '../workspace/instrument-key';
+import { chartStorageReader } from '../workspace/chart-storage-reader';
 import { rekeyDrawings, type DrawingMove } from './drawing-keys';
 
 const STORAGE_KEY = 'lascodia.chart.drawings.v1';
@@ -64,6 +65,7 @@ export class DrawingStore {
   readonly readability =
     inject(FeatureFlagsService, { optional: true })?.isOn('chart-readability') ?? false;
   readonly groups = this.readability ? inject(DrawingGroups) : null;
+  private readonly sameReader = chartStorageReader(this.readability);
   private readonly remote = inject(ChartDrawingsService);
   private readonly realtime = inject(RealtimeService, { optional: true });
 
@@ -215,6 +217,7 @@ export class DrawingStore {
    * that spelling, which move to the key (US07).
    */
   ensureSymbol(chartSymbol: string): void {
+    if (!this.sameReader()) return;
     const symbol = this.keyOf(chartSymbol);
     const alias = (chartSymbol ?? '').trim().toUpperCase();
     if (symbol && alias && alias !== symbol && !this.hydrated.has(`alias:${alias}`)) {
@@ -234,7 +237,7 @@ export class DrawingStore {
   private migrateAlias(alias: string, key: string): void {
     this.remote.list(alias).subscribe({
       next: (res) => {
-        if (!res?.status || !Array.isArray(res.data)) return;
+        if (!this.sameReader() || !res?.status || !Array.isArray(res.data)) return;
         const rows: Drawing[] = [];
         for (const row of res.data) {
           const d = fromDto(row);
@@ -276,8 +279,10 @@ export class DrawingStore {
    * than one showing slightly stale ones.
    */
   private load(symbol: string): void {
+    if (!this.sameReader()) return;
     this.remote.list(symbol).subscribe({
       next: (res) => {
+        if (!this.sameReader()) return;
         if (!res?.status || !Array.isArray(res.data)) {
           this.syncState.set('offline');
           return;
@@ -712,6 +717,7 @@ export class DrawingStore {
    * fifty undos to step back across one gesture. The caller snapshots once at the gesture's start instead.
    */
   private mutate(symbol: string, fn: (list: Drawing[]) => Drawing[], recordUndo = true): void {
+    if (!this.sameReader()) return;
     const before = this.forSymbol(symbol);
     if (recordUndo) {
       this.pushUndo(symbol, before);
@@ -725,6 +731,7 @@ export class DrawingStore {
 
   /** Undo / redo / cancel: put a symbol back as `snapshot`, writing the difference to the engine. */
   private restoreSymbol(symbol: string, snapshot: Drawing[]): void {
+    if (!this.sameReader()) return;
     const before = this.forSymbol(symbol);
     this.replaceSymbol(symbol, snapshot);
     this.queueDiff(before, snapshot);
@@ -795,6 +802,7 @@ export class DrawingStore {
    * storage as well, so whatever this misses goes on the next load.
    */
   private readonly flushOnHide = (): void => {
+    if (!this.sameReader()) return;
     if (this.syncTimer !== null) clearTimeout(this.syncTimer);
     this.syncTimer = null;
     this.persistSync();
@@ -804,6 +812,7 @@ export class DrawingStore {
 
   private flush(): void {
     this.syncTimer = null;
+    if (!this.sameReader()) return;
     if (this.inFlight || this.outbox.size === 0) {
       if (!this.outbox.size && !this.inFlight) this.syncState.set('idle');
       return;
@@ -814,6 +823,7 @@ export class DrawingStore {
     this.remote.sync(this.origin, this.opsFor(sent)).subscribe({
       next: (res) => {
         this.inFlight = false;
+        if (!this.sameReader()) return;
         if (!res?.status || !Array.isArray(res.data)) {
           // The whole request was refused (a concurrent create, a validation failure): try again later.
           this.retryLater('error');
@@ -826,6 +836,7 @@ export class DrawingStore {
       },
       error: () => {
         this.inFlight = false;
+        if (!this.sameReader()) return;
         this.retryLater('offline');
       },
     });
@@ -899,6 +910,7 @@ export class DrawingStore {
   }
 
   private persistSync(): void {
+    if (!this.sameReader()) return;
     writeSyncState(this.versions, this.outbox, this.acked, this.forgotten);
     this.acked.clear();
     this.forgotten.clear();
@@ -910,6 +922,7 @@ export class DrawingStore {
   }
 
   private persist(list: Drawing[]): void {
+    if (!this.sameReader()) return;
     // Wrapped because storage throws outright in some contexts (private windows, blocked site data) rather than
     // merely being empty — and losing the chart because a drawing could not be saved would be absurd.
     try {

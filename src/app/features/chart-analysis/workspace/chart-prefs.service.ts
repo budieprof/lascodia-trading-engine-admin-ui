@@ -2,7 +2,9 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom, timeout } from 'rxjs';
 
 import { ChartLayoutsService } from '@core/services/chart-layouts.service';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { appStorage } from '@core/storage/app-storage';
+import { chartStorageReader } from './chart-storage-reader';
 
 /**
  * The chart's per-viewer preferences that follow the operator across browsers and machines. Screen-dependent ones —
@@ -58,6 +60,9 @@ function local(): Storage | null {
 @Injectable({ providedIn: 'root' })
 export class ChartPrefsService {
   private readonly remote = inject(ChartLayoutsService);
+  private readonly sameReader = chartStorageReader(
+    inject(FeatureFlagsService, { optional: true })?.isOn('chart-readability') ?? false,
+  );
   private readonly pending = new Map<string, string | null>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private hydration: Promise<void> | null = null;
@@ -78,6 +83,7 @@ export class ChartPrefsService {
   };
 
   getItem(key: string): string | null {
+    if (!this.sameReader()) return null;
     try {
       return local()?.getItem(key) ?? null;
     } catch {
@@ -86,6 +92,7 @@ export class ChartPrefsService {
   }
 
   setItem(key: string, value: string, stage = false): void {
+    if (!this.sameReader()) return;
     if (stage && key === MODES) {
       // An older debounce or pagehide must never publish a superseded selection.
       this.pending.delete(MODES);
@@ -116,6 +123,7 @@ export class ChartPrefsService {
   }
 
   removeItem(key: string): void {
+    if (!this.sameReader()) return;
     try {
       local()?.removeItem(key);
     } catch {
@@ -126,6 +134,7 @@ export class ChartPrefsService {
 
   /** Engine → cache once per session (shared promise); never rejects. */
   hydrate(): Promise<void> {
+    if (!this.sameReader()) return Promise.resolve();
     this.hydration ??= this.doHydrate();
     return this.hydration;
   }
@@ -138,7 +147,7 @@ export class ChartPrefsService {
       this.hydration = null; // offline: the cache serves; try again next time
       return;
     }
-    if (!res?.status) {
+    if (!res?.status || !this.sameReader()) {
       this.hydration = null;
       return;
     }
@@ -169,17 +178,20 @@ export class ChartPrefsService {
 
   private push(): void {
     this.timer = null;
+    if (!this.sameReader()) return;
     const batch = [...this.pending];
     this.pending.clear();
     for (const [key, value] of batch) {
+      if (!this.sameReader()) return;
       this.remote.setPreference(key, value).subscribe({
         next: (r) => {
+          if (!this.sameReader()) return;
           if (r?.status && key === MODES && this.getItem(MODES) === value)
             appStorage.removeItem(STAGED_MODES);
           if (!r?.status && !this.pending.has(key)) this.queueLater(key, value);
         },
         error: () => {
-          if (!this.pending.has(key)) this.queueLater(key, value);
+          if (this.sameReader() && !this.pending.has(key)) this.queueLater(key, value);
         },
       });
     }
@@ -188,13 +200,14 @@ export class ChartPrefsService {
   /** Retry a failed push after a pause (offline); a newer value queued meanwhile wins. */
   private queueLater(key: string, value: string | null): void {
     setTimeout(() => {
+      if (!this.sameReader()) return;
       if (key === MODES && this.getItem(key) !== value) return;
       if (!this.pending.has(key)) this.queue(key, value);
     }, 15_000);
   }
 
   private flushOnUnload(): void {
-    if (!this.pending.size) return;
+    if (!this.sameReader() || !this.pending.size) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     for (const [key, value] of this.pending)
