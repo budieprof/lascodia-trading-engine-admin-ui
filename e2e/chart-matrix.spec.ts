@@ -355,6 +355,61 @@ test('readability keyboard selection remains reachable across a resize', async (
   expect(errors).toEqual([]);
 });
 
+test('readability C39 refreshes a pinned fill and withdraws it on a mocked permission change', async ({
+  page, baseURL,
+}) => {
+  const { plot, dialog, strip, errors, denyPermission } = await openReadableChart(page, baseURL!);
+  const probe = await instrumentChart(page);
+  const verify = await watchDisplayRequests(page);
+  const announcement = page.getByTestId('mark-announcement');
+  const source = () => probe.evaluate(({ host }) => JSON.stringify([
+    host.price.data(), host.scriptResults().map(layer => layer.result), host.overlays(),
+  ]));
+  const before = await source();
+  await plot.focus();
+  await stepToSharedCluster(page);
+  await page.keyboard.press('Enter');
+  const row = dialog.getByRole('article').filter({ hasText: 'Focus #7001' });
+  const focus = row.getByRole('button', { name: 'Focus #7001', exact: true });
+  await expect(row).toContainText('0.01 lots');
+  await focus.focus();
+  // Publish a new loader result without changing any fill time, price or Pine output.
+  await probe.evaluate(({ chartPage }) => {
+    const trades = chartPage.tradeLayers.paperTrades as unknown as {
+      update(fn: (rows: typeof DENSE_PAPER) => typeof DENSE_PAPER): void;
+    };
+    trades.update(rows => rows.map(t => t.id === 7001 ? { ...t, lotSize: 0.73 } : t));
+  });
+  await expect(row).toContainText('0.73 lots');
+  await expect(announcement).toContainText('0.73 lots');
+  await expect(focus).toBeFocused();
+  expect(await source()).toBe(before);
+  await focus.click();
+  await expect(dialog.getByRole('article')).toHaveCount(1);
+  await expect(dialog).toContainText('0.73 lots');
+  denyPermission('strategies.read');
+  await probe.evaluate(async ({ chartPage, settle }) => {
+    const { displayAuth } = chartPage as unknown as { displayAuth: { refreshSession(): Promise<unknown> } };
+    await displayAuth.refreshSession();
+    await settle();
+  });
+  await expect(dialog).toHaveCount(0);
+  await expect(announcement).toHaveText('');
+  await plot.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Enter');
+  await expect(dialog).toHaveCount(0);
+  expect(await probe.evaluate(({ host }) => {
+    const data = host.displayData()!;
+    return [data.strategiesReadable, [...data.records.values()].some(r => r.mark.source === 'paper')];
+  })).toEqual([false, false]);
+  await expect(strip).toContainText('ACCT 1 position');
+  await expect(strip).toContainText('EXT 1 on EURUSD');
+  await verify();
+  expect(errors).toEqual([]);
+  await probe.dispose();
+});
+
 async function openTesterMark(
   page: import('@playwright/test').Page,
   probe: Awaited<ReturnType<typeof instrumentChart>>,
@@ -382,11 +437,8 @@ async function openTesterMark(
   return inspector;
 }
 
-test('readability opens Tester details from an actual Pine hit without saving the dock', async ({
-  page,
-  baseURL,
-}) => {
-  const mock = await chartDenseEngine(page, baseURL!, {
+async function testerFixture(page: import('@playwright/test').Page, baseURL: string) {
+  const mock = await chartDenseEngine(page, baseURL, {
     enabled: true,
     tester: true,
     state: {
@@ -409,6 +461,46 @@ test('readability opens Tester details from an actual Pine hit without saving th
   await expect.poll(() => mock.requests).toContain('POST scripting/run');
   const probe = await instrumentChart(page);
   const verify = await watchDisplayRequests(page);
+  return { mock, probe, verify };
+}
+
+test('readability C39 requires a new Pine hit when a run reuses the same trade number', async ({
+  page, baseURL,
+}) => {
+  const { mock, probe, verify } = await testerFixture(page, baseURL!);
+  const inspector = await openTesterMark(page, probe);
+  const announcement = page.getByTestId('mark-announcement');
+  await expect(announcement).toContainText('#7');
+  const replaceRun = () => probe.evaluate(async ({ chartPage, settle }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    const run = chart.strategyRun()!;
+    const before = JSON.stringify(run.result);
+    const result = { ...run.result, strategy: { ...run.result.strategy! } };
+    chart.scriptRuns.update(runs => runs.map(r => r === run ? { ...r, result } : r));
+    await settle();
+    return chart.strategyRun()?.result === result && JSON.stringify(result) === before;
+  });
+  expect(await replaceRun()).toBe(true);
+  await expect(inspector).toHaveCount(0);
+  await expect(announcement).toHaveText('');
+  const detail = page.locator('dialog.td[open]');
+  await expect(detail).toHaveCount(0);
+  const fresh = await openTesterMark(page, probe);
+  await fresh.getByRole('button', { name: 'Open in trade detail' }).click();
+  await expect(detail).toBeVisible();
+  expect(await replaceRun()).toBe(true);
+  await expect(detail).toHaveCount(0);
+  await expect(page.getByTestId('exposure-strip')).toContainText('EXT 1 on EURUSD');
+  await verify();
+  expect(mock.errors).toEqual([]);
+  await probe.dispose();
+});
+
+test('readability opens Tester details from an actual Pine hit without saving the dock', async ({
+  page,
+  baseURL,
+}) => {
+  const { mock, probe, verify } = await testerFixture(page, baseURL!);
   const inspector = await openTesterMark(page, probe);
   await inspector.getByRole('button', { name: 'Open in trade detail' }).click();
   const detail = page.locator('dialog.td[open]');
