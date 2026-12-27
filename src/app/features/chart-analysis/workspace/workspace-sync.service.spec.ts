@@ -19,6 +19,7 @@ import {
 import { ChartLayoutStore, LEGACY_LAST_KEY, LEGACY_LAYOUTS_KEY } from './layout-store.service';
 import { ChartWorkspaceSync, WORKSPACE_CACHE_KEY } from './workspace-sync.service';
 import { panelStates, type ChartWorkspaceState } from './workspace-state';
+import { nextScriptAttachment } from '../scripts/script-attachment';
 
 const S = (symbol: string): ChartWorkspaceState => ({ v: 1, symbol });
 const layout = (
@@ -2691,6 +2692,7 @@ describe('ChartWorkspaceSync · reader ownership', () => {
         pineSource: 'plot(low)',
         values: { len: 27 },
       };
+      const attachment = nextScriptAttachment();
       const capture = () => ({
         ...draft,
         charts: panelStates([
@@ -2705,6 +2707,8 @@ describe('ChartWorkspaceSync · reader ownership', () => {
               {
                 item: { ...linked, description: '' },
                 reader: 'A',
+                attachment,
+                confirmation: { attachment, access: {}, retry: { ...linked, description: '' } },
                 values: linked.values,
                 result: null,
                 error: null,

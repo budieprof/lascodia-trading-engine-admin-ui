@@ -36,6 +36,7 @@ import { ReplayController } from '../../replay/replay-controller';
 import { ReplayScriptSessions } from '../../replay/replay-script-sessions';
 import { ChartLinkedCharts } from './chart-linked-charts';
 import { FocusSession } from '../../workspace/modes/focus-session';
+import { nextScriptAttachment } from '../../scripts/script-attachment';
 import { normalizeOutputs } from '@shared/pine-chart/model/normalize';
 
 // The page's runScript and the editor's "Add / Update on chart", run against just the state they
@@ -783,7 +784,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       scripts: [
         {
           item: mine,
-          ...(readable ? { reader: reader(), attachment: Symbol() } : {}),
+          ...(readable ? { reader: reader(), attachment: nextScriptAttachment() } : {}),
           values: {},
           result: null,
           error: null,
@@ -1321,7 +1322,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
             {
               ...panel.scripts[0],
               item: item('mine:9', 'indicator', 'replacement'),
-              attachment: Symbol(),
+              attachment: nextScriptAttachment(),
               result: null,
               ranTo: null,
               values: { len: 24 },
@@ -1394,7 +1395,10 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       const priorScript = panels()[0].scripts[0];
       p.linked.removePanelScript('p', 'mine:9');
       panels.update(([panel]) => [
-        { ...panel, scripts: [{ ...priorScript, attachment: Symbol(), values: { len: 22 } }] },
+        {
+          ...panel,
+          scripts: [{ ...priorScript, attachment: nextScriptAttachment(), values: { len: 22 } }],
+        },
       ]);
       TestBed.tick();
       expect.soft(requests).toHaveLength(prior + 1);
@@ -2423,6 +2427,75 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     TestBed.tick();
     expect(panels()[0].scripts[0].item.pineSource).toBe('first');
   });
+
+  it.each(['failure', 'success', 'new save'])(
+    'keeps detached retry ownership on one numbered row without scheduling work (%s)',
+    (stage) => {
+      const { p, send, trigger, requests, panels, runOnChart } = recoveringSavedScript('shared');
+      send(0, 'first');
+      TestBed.tick();
+      focusWithScripts(p, false);
+      trigger('push');
+      p.returnFromFocus();
+      TestBed.tick();
+      requests[1].error(new Error('unavailable'));
+      TestBed.tick();
+      const row = p.comparePanels()[0].scripts[0];
+      const copied = { ...row, item: { ...row.item } };
+      const other = { ...row, attachment: nextScriptAttachment() };
+      expect(p.failedFocusMain(copied)).toBe(p.scriptRuns()[0]);
+      expect(p.failedFocusMain(other)).toBeUndefined();
+      const held = p.paneConfirmation(row);
+      expect(held).toBe(p.paneConfirmation(copied));
+      runOnChart.mockClear();
+      delete row.confirmation;
+      TestBed.tick();
+      expect(p.paneConfirmation(row)).toBeUndefined();
+      expect(requests).toHaveLength(2);
+      expect(runOnChart).not.toHaveBeenCalled();
+      row.confirmation = held;
+      TestBed.tick();
+      expect(p.paneConfirmation(row)).toBe(held);
+      expect(requests).toHaveLength(2);
+      expect(runOnChart).not.toHaveBeenCalled();
+      const previous = held.retry;
+      delete held.retry;
+      TestBed.tick();
+      expect(p.failedFocusMain(copied)).toBeUndefined();
+      expect(requests).toHaveLength(2);
+      expect(runOnChart).not.toHaveBeenCalled();
+      held.retry = previous;
+      TestBed.tick();
+      expect(p.failedFocusMain(copied)).toBe(p.scriptRuns()[0]);
+      expect(p.failedFocusMain(other)).toBeUndefined();
+      expect(requests).toHaveLength(2);
+      expect(runOnChart).not.toHaveBeenCalled();
+      p.resumePine();
+      TestBed.tick();
+      expect(requests).toHaveLength(3);
+      p.enterFocus();
+      TestBed.tick();
+      expect(panels()).toEqual([]);
+      if (stage === 'failure') requests[2].error(new Error('offline'));
+      else if (stage === 'success') send(2, 'first');
+      else {
+        trigger('push');
+        send(2, 'retired');
+        send(3, 'first');
+      }
+      TestBed.tick();
+      p.returnFromFocus();
+      TestBed.tick();
+      TestBed.tick();
+      const returned = panels()[0].scripts[0];
+      expect(returned.attachment).toBe(row.attachment);
+      const retry = p.failedFocusMain({ ...returned, item: { ...returned.item } });
+      expect(retry).toBe(stage === 'failure' ? p.scriptRuns()[0] : undefined);
+      expect(p.failedFocusMain({ ...returned, attachment: other.attachment })).toBeUndefined();
+      expect(runOnChart).not.toHaveBeenCalled();
+      expect(requests).toHaveLength(stage === 'new save' ? 4 : 3);
+    },
+  );
 
   it.each([
     'before paint',
@@ -4219,7 +4292,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
           scripts: [
             {
               ...panel.scripts[0],
-              attachment: Symbol(),
+              attachment: nextScriptAttachment(),
               item: item(key, 'indicator', 'replacement'),
             },
           ],
