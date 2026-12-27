@@ -5848,9 +5848,8 @@ export class ChartAnalysisPageComponent {
     const view = this.viewSnapshot();
     const previousFilter = this.overlaySettings.previousStrategyFilter();
     const modeId = this.activeMode()?.id ?? null;
-    const bars = this.bars(),
+    const resumeCandles = this.session.holdForFocus(),
       restoreReader = this.holdCandleReader(),
-      start = this.session.historyStart(),
       runs = this.scriptRuns(),
       note = this.syntheticNote();
     const resumeEvents = this.eventsState.holdForFocus(),
@@ -5911,7 +5910,7 @@ export class ChartAnalysisPageComponent {
         this.candleRefusal.set(null);
         this.abortAllRuns('Returned from Focus.');
         this.scriptRuns.set(runs);
-        this.session.resumeHeld(point.symbol, resolution, bars, start);
+        resumeCandles();
         restoreReader();
         const syn = parseSynthetic(point.symbol);
         const build = syn ? this.feed.syntheticBuildOf(point.symbol, resolution) : null;
