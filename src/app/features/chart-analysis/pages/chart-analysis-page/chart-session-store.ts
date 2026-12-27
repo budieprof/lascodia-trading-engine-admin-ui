@@ -298,18 +298,22 @@ export class ChartSessionStore {
     // Closed buckets (including M1 itself) belong to the recovered rows.
     const tick = this.lastTickAt;
     const bucket = tick === null ? null : bucketStartFor(resolution, tick, grid);
-    const newer =
-      tick !== null &&
-      (tick >= through ||
-        (tick !== tickBefore && bucket === bucketStartFor(resolution, through, grid)));
-    this.bars.set(
-      mergeForming(
-        this.bars(),
-        foldBars(minutes, resolution, grid, true),
-        stored,
-        newer ? bucket : null,
-      ),
-    );
+    const open = bucketStartFor(resolution, through, grid);
+    const newer = tick !== null && (tick >= through || (tick !== tickBefore && bucket === open));
+    const folded = foldBars(minutes, resolution, grid, true);
+    const merged = mergeForming(this.bars(), folded, stored, newer ? bucket : null);
+    // A successor or the minute ending at the bucket boundary confirms a
+    // fold. Stop before a held, tick-only bar absent from the M1 response.
+    // The next read must cover that bar and the entire open bucket again.
+    let next = merged.length;
+    while (next > 0 && merged[next - 1].time > stored) next--;
+    for (const bar of folded) {
+      if (bar.time <= stored) continue;
+      if (bar.time === open || merged[next]?.time !== bar.time) break;
+      this.lastStored = bar.time;
+      next++;
+    }
+    this.bars.set(merged);
   }
 
   /**
