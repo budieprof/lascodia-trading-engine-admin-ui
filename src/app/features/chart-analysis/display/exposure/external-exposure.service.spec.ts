@@ -10,6 +10,8 @@ import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 import { DENSE_EXTERNAL, DENSE_NOW } from '../../overlays/__fixtures__/eurusd-h1-dense';
 import { exposureSummary, type ExposureAccount } from './exposure-model';
 import { externalExposureFor } from './external-exposure.service';
+import { externalLines } from '../../overlays/trade-layer';
+import { externalInspectorRow } from '../inspector/inspector-model';
 
 ensureTestBed();
 const account = { id: 71, externalExposure: DENSE_EXTERNAL };
@@ -118,6 +120,86 @@ describe('chart external exposure refresh', () => {
     a.error({ status: 403 });
     b.next(page({ ...account, id: 72 }));
     expect(feed()).toEqual({ kind: 'ready', rows: [account], capped: false });
+  });
+
+  it('rejects an older snapshot per account while another advances and keeps one price through details', () => {
+    const { ids, summary, list } = setup();
+    ids.set([71, 72]);
+    const older = {
+      id: 71,
+      externalExposure: {
+        ...DENSE_EXTERNAL,
+        asOfMs: DENSE_NOW - 74000,
+        isStale: true,
+        positions: [],
+      },
+    };
+    const next = {
+      id: 72,
+      externalExposure: { ...DENSE_EXTERNAL, asOfMs: DENSE_NOW - 1000, positions: [] },
+    };
+    list.mockReturnValueOnce(of(page(account, { ...account, id: 72 })));
+    TestBed.tick();
+    expect(summary().external).toBe(2);
+    list.mockReturnValueOnce(of(page(older, next)));
+    vi.advanceTimersByTime(15000);
+    const held = summary();
+    expect(held).toMatchObject({ external: 1, elsewhere: 1, stale: true });
+    expect(held.warnings.join(' ')).toContain('External snapshot 74 s old · stale');
+    expect(held.warnings.join(' ')).toContain('last known');
+    const lines = externalLines(held.externalEntries, 'EURUSD', () => true);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({
+      overlayId: 'external:71:9002',
+      price: 1.14849,
+      external: { asOfMs: DENSE_EXTERNAL.asOfMs, stale: true },
+    });
+    const detail = externalInspectorRow(lines[0].external!, {
+      nowMs: DENSE_NOW,
+      zone: 'UTC',
+      strategiesReadable: false,
+    });
+    expect(detail?.fields).toContainEqual({
+      name: 'Snapshot',
+      value: expect.stringContaining('5 s ago · stale'),
+    });
+    list.mockReturnValueOnce(of(page({ ...next, id: 71 }, next)));
+    vi.advanceTimersByTime(15000);
+    expect(summary()).toMatchObject({ external: 0, elsewhere: 0, stale: false, warnings: [] });
+  });
+
+  it('uses the newest duplicate account page row in either order and ignores unselected accounts', () => {
+    const { list, summary, feed } = setup();
+    const older = {
+      id: 71,
+      externalExposure: { ...DENSE_EXTERNAL, asOfMs: DENSE_NOW - 10000, positions: [] },
+    };
+    list.mockReturnValueOnce(of(page(account, older, { ...account, id: 73 })));
+    TestBed.tick();
+    expect(summary().external).toBe(1);
+    expect(feed()).toEqual({ kind: 'ready', rows: [account], capped: false });
+    list.mockReturnValueOnce(of(page(older, account)));
+    vi.advanceTimersByTime(15000);
+    expect(feed()).toEqual({ kind: 'ready', rows: [account], capped: false });
+  });
+
+  it('keeps the last known line visibly stale through failure and a late poll but never across a missing account', () => {
+    const { list, summary } = setup();
+    TestBed.tick();
+    list.mockReturnValueOnce(throwError(() => ({ status: 503 })));
+    vi.advanceTimersByTime(15000);
+    expect(summary().externalEntries[0].stale).toBe(true);
+    list.mockReturnValueOnce(
+      of(page({ id: 71, externalExposure: { ...DENSE_EXTERNAL, asOfMs: 0, positions: [] } })),
+    );
+    vi.advanceTimersByTime(15000);
+    expect(summary().externalEntries[0].position).toEqual(DENSE_EXTERNAL.positions[0]);
+    expect(summary().warnings.join(' ')).toContain('age unknown');
+    list.mockReturnValueOnce(of(page({ ...account, id: 72 })));
+    vi.advanceTimersByTime(15000);
+    expect(summary().externalEntries).toEqual([]);
+    expect(summary().external).toBeUndefined();
+    expect(summary().warnings.join(' ')).toContain('not reported');
   });
 
   it.each(['-14', '403', '-403', '401'])('drops last known rows on denial %s', (responseCode) => {
