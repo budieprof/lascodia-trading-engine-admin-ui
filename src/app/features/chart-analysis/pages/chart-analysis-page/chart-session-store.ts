@@ -18,7 +18,11 @@ import {
 } from '../../datafeed/session-calendar';
 import { sameSeries, type SeriesId } from '../../scripts/live-bar';
 import { widenLastBar } from '../../datafeed/live-tick';
-import { ChartHistoryPager, type ChartHistoryPagerDeps } from './chart-history-pager';
+import {
+  ChartHistoryPager,
+  type ChartHistoryPagerDeps,
+  type CandleRecovery,
+} from './chart-history-pager';
 
 /** What the main series reads of the candle feed. */
 export interface ChartSessionFeed extends Pick<ChartHistoryPagerDeps['feed'], 'getBars'> {
@@ -37,7 +41,7 @@ export interface ChartSessionFeed extends Pick<ChartHistoryPagerDeps['feed'], 'g
 
 /** The page's members the store calls back into (accessors, so it can be built before the page's fields). */
 export interface ChartSessionStoreDeps {
-  recovery?: ChartHistoryPagerDeps['recovery'];
+  recovery?: CandleRecovery & { feedNow?: () => number };
   feed: ChartSessionFeed;
   host: ChartHistoryPagerDeps['host'];
   replay: ChartHistoryPagerDeps['replay'];
@@ -241,7 +245,7 @@ export class ChartSessionStore {
     const abort = this.deps.recovery ? new AbortController() : undefined;
     const current = () => !abort || (!abort.signal.aborted && series === this.liveScope());
     const read = session
-      ? this.fetchSessionTail(current, abort?.signal)
+      ? this.fetchSessionTail(current, catchUp, abort?.signal)
       : this.fetchMinutes(current, abort?.signal);
     const guarded = this.deps.recovery
       ? read.catch((error: unknown) => {
@@ -315,7 +319,11 @@ export class ChartSessionStore {
    * ({@link mergeSessionTail}). Shared by the minute resync and a tick past the newest bar's close:
    * one request at a time per series.
    */
-  private async fetchSessionTail(current: () => boolean, signal?: AbortSignal): Promise<void> {
+  private async fetchSessionTail(
+    current: () => boolean,
+    catchUp: boolean,
+    signal?: AbortSignal,
+  ): Promise<void> {
     const symbol = this.symbol();
     const resolution = this.resolution();
     const onScreen = () =>
@@ -325,6 +333,14 @@ export class ChartSessionStore {
     const held = this.bars();
     if (held.length === 0 || !onScreen()) return;
 
+    // Session tails are folded from closed minutes. After a gap a print
+    // older than a full feed minute no longer has priority. Remember the
+    // counter so a push delivered during the read still wins.
+    const now = catchUp ? this.deps.recovery?.feedNow?.() : undefined;
+    const staleTicks =
+      now !== undefined && this.lastTickAt !== null && this.lastTickAt < now - 60_000
+        ? this.ticksApplied
+        : null;
     const cancellation: [AbortSignal, () => boolean] | [] = signal ? [signal, current] : [];
     const tail = await this.deps.feed.sessionTail(
       symbol,
@@ -334,8 +350,7 @@ export class ChartSessionStore {
     );
     // A failed request leaves the chart as it is; a switch made meanwhile has bars of its own.
     if (!current() || !tail || !onScreen()) return;
-    // Ticks since the last merge are newer than the engine's forming bar: they keep its close.
-    const ticked = this.ticksApplied !== this.tailMergedAt;
+    const ticked = this.ticksApplied !== this.tailMergedAt && this.ticksApplied !== staleTicks;
     this.tailMergedAt = this.ticksApplied;
     this.bars.set(mergeSessionTail(this.bars(), tail, ticked));
   }
