@@ -108,6 +108,19 @@ describe('the submission ID of an OCO pair', () => {
     next.req.flush(made);
   });
 
+  it('stays the same when only the kind of a leg changed: never a second pair', () => {
+    const kinds = (kind: 'Limit' | 'Stop'): OcoCreateRequest => ({
+      accountId: 17,
+      legs: [{ ...leg('Buy', 1.095), expectedEntryType: kind }, leg('Sell', 1.1)],
+    });
+    const first = post(kinds('Limit'));
+    first.req.error(new ProgressEvent('error'));
+    const repeat = post(kinds('Stop'));
+    expect(repeat.req.request.body.legs[0].expectedEntryType).toBe('Stop');
+    expect(repeat.id).toBe(first.id);
+    repeat.req.flush(made);
+  });
+
   it('belongs to exactly this pair, person and organisation', () => {
     const first = post();
     const others = [post(pair(1.1001))];

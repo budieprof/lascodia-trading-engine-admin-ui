@@ -584,6 +584,72 @@ describe('OrderTicketComponent (SP-I4)', () => {
     http.expectNone(`${BASE}/trade-signal/manual`);
   });
 
+  describe('an order at a price says whether it is a limit or a stop', () => {
+    const ticket = {
+      accountId: 17,
+      atMarket: false,
+      entry: 1.099,
+      stop: 1.096,
+      target: 1.105,
+      mode: 'Live',
+    } as const;
+    const checked = (bid: number, ask: number) =>
+      preview({
+        mode: 'Live',
+        entry: 1.099,
+        entryAtMarket: false,
+        quote: { bid, ask, spreadPips: 1, ageSeconds: 1 },
+      });
+
+    it.each([
+      ['Limit', 1.1, 1.1001],
+      ['Stop', 1.098, 1.0981],
+    ])('%s: shown, confirmed and sent', (kind, bid, ask) => {
+      render(ticket);
+      answerPreview(checked(bid, ask));
+      expect(byId('ticket-order-type').textContent).toContain(`Buy ${kind}`);
+      byId<HTMLButtonElement>('ticket-submit').click();
+      fixture.detectChanges();
+      expect(byId('ticket-live-confirm').textContent).toContain(`Live Buy ${kind} 0.32 lots`);
+      byId<HTMLButtonElement>('ticket-confirm').click();
+      const req = http.expectOne(`${BASE}/trade-signal/manual`);
+      expect(req.request.body).toMatchObject({ entryPrice: 1.099, expectedEntryType: kind });
+      req.flush(ok({ mode: 'Live', tradeSignalId: 5, message: 'ok' }));
+    });
+
+    it('the engine’s newer quote says the other kind: the confirmation is void, nothing is sent', () => {
+      render(ticket);
+      answerPreview(checked(1.1, 1.1001));
+      byId<HTMLButtonElement>('ticket-submit').click();
+      fixture.detectChanges();
+      // A check that was on its way answers behind the open confirmation.
+      fixture.componentInstance.preview.set(checked(1.098, 1.0981));
+      fixture.componentInstance.submit();
+      http.expectNone(`${BASE}/trade-signal/manual`);
+      expect(notify.warning).toHaveBeenCalledWith(expect.stringContaining('no longer a Limit'));
+      expect(fixture.componentInstance.confirmLive()).toBeNull();
+    });
+
+    it('a quote that does not decide it keeps Submit off', () => {
+      render(ticket);
+      answerPreview(checked(1.0989, 1.099));
+      expect(byId('ticket-why').textContent).toContain('a limit or a stop');
+      expect(byId<HTMLButtonElement>('ticket-submit').disabled).toBe(true);
+    });
+
+    it('a market order names no kind', () => {
+      render({ ...ticket, atMarket: true });
+      answerPreview(preview({ mode: 'Live' }));
+      expect(byId('ticket-order-type')).toBeNull();
+      byId<HTMLButtonElement>('ticket-submit').click();
+      fixture.detectChanges();
+      byId<HTMLButtonElement>('ticket-confirm').click();
+      const req = http.expectOne(`${BASE}/trade-signal/manual`);
+      expect(req.request.body).not.toHaveProperty('expectedEntryType');
+      req.flush(ok({ mode: 'Live', tradeSignalId: 5, message: 'ok' }));
+    });
+  });
+
   it('a four-eyes hold (-202-approval) is not a refusal: no error, and the ticket resets', () => {
     render({ accountId: 17, stop: 1.0971, target: 1.1061 });
     answerPreview(preview());

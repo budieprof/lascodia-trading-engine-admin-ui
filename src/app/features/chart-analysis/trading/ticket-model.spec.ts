@@ -7,6 +7,7 @@ import {
   flipBrackets,
   marketEntry,
   moveTicketLine,
+  pendingKind,
   stopGuardProblem,
   ticketEntry,
   ticketLines,
@@ -24,6 +25,17 @@ const state = (over: Partial<TicketState> = {}): TicketState => ({
 });
 
 describe('ticket model (SP-I4)', () => {
+  it('an order at a price is a limit on the better side of the market, a stop beyond it, else neither', () => {
+    expect(pendingKind('Buy', 1.1, quote)).toBe('Limit');
+    expect(pendingKind('Buy', 1.1002, quote)).toBe('Stop');
+    expect(pendingKind('Sell', 1.1001, quote)).toBe('Limit');
+    expect(pendingKind('Sell', 1.0999, quote)).toBe('Stop');
+    expect(pendingKind('Buy', 1.1001, quote)).toBeNull();
+    expect(pendingKind('Sell', 1.1, quote)).toBeNull();
+    expect(pendingKind('Buy', 1.1, null)).toBeNull();
+    expect(pendingKind('Buy', 1.1, { bid: 1.1, ask: 0 })).toBeNull();
+  });
+
   it('enters a market buy at the ask and a market sell at the bid', () => {
     expect(marketEntry('Buy', quote)).toBe(1.1001);
     expect(marketEntry('Sell', quote)).toBe(1.1);
