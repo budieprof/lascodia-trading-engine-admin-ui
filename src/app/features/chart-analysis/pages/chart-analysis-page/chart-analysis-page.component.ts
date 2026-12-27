@@ -1692,6 +1692,7 @@ export class ChartAnalysisPageComponent {
   private candleAccessVersion = 0;
   private readonly liveSourceId = signal<string | null>(null);
   private latestPrint?: number;
+  private legPrints?: Map<string, number>;
   private readonly quoteDelay = signal<number | null>(null);
   readonly strategiesOnChart = this.readability ? strategyCatalogueFor(this.liveSymbol) : null;
   private readonly externalAccounts = this.readability
@@ -3246,6 +3247,7 @@ export class ChartAnalysisPageComponent {
         this.symbol();
         this.liveSourceId.set(null);
         this.latestPrint = undefined;
+        this.legPrints = undefined;
         this.quoteDelay.set(null);
       });
     // A live price belongs to one symbol: a switch waits for the new symbol's first tick.
@@ -4082,6 +4084,7 @@ export class ChartAnalysisPageComponent {
       const syn = parseSynthetic(symbol);
       const build = syn ? this.feed.syntheticBuildOf(symbol, resolution) : null;
       this.syntheticTicks.reset(syn, build?.lastA ?? null, build?.lastB ?? null);
+      this.legPrints = undefined;
       this.syntheticNote.set(syn && build ? syntheticNotice(syn, build) : null);
       if (this.replayActive() && replayAnchor !== null)
         void this.timeNav.reanchorReplay(replayAnchor);
@@ -4177,29 +4180,36 @@ export class ChartAnalysisPageComponent {
     // Compare the engine's UTC instants before the broker clock fallback can
     // make an old quote look current. The order quote still sees the push.
     const now = this.serverClock.now();
-    const observed = this.readability ? quoteClientMs(tick, 0, now) : undefined;
-    const late =
-      observed !== undefined && this.latestPrint !== undefined && observed < this.latestPrint;
+    let observed = this.readability ? quoteClientMs(tick, 0, now) : undefined;
+    const legKey = syntheticLeg ? tick.symbol.toUpperCase() : null;
+    const previous = legKey ? this.legPrints?.get(legKey) : this.latestPrint;
+    const late = observed !== undefined && previous !== undefined && observed < previous;
     const stale =
       observed !== undefined &&
       !(Number(tick.delayedMinutes) > 0) &&
       tickTimeMs({ timeUtc: observed }, now) !== observed;
     // US04: a leg of the synthetic main series moves it (its price from both legs' latest).
-    if (syntheticLeg) {
+    if (legKey) {
       if (late || stale) return;
       const leg = tickPrice(tick);
       if (leg === null) return;
-      if (observed !== undefined) this.latestPrint = observed;
+      if (observed !== undefined) {
+        // The two clocks advance independently. Only this leg's previous
+        // print can rule it out, and the join belongs to the later instant.
+        const prints = (this.legPrints ??= new Map());
+        prints.set(legKey, observed);
+        observed = Math.max(...prints.values());
+      }
       const price = this.syntheticTicks.price(tick.symbol, leg);
       if (price === null) return;
-      tick = { symbol: this.symbol(), bid: price, timeUtc: tick.timeUtc };
+      tick = { symbol: this.symbol(), bid: price, timeUtc: observed ?? tick.timeUtc };
     }
     // UD04/UD05: MT5 = the bid (bid bars, unchanged); a venue = its last trade / mid. Placed at the tick's own time.
     const price = tickPrice(tick);
     if (price === null) return;
     const at = observed ?? tickTimeMs(tick, now);
     if (!late) {
-      if (observed !== undefined) this.latestPrint = observed;
+      if (!legKey && observed !== undefined) this.latestPrint = observed;
       this.liveAt.set(stale ? at - this.serverClock.skewMs() : Date.now());
       this.feedAge.record(
         observed === undefined ? tick : { ...tick, timeUtc: observed },
@@ -5915,6 +5925,7 @@ export class ChartAnalysisPageComponent {
         const syn = parseSynthetic(point.symbol);
         const build = syn ? this.feed.syntheticBuildOf(point.symbol, resolution) : null;
         this.syntheticTicks.reset(syn, build?.lastA ?? null, build?.lastB ?? null);
+        this.legPrints = undefined;
         this.syntheticNote.set(note);
         this.drawings.setScope(point.symbol, resolution);
         resumeBook();
