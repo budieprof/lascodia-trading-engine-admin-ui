@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { finalize } from 'rxjs';
 import { newDrawingId, type Drawing, type DrawingKind, type DrawingStyle } from './model';
 import { isShownOn, reorder, shiftPoints, topZ, type ZOrderOp } from './drawing-ops';
 import { behaviorFor } from './tools/registry';
@@ -87,6 +88,16 @@ export class DrawingStore {
 
   /** Symbols loaded from the engine this session (and those being loaded). */
   private readonly hydrated = new Set<string>();
+  // Each list remembers only confirmations that arrived while it was
+  // outstanding. A subsequent list can still apply remote edits normally.
+  private readonly pendingLists = new Set<Set<string>>();
+
+  private readList(symbol: string, confirmed: Set<string>) {
+    const rows = this.remote.list(symbol);
+    if (!this.readability) return rows;
+    this.pendingLists.add(confirmed);
+    return rows.pipe(finalize(() => this.pendingLists.delete(confirmed)));
+  }
   private readonly reloadTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private syncTimer: ReturnType<typeof setTimeout> | null = null;
   private inFlight = false;
@@ -236,13 +247,19 @@ export class DrawingStore {
    * an earlier session, not yet acknowledged) is not moved twice.
    */
   private migrateAlias(alias: string, key: string): void {
-    this.remote.list(alias).subscribe({
+    const confirmed = new Set<string>();
+    this.readList(alias, confirmed).subscribe({
       next: (res) => {
         if (!this.sameReader() || !res?.status || !Array.isArray(res.data)) return;
         const rows: Drawing[] = [];
         for (const row of res.data) {
           const d = fromDto(row);
-          if (!d || this.outbox.get(d.id)?.op === 'delete' || this.all().some((x) => x.id === d.id))
+          if (
+            !d ||
+            confirmed.has(d.id) ||
+            this.outbox.get(d.id)?.op === 'delete' ||
+            this.all().some((x) => x.id === d.id)
+          )
             continue;
           this.setVersion(d.id, row.updatedAt);
           rows.push(d);
@@ -281,14 +298,15 @@ export class DrawingStore {
    */
   private load(symbol: string): void {
     if (!this.sameReader()) return;
-    this.remote.list(symbol).subscribe({
+    const confirmed = new Set<string>();
+    this.readList(symbol, confirmed).subscribe({
       next: (res) => {
         if (!this.sameReader()) return;
         if (!res?.status || !Array.isArray(res.data)) {
           this.syncState.set('offline');
           return;
         }
-        this.mergeFromEngine(symbol, res.data);
+        this.mergeFromEngine(symbol, res.data, confirmed);
         // Only a successful, merged list is authoritative. Keep pending local edits and
         // drawings that are currently hidden or on a different interval.
         if (this.groups?.forSymbol(symbol).length)
@@ -314,13 +332,18 @@ export class DrawingStore {
    *       got it).</li>
    * </ul>
    */
-  private mergeFromEngine(symbol: string, rows: ChartDrawingDto[]): void {
+  private mergeFromEngine(
+    symbol: string,
+    rows: ChartDrawingDto[],
+    confirmed: ReadonlySet<string>,
+  ): void {
     const incoming = new Map<string, Drawing>();
     for (const row of rows) {
       const d = fromDto(row);
       // A local deletion has no row in the loop below. A refresh while
       // the delete waits or retries must not add it back as a new drawing.
-      if (!d || (this.readability && this.outbox.get(d.id)?.op === 'delete')) continue;
+      if (!d || confirmed.has(d.id) || (this.readability && this.outbox.get(d.id)?.op === 'delete'))
+        continue;
       incoming.set(d.id, d);
       if (!this.outbox.has(d.id)) this.setVersion(d.id, row.updatedAt);
     }
@@ -328,7 +351,7 @@ export class DrawingStore {
     const unsent: Drawing[] = [];
     const next: Drawing[] = [];
     for (const d of local) {
-      if (isTransient(d)) {
+      if (isTransient(d) || confirmed.has(d.id)) {
         next.push(d);
         continue;
       }
@@ -865,6 +888,9 @@ export class DrawingStore {
     for (const entry of sent) {
       const r = byId.get(entry.id);
       if (!r) continue;
+      if (r.code === '00' || r.code === '-409') {
+        for (const confirmed of this.pendingLists) confirmed.add(entry.id);
+      }
       const current = this.outbox.get(entry.id);
       const unchangedSince = current?.seq === entry.seq;
       if (r.code === '00') {

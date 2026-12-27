@@ -131,6 +131,61 @@ describe('C15 and C39 · chart saves between a reader change and navigation', ()
     },
   );
 
+  it.each(['delete', 'edit', 'missing', 'conflict', 'flag off'])(
+    'keeps confirmed drawing changes ahead of a slower list (%s)',
+    (stage) => {
+      const { store, remote, pushes } = make(stage !== 'flag off');
+      store.setScope('EURUSD', '60');
+      const old = new Subject<unknown>();
+      remote.list.mockReturnValueOnce(old);
+      pushes.next({ symbols: ['EURUSD'] });
+      vi.advanceTimersByTime(300);
+      expect(old.observed).toBe(true);
+      const deleted = stage === 'delete';
+      if (deleted) store.remove('line');
+      else store.update('line', { locked: true });
+      const updatedAt = '2026-01-03T00:00:00Z';
+      const drawing = { ...row, updatedAt, locked: true };
+      remote.sync.mockReturnValueOnce(
+        of({
+          status: true,
+          data: [
+            {
+              clientId: 'line',
+              code: stage === 'conflict' ? '-409' : '00',
+              drawing: deleted ? null : drawing,
+            },
+          ],
+        }),
+      );
+      vi.advanceTimersByTime(900);
+      expect(store.pending()).toBe(0);
+      const other = { ...row, clientId: 'other' };
+      old.next({ status: true, data: stage === 'missing' ? [other] : [row, other] });
+      old.complete();
+      const line = () => store.symbolDrawings().find((d) => d.id === 'line');
+      expect(store.symbolDrawings().some((d) => d.id === 'other')).toBe(true);
+      if (stage === 'flag off') {
+        expect(line()?.locked).toBe(false);
+        return;
+      }
+      if (deleted) expect.soft(line()).toBeUndefined();
+      else {
+        expect.soft(line()?.locked).toBe(true);
+        store.update('line', { locked: false });
+        vi.advanceTimersByTime(900);
+        expect(remote.sync.mock.calls[1]?.[1][0].baseUpdatedAt).toBe(updatedAt);
+      }
+      if (deleted) {
+        remote.list.mockReturnValue(of({ status: true, data: [other] }));
+        pushes.next({ symbols: ['EURUSD'] });
+        vi.advanceTimersByTime(1500);
+        expect(remote.sync).toHaveBeenCalledOnce();
+        expect(line()).toBeUndefined();
+      }
+    },
+  );
+
   it.each(['pending', 'refused', 'edit', 'undo', 'flag off'])(
     'keeps the local drawing decision through a list before acknowledgement (%s)',
     (stage) => {
