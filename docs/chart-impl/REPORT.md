@@ -1,6 +1,29 @@
 # Chart integration handoff · 27 December 2026
 
-## Drafts before a layout has an ID · current candidate `e2bd7e28`
+## Chart shortcut help and text entry · current candidate `fc6b7ab3`
+
+Pushed `fc6b7ab3c4377b25794d2d6029d0e0135a364bf2` to `origin/wip/feat/chart-readability`. The C11 commits follow the [first layout fixes](#first-layout-checks) and can be reviewed separately. All three use `chart-readability`. See [READY-C11-shortcuts.md](READY-C11-shortcuts.md).
+
+### C11 shortcut checks
+
+| Commit | Test | Evidence before the change |
+| --- | --- | --- |
+| `c6cebc9f` | `chart-shortcuts.spec.ts` · `matches every physical Alt binding to the tool or scale it controls`. Browser · `readability C11 keyboard shortcuts stay inside the chart palette at 390 px` | Inspection at `36be1a63` found only the arrow, Enter and Esc hint in the palette footer. The Keyboard shortcuts button, search and reference were absent. The three model tests failed with an empty reference during development. Browser proof awaits the combined run. |
+| `e4cab3c4` | `chart-keyboard.spec.ts` · `keeps %s+Shift+K inside text fields without opening either palette` and `respects a handled, composing or held chart palette key before opening on a fresh press` | On `c6cebc9f` the keyboard cases failed 3 and passed 36 before the fix. The document listener received four events per modifier and a handled event opened the palette. Now zero reach the document for either modifier. Plain Ctrl/Cmd+K still reaches it. |
+| `fc6b7ab3` | `chart-keyboard.spec.ts` · `leaves button and dialog keys to display controls while a drawing is selected` | On `e4cab3c4` the extended test failed with 38 passing. Delete on More reached the selected drawing. The menu now protects keyboard input and offers Chart commands and Undo history. The phone journey checks both paths and focus return. |
+
+**Reverse proof** · The final keyboard spec against a temporary copy of `chart-keyboard.ts` from `36be1a63` reproduced 4 failures and 36 passes. Only the import changed.
+
+**107/107 unit cases passed**. Paths are relative to `src/app/features/chart-analysis/`. Each file ran separately under `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`.
+
+- `palette/chart-shortcuts.spec.ts` 3/3
+- `palette/chart-palette.spec.ts` 4/4
+- `pages/chart-analysis-page/chart-keyboard.spec.ts` 40/40
+- `chart-commands.spec.ts` 60/60
+
+**For the integrator** · Include `palette/chart-palette.component.spec.ts` (5 cases, 3 new) in the Angular component run. The mocked browser filter is `e2e/chart-matrix.spec.ts -g 'readability (C11 keyboard shortcuts|C13 tool search)'` under `playwright.chart.config.ts`. This selects the new 390 px journey and both existing C13 flag cases. Check the More menu, search, selection, Escape and focus return, zero serious or critical axe findings, no ticket, no global entity search and no unapproved non-GET. Keep the [layout and safety checks](#first-layout-checks). No component, build, browser or visual result is claimed here.
+
+## Drafts before a layout has an ID · included candidate `e2bd7e28`
 
 Pushed `e2bd7e28dd4df85292fbc4836ffcfa5c8a7791ff` to `origin/wip/feat/chart-readability`. The two commits below follow `10b7d10d`. They change only `workspace/workspace-sync.service.ts` and its spec under `src/app/features/chart-analysis/`. Both use `chart-readability`. See [READY-first-layout.md](READY-first-layout.md).
 
