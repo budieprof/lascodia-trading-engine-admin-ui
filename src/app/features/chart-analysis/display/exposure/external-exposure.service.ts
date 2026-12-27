@@ -8,6 +8,7 @@ import { AccountScopeService } from '@core/scope/account-scope.service';
 import { TradingAccountsService } from '@core/services/trading-accounts.service';
 import { structuralEqual } from '@core/signals/structural-equal';
 import type { ExposureAccount, ReadState } from './exposure-model';
+import { deniedReadCode, deniedReadError } from './read-access';
 
 type AccountFeed = ReadState<ExposureAccount>;
 
@@ -87,8 +88,7 @@ export function externalExposureFor(
         .pipe(
           takeUntil(cancelled),
           map((response): AccountFeed => {
-            if (['-14', '-401', '401', '-403', '403'].includes(response?.responseCode ?? ''))
-              return { kind: 'hidden' };
+            if (deniedReadCode(response?.responseCode)) return { kind: 'hidden' };
             const page = response?.data;
             if (!response?.status || !Array.isArray(page?.data))
               throw new Error('account list could not be read');
@@ -99,7 +99,7 @@ export function externalExposureFor(
             return { kind: 'ready', rows, capped };
           }),
           catchError((err) => {
-            if (err?.status === 401 || err?.status === 403 || last?.kind === 'hidden')
+            if (deniedReadError(err) || last?.kind === 'hidden')
               return of<AccountFeed>({ kind: 'hidden' });
             return of<AccountFeed>({
               kind: 'unavailable',

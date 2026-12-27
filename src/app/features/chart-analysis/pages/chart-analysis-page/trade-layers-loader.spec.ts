@@ -92,7 +92,7 @@ describe('US02 TradeLayersLoader (moved from the page, behaviour unchanged)', ()
 });
 
 describe('readability data independent of chart visibility', () => {
-  function readable(deferOrders = false) {
+  function readable(deferOrders = false, deferClosed = false) {
     const { deps, symbol } = setup();
     const account = signal(7);
     const identity = signal('u1');
@@ -100,6 +100,7 @@ describe('readability data independent of chart visibility', () => {
     const allowed = signal(true);
     const orderRequests: Subject<unknown>[] = [],
       open: Subject<unknown>[] = [],
+      closed: Subject<unknown>[] = [],
       paper: Subject<unknown>[] = [];
     const make = (requests: Subject<unknown>[]) => {
       const req = new Subject<unknown>();
@@ -107,7 +108,11 @@ describe('readability data independent of chart visibility', () => {
       return req;
     };
     const positions = vi.fn((req) =>
-      req.filter.status === 'Open' ? make(open) : of({ status: true, data: { data: [] } }),
+      req.filter.status === 'Open'
+        ? make(open)
+        : deferClosed
+          ? make(closed)
+          : of({ status: true, data: { data: [] } }),
     );
     const orders = vi.fn((req) =>
       deferOrders
@@ -146,6 +151,7 @@ describe('readability data independent of chart visibility', () => {
       symbol,
       identity,
       open,
+      closed,
       paper,
       allowed,
       positions,
@@ -310,6 +316,46 @@ describe('readability data independent of chart visibility', () => {
     expect(loader.orderFeed()).toMatchObject({ kind: 'ready', rows: [{ id: 1 }] });
     expect(loader.ordersReadSeq()).toBe(2);
   });
+
+  it.each(['-14', '-401', '401', '403', 'HTTP 401'])(
+    'removes denied positions, orders and both paper pages without fallback on %s',
+    (responseCode) => {
+      const { loader, open, closed, orderRequests, paper, getChartTrades } = readable(true, true);
+      loader.load();
+      open[0].next(response);
+      closed[0].next(response);
+      for (const request of orderRequests) {
+        request.next(response);
+        request.complete();
+      }
+      const trades = { status: true, data: [{ symbol: 'EURUSD', id: 21, strategyId: 42 }] };
+      paper[0].next(trades);
+      loader.selectPaper([42]);
+      paper[1].next(trades);
+      loader.load();
+      expect(loader.openPositions()).toHaveLength(1);
+      expect(loader.closedPositions()).toHaveLength(1);
+      expect(loader.workingOrders()).toHaveLength(1);
+      expect(loader.paperTrades()).toHaveLength(1);
+      expect(loader.isolatedPaper()?.rows).toHaveLength(1);
+      for (const request of [open[1], closed[1], orderRequests[3], paper[2]]) {
+        if (responseCode === 'HTTP 401') request.error({ status: 401 });
+        else request.next({ status: false, responseCode });
+      }
+      expect(loader.positionFeed()).toEqual({ kind: 'hidden' });
+      expect(loader.orderFeed()).toEqual({ kind: 'hidden' });
+      expect(loader.openPositions()).toEqual([]);
+      expect(loader.workingOrders()).toEqual([]);
+      expect(loader.closedPositions()).toEqual([]);
+      expect(loader.paperTrades()).toEqual([]);
+      expect(loader.isolatedPaper()).toBeNull();
+      expect(loader.paperNotice()).toContain('hidden');
+      expect(loader.closedNotice()).toContain('hidden');
+      expect(getChartTrades).toHaveBeenCalledTimes(3);
+      expect(loader.positionsReadSeq()).toBe(1);
+      expect(loader.ordersReadSeq()).toBe(1);
+    },
+  );
 
   it('retires pending interval reads without dropping the last confirmed exposure', () => {
     const { loader, open, paper, resolution, orderRequests } = readable(true);
