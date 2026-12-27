@@ -4019,25 +4019,39 @@ export class ChartAnalysisPageComponent {
     this.secondaryRecovery?.interrupt(this.secondarySeries());
   }
 
-  // Before a restored layout lands it has no result for sharedRun to
-  // match. Defer only this reader's equivalent saved calculation. The
-  // completed result still has to pass the full sharing checks.
-  private waitsForLayoutRun(panel: ComparePanel, script: ComparePanel['scripts'][number]): boolean {
+  // A first layout calculation and a run bounded by replay both lack
+  // a live result to share. Wait only for an equivalent main calculation.
+  // The completed result must still pass the full sharing checks.
+  private waitsForMainRun(panel: ComparePanel, script: ComparePanel['scripts'][number]): boolean {
     const pending = this.pendingScripts().get(script.item.key);
+    const active = pending
+      ? undefined
+      : this.scriptRuns().find((r) => r.item.key === script.item.key);
+    const row = pending ?? active;
+    if (!row || pending?.update) return false;
+    if (!this.permissionPauses?.has(row.item)) {
+      // On replay exit only visible indicators and strategies are
+      // scheduled back to live. A hidden main indicator cannot supply it.
+      if (
+        !active ||
+        active.until === undefined ||
+        !this.canRestartScript(active) ||
+        !sameSeries(active, { symbol: this.symbol(), resolution: this.resolution() }) ||
+        (active.result.kind !== 'strategy' && !resolveDisplay(active.display).visible)
+      )
+        return false;
+    }
     return (
-      !!pending &&
-      !pending.update &&
-      !!this.permissionPauses?.has(pending.item) &&
-      !!pending.reader &&
-      pending.reader === script.reader &&
-      pending.symbol.toUpperCase() === panel.symbol.toUpperCase() &&
-      pending.resolution === panel.resolution &&
+      !!row.reader &&
+      row.reader === script.reader &&
+      row.symbol.toUpperCase() === panel.symbol.toUpperCase() &&
+      row.resolution === panel.resolution &&
       this.chartBasis() === 'standard' &&
-      pending.item.source === script.item.source &&
-      pending.item.strategyId === script.item.strategyId &&
-      JSON.stringify(pending.item.strategyProperties) ===
+      row.item.source === script.item.source &&
+      row.item.strategyId === script.item.strategyId &&
+      JSON.stringify(row.item.strategyProperties) ===
         JSON.stringify(script.item.strategyProperties) &&
-      JSON.stringify(pending.values) === JSON.stringify(script.values)
+      JSON.stringify(row.values) === JSON.stringify(script.values)
     );
   }
 
@@ -4070,7 +4084,7 @@ export class ChartAnalysisPageComponent {
           for (const s of p.scripts) {
             if (this.scriptDenial(s.item) || s.ranTo === last) continue;
             if (this.readability && this.linked.needsSavedRefresh(s.item)) {
-              if (this.waitsForLayoutRun(p, s)) continue;
+              if (this.waitsForMainRun(p, s)) continue;
             } else {
               const reader = this.readability ? this.split.currentReader() : undefined;
               if (sharedRun(main, s, p.symbol, p.resolution, reader)) continue;
@@ -5857,7 +5871,7 @@ export class ChartAnalysisPageComponent {
                 attachment: s.attachment,
                 values: s.values,
                 recovering,
-                waiting: recovering && this.waitsForLayoutRun(panel, s),
+                waiting: recovering && this.waitsForMainRun(panel, s),
               };
             }),
         )

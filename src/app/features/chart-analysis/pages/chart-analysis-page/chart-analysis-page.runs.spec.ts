@@ -1153,6 +1153,101 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     return { ...fixture, select, series, bars, start, hour };
   }
 
+  describe.each(['shared', 'shared layout'] as const)(
+    'linked pane during %s recovery in replay',
+    (where) => {
+      it.each([
+        'live in flight',
+        'before close',
+        'bounded in flight',
+        'bounded finished',
+        'removed',
+        'different inputs',
+        'hidden',
+        'reader',
+      ])('shares only the matching live result on exit (%s)', (stage) => {
+        vi.useFakeTimers();
+        const { p, reader, panels, requests, send, select, runOnChart, bars } =
+          recoveringReplay(where);
+        Object.assign(p, {
+          replayLimited: p.replayActive,
+          informationCut: () => ({ basis: 'tick', until: bars[2].time + 1 }),
+          feed: { gridOf: () => ({ kind: 'epoch' }) },
+          visiblePanels: computed(() => p.projectPanels()),
+        });
+        const layers = () => p.projectPanelLayers().get('p');
+        const old = new Subject<ChartScriptResult>();
+        const bounded = new Subject<ChartScriptResult>();
+        const live = new Subject<ChartScriptResult>();
+        const waiting = stage === 'before close';
+        if (stage === 'live in flight') {
+          runOnChart.mockReturnValueOnce(old);
+          send(0, 'second');
+          TestBed.tick();
+        }
+        if (!waiting) runOnChart.mockReturnValueOnce(bounded);
+        panels.update((list) => list.map((panel) => ({ ...panel, bars })));
+        select(waiting ? 0 : 2);
+        TestBed.tick();
+        if (stage !== 'live in flight') send(0, 'second');
+        old.next(ok(item('mine:9', 'indicator', 'second')));
+        old.complete();
+        TestBed.tick();
+        expect(layers()).toEqual([]);
+        expect(requests).toHaveLength(1);
+        const count = waiting ? 0 : stage === 'live in flight' ? 2 : 1;
+        expect(runOnChart).toHaveBeenCalledTimes(count);
+        if (!waiting) expect(optsOf(runOnChart, count - 1).toMs).toBe(bars[2].time);
+        if (!waiting && stage !== 'bounded in flight') {
+          bounded.next(ok(item('mine:9', 'indicator', 'second')));
+          bounded.complete();
+          TestBed.tick();
+          expect(p.scriptRuns()[0].until).toBe(bars[1].time);
+          expect(layers()).toEqual([]);
+        }
+        if (stage === 'removed') p.removeScriptFromChart('mine:9');
+        if (stage === 'different inputs')
+          panels.update((list) =>
+            list.map((panel) => ({
+              ...panel,
+              scripts: panel.scripts.map((s) => ({ ...s, values: { len: 13 } })),
+            })),
+          );
+        if (stage === 'hidden')
+          p.scriptRuns.update((rows: ChartScriptRun[]) =>
+            rows.map((r) => ({ ...r, display: { visible: false } })),
+          );
+        if (stage === 'reader') reader.set('other');
+        runOnChart.mockReturnValueOnce(live);
+        select(null);
+        TestBed.tick();
+        vi.advanceTimersByTime(10000);
+        TestBed.tick();
+        if (stage === 'reader') {
+          expect(requests).toHaveLength(1);
+          expect(runOnChart).toHaveBeenCalledTimes(count);
+          expect(layers()).toEqual([]);
+          return;
+        }
+        const separate = ['removed', 'different inputs', 'hidden'].includes(stage);
+        expect(requests).toHaveLength(separate ? 2 : 1);
+        if (separate) send(1, 'second');
+        expect(live.observed).toBe(true);
+        expect(bounded.observed).toBe(false);
+        if (!separate) {
+          expect(layers()).toEqual([]);
+          expect(optsOf(runOnChart, count).toMs).toBeNull();
+        }
+        live.next(ok(item('mine:9', 'indicator', 'second')));
+        live.complete();
+        TestBed.tick();
+        expect(runOnChart).toHaveBeenCalledTimes(count + (stage === 'different inputs' ? 2 : 1));
+        expect(layers()).toHaveLength(1);
+        if (!separate) expect(layers()[0].result).toBe(p.scriptRuns()[0].result);
+      });
+    },
+  );
+
   describe.each(['main', 'layout'] as const)(
     'replay during the first recovered %s run',
     (where) => {
