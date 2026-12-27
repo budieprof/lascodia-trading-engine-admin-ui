@@ -358,6 +358,76 @@ test('readability keyboard selection remains reachable across a resize', async (
   expect(errors).toEqual([]);
 });
 
+test('readability C39 a ratio recovers a gap from two real instruments without a trading action', async ({
+  page, baseURL,
+}) => {
+  const symbol = 'RATIO(EURUSD,GBPUSD)';
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, state: { ...DENSE_LAYOUT, symbol, scripts: [] },
+  });
+  const hour = 3_600_000;
+  const start = DENSE_NOW - 3 * hour;
+  const series: string[] = [];
+  const reads: string[] = [];
+  let recovering = false;
+  await page.route('**/scripting/chart-bars', route => {
+    const req = route.request().postDataJSON();
+    series.push(req.symbol);
+    return route.fulfill({ json: { status: true, responseCode: '00', data: {
+      symbol: req.symbol, timeframe: req.timeframe, session: '1700-1700:23456',
+      timeZone: 'America/New_York', source: { id: 'mt5', kind: 'mt5', label: 'Fixture' }, bars: [],
+    } } });
+  });
+  await page.route('**/market-data/candle/list', route => {
+    const { filter, itemCountPerPage } = route.request().postDataJSON();
+    const leg = filter.symbol;
+    series.push(leg);
+    if (recovering) reads.push(leg + '/' + filter.timeframe);
+    const values = leg === 'EURUSD' ? [10, 12, 15] : [2, 3, 5];
+    const minutes = values.map((value, i) => ({
+      id: 500 + i, symbol: leg, timeframe: 'M1', isClosed: true, volume: 1,
+      timestamp: new Date(start + (i + 1) * hour - 60_000).toISOString(),
+      open: value, high: value, low: value, close: value,
+    }));
+    // The initial history stops three hours short. Only the explicit
+    // reconnect below has the three subsequent closed minutes per leg.
+    const data = (filter.timeframe === 'M1'
+      ? recovering ? minutes : []
+      : DENSE_CANDLES.slice(0, -3).map(c => ({ ...c, symbol: leg })))
+      .filter(c => c.timestamp <= filter.to).reverse().slice(0, itemCountPerPage);
+    return route.fulfill({ json: { status: true, responseCode: '00', data: {
+      data, pager: { totalItemCount: data.length, currentPage: 1, itemCountPerPage },
+    } } });
+  });
+  await page.goto('/chart-analysis');
+  await expect(page.locator('app-chart-host canvas').first()).toBeVisible({ timeout: 20000 });
+  const probe = await instrumentChart(page);
+  await expect.poll(() => probe.evaluate(({ chartPage }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    return [chart.symbol(), chart.loading(), chart.bars().length];
+  })).toEqual([symbol, false, DENSE_CANDLES.length - 3]);
+  const verify = await watchDisplayRequests(page, () => recovering);
+  recovering = true;
+  await probe.evaluate(({ chartPage }) =>
+    (chartPage as unknown as ChartAnalysisPageComponent).session.syncFormingBars(true));
+  recovering = false;
+  await expect.poll(() => probe.evaluate(({ chartPage, host }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    return { bars: chart.bars().slice(-3), plotted: host.price.data().slice(-3) };
+  })).toMatchObject({
+    bars: [5, 4, 3].map((price, i) => ({
+      time: start + i * hour, open: price, high: price, low: price, close: price, volume: 0,
+    })),
+    plotted: [5, 4, 3].map(price => ({ open: price, high: price, low: price, close: price })),
+  });
+  const requests = await verify();
+  expect(requests.filter(r => /\/(market-data\/candle\/list|scripting\/chart-bars)$/.test(r))).toHaveLength(2);
+  expect(reads.sort()).toEqual(['EURUSD/M1', 'GBPUSD/M1']);
+  expect([...new Set(series)].sort()).toEqual(['EURUSD', 'GBPUSD']);
+  expect(mock.errors).toEqual([]);
+  await probe.dispose();
+});
+
 test('readability C39 a history refusal retires export without changing candles, Pine or exposure', async ({
   page, baseURL,
 }) => {
