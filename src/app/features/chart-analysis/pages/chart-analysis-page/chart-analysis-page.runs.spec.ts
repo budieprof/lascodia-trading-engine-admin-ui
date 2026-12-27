@@ -760,6 +760,40 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     return { p, api, result, advance, runOnChart, frame, answers };
   }
 
+  it.each(['style', 'hide', 'flag off'])(
+    'keeps a replay step and the latest display settings without a full run (%s)',
+    async (change) => {
+      const m = item('rolling', 'indicator', 'plot(close)');
+      const { p, api, runOnChart, frame, advance } = incremental(m);
+      const control = incremental(m);
+      await control.advance(12);
+      if (change === 'flag off') p.readability = false;
+      api.stepReplay.mockImplementationOnce(() => {
+        if (change === 'hide') p.toggleScriptVisible(m.key);
+        else {
+          p.setScriptDisplay(m.key, { precision: 5 });
+          p.setScriptDisplay(m.key, { labelsOnScale: false });
+        }
+        return of(frame(10, 2));
+      });
+      await advance(12);
+      const stepped = p.scriptRuns()[0];
+      expect(stepped.display).toEqual(
+        change === 'hide' ? { visible: false } : { precision: 5, labelsOnScale: false },
+      );
+      expect(api.stepReplay).toHaveBeenCalledExactlyOnceWith('s', { bars: 2 });
+      if (change === 'flag off') {
+        expect(runOnChart).toHaveBeenCalledOnce();
+        return;
+      }
+      expect.soft(runOnChart).not.toHaveBeenCalled();
+      expect(stepped.until).toBe(T0 + 11 * H);
+      expect(stepped.result.run).toEqual(control.p.scriptRuns()[0].result.run);
+      expect(stepped.result.run.bars).toHaveLength(12);
+      expect(api.stopReplay).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(['ordinary', 'quoted', 'comment', 'lookahead', 'no source', 'blank', 'by id'])(
     'chooses the Pine replay path for three steps with later history (%s)',
     async (kind) => {

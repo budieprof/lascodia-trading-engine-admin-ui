@@ -136,14 +136,26 @@ export class ChartReplayRuns {
           return;
         }
         const held = this.host.scriptRuns().find((r) => r.item.key === key);
-        if (!result || held !== run) {
+        // The eye, style settings and undo replace the wrapper, keeping
+        // the same calculation. Apply its frame to the current display.
+        const sameCalculation =
+          held === run ||
+          (this.host.readability &&
+            held?.result === run.result &&
+            held.item === run.item &&
+            held.values === run.values &&
+            held.reader === run.reader &&
+            held.chartType === run.chartType &&
+            held.until === run.until &&
+            sameSeries(held, run));
+        if (!result || !sameCalculation) {
           // The step failed, or the run changed meanwhile: in full, as before.
           this.runner.runScript(run.item, run.values, true, undefined, ticket);
           return;
         }
         this.host.scriptRuns.update((list) =>
           list.map((r) =>
-            r === run ? { ...r, result, until: head.time, landedAt: Date.now() } : r,
+            r === held ? { ...r, result, until: head.time, landedAt: Date.now() } : r,
           ),
         );
         this.runner.scheduler().settle(key, ticket);
