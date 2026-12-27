@@ -6,7 +6,7 @@ import {
   effect,
   inject,
   input,
-  signal,
+  linkedSignal,
   untracked,
 } from '@angular/core';
 import type { Subscription } from 'rxjs';
@@ -218,11 +218,17 @@ export class RevisionComparePaneComponent {
     'This script has no stored history: only a saved script or an engine strategy keeps versions.',
   );
 
-  protected readonly revisions = signal<ScriptRevision[] | null>(null);
-  protected readonly listError = signal<string | null>(null);
-  protected readonly beforeId = signal<string>(CURRENT);
-  protected readonly afterId = signal<string>(CURRENT);
-  private readonly sides = signal<ReadonlyMap<string, SideState>>(new Map());
+  // Invalidate cached data as soon as the input changes. The load effect
+  // may not have unsubscribed the previous reader yet when a reply arrives.
+  private perReader<T>(initial: T) {
+    return linkedSignal({ source: this.reader, computation: () => initial });
+  }
+
+  protected readonly revisions = this.perReader<ScriptRevision[] | null>(null);
+  protected readonly listError = this.perReader<string | null>(null);
+  protected readonly beforeId = this.perReader<string>(CURRENT);
+  protected readonly afterId = this.perReader<string>(CURRENT);
+  private readonly sides = this.perReader<ReadonlyMap<string, SideState>>(new Map());
 
   private listSub: Subscription | null = null;
   private readonly sideSubs = new Map<string, Subscription>();
@@ -326,14 +332,10 @@ export class RevisionComparePaneComponent {
 
   private load(reader: RevisionReader | null): void {
     this.reset();
-    this.revisions.set(null);
-    this.listError.set(null);
-    this.sides.set(new Map());
-    this.beforeId.set(CURRENT);
-    this.afterId.set(CURRENT);
     if (!reader) return;
     this.listSub = reader.list().subscribe({
       next: (list) => {
+        if (reader !== this.reader()) return;
         this.revisions.set(list);
         // Default: the newest stored version that is not the current state, against the chart now.
         const before = list.find((r) => !r.isCurrent) ?? list[0];
@@ -344,6 +346,7 @@ export class RevisionComparePaneComponent {
         }
       },
       error: (e: unknown) => {
+        if (reader !== this.reader()) return;
         this.revisions.set([]);
         this.listError.set(e instanceof Error ? e.message : 'The history could not be loaded.');
       },
@@ -355,13 +358,13 @@ export class RevisionComparePaneComponent {
     if (id === CURRENT || !reader || this.sides().has(id)) return;
     const rev = this.revisions()?.find((r) => String(r.versionId) === id);
     if (!rev) return;
-    this.setSide(id, { state: 'loading' });
+    this.setSide(reader, id, { state: 'loading' });
     this.sideSubs.set(
       id,
       reader.side(rev).subscribe({
-        next: (side) => this.setSide(id, { state: 'ready', side }),
+        next: (side) => this.setSide(reader, id, { state: 'ready', side }),
         error: (e: unknown) =>
-          this.setSide(id, {
+          this.setSide(reader, id, {
             state: 'error',
             message: e instanceof Error ? e.message : 'The version could not be loaded.',
           }),
@@ -369,7 +372,8 @@ export class RevisionComparePaneComponent {
     );
   }
 
-  private setSide(id: string, s: SideState): void {
+  private setSide(reader: RevisionReader, id: string, s: SideState): void {
+    if (reader !== this.reader()) return;
     const next = new Map(this.sides());
     next.set(id, s);
     this.sides.set(next);

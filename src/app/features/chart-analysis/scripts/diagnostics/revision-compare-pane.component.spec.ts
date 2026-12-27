@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Subject, of, throwError } from 'rxjs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { run } from './diagnostics.fixtures';
 import type { RevisionReader, RevisionSide, ScriptRevision } from './revision-compare';
@@ -109,6 +109,52 @@ describe('RevisionComparePaneComponent', () => {
     detail.next({ ...CURRENT, source: 'stale source' });
     expect(text()).not.toContain('stale source');
   });
+
+  it('never asks the new reader for a version from the previous list before render', () => {
+    const list = new Subject<ScriptRevision[]>();
+    const { fixture, text } = setup(reader({ list: () => list }));
+    const side = vi.fn(reader().side);
+    const other = { ...REVS[1], name: 'Another script', revision: 'other' };
+    fixture.componentRef.setInput('reader', reader({ list: () => of([other]), side }));
+    list.next(REVS);
+    expect(side).not.toHaveBeenCalled();
+    expect(fixture.componentInstance['options']().map((o) => o.id)).toEqual(['current']);
+    expect(text()).toContain('1 stored version');
+    expect(side).toHaveBeenCalledExactlyOnceWith(other);
+  });
+
+  it('ignores a refused list between reader input and render', () => {
+    const list = new Subject<ScriptRevision[]>();
+    const { fixture, text } = setup(reader({ list: () => list }));
+    fixture.componentRef.setInput('reader', reader());
+    list.error(new Error('old list refusal'));
+    expect(fixture.componentInstance['listNote']()).toContain('Loading the history');
+    expect(text()).toContain('2 stored versions');
+  });
+
+  it.each(['cached', 'reply', 'refusal'])(
+    'isolates a %s detail before render, even for a reused id',
+    (mode) => {
+      const detail = new Subject<RevisionSide>();
+      const { fixture, text } = setup(reader({ side: () => detail }));
+      const pane = fixture.componentInstance;
+      const old = { ...CURRENT, source: 'previous script' };
+      if (mode === 'cached') {
+        detail.next(old);
+        expect(pane['pair']()?.before.source).toBe(old.source);
+      }
+      fixture.componentRef.setInput('reader', reader());
+      fixture.componentRef.setInput('current', { ...CURRENT, source: 'new source' });
+      if (mode === 'reply') detail.next(old);
+      if (mode === 'refusal') detail.error(new Error('previous script'));
+      expect(pane['sideNote']()?.text).not.toContain('previous script');
+      expect(pane['pair']()?.before.source).not.toBe(old.source);
+      expect(pane['options']().map((o) => o.id)).toEqual(['current']);
+      expect(text()).not.toContain('previous script');
+      expect(pane['pair']()?.before.source).toBe('line\nv1');
+      expect(pane['pair']()?.after.source).toBe('new source');
+    },
+  );
 
   it('switches sides from the pickers', () => {
     const { root, text } = setup(reader());
