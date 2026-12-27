@@ -8,6 +8,7 @@ const PANE_CONTROLS = '.chart-area.compare .panel-bar, app-linked-pane-status';
 const DISPLAY_CONTROLS = [
   PANE_CONTROLS,
   '.tb-split-menu',
+  '.tb-more-anchor',
   '.layout-menu',
   'app-layout-conflict',
   'app-undo-list',

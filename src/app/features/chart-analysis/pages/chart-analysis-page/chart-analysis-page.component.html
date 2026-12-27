@@ -10,7 +10,10 @@
   [style.--dock-side.px]="dockSideWidth()"
 >
   <!-- Top toolbar — symbol, timeframes, style, studies. -->
-  <header class="toolbar">
+  <header
+    class="toolbar"
+    [style.position]="readability && openMenu() === 'more' ? 'relative' : null"
+  >
     <div class="symbol-picker">
       <button
         type="button"
@@ -1027,8 +1030,10 @@
       <app-chart-icon name="settings" [size]="28" />
     </button>
     <!-- A narrow toolbar's ⋯ menu: the tb-wide buttons, as TradingView's narrow layout has them. -->
-    <div class="tb-menu-anchor tb-more-anchor">
+    <!-- When rows wrap, More can sit near the left edge. Align its menu with the whole toolbar. -->
+    <div class="tb-menu-anchor tb-more-anchor" [style.position]="readability ? 'static' : null">
       <button
+        #moreButton
         type="button"
         class="tb-btn tb-more"
         (click)="toggleMenu('more', $event)"
@@ -1044,11 +1049,33 @@
         <div
           class="tb-menu tb-right"
           role="menu"
+          [attr.aria-label]="readability ? 'More chart actions' : null"
           appClickBoundary
           appModalA11y
           [appModalA11yTrap]="false"
           (dismiss)="openMenu.set(null)"
         >
+          @if (readability) {
+            <!-- Return focus to the trigger before swapping menus so Escape has a live target. -->
+            <button
+              type="button"
+              role="menuitem"
+              class="tb-menu-item"
+              aria-haspopup="dialog"
+              (click)="moreButton.focus(); openMenu.set(null); paletteOpen.set(true)"
+            >
+              <app-chart-icon name="search" [size]="28" /> Chart commands
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="tb-menu-item"
+              aria-haspopup="dialog"
+              (click)="moreButton.focus(); toggleMenu('history', $event)"
+            >
+              <app-chart-icon name="undo" [size]="28" /> Undo history
+            </button>
+          }
           <button
             type="button"
             role="menuitem"

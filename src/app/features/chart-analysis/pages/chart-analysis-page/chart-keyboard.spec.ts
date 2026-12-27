@@ -294,6 +294,7 @@ describe('chart page — keys inside the chart grid', () => {
     const root = document.createElement('div');
     root.innerHTML = `
       <div class="tb-split-menu"><button>Sync time range</button></div>
+      <div class="tb-more-anchor"><button>More</button><div role="menu"><button>Chart commands</button><button>Undo history</button></div></div>
       <div class="layout-menu"><button>Save layout with links</button></div>
       <app-layout-conflict><button>Keep both</button></app-layout-conflict>
       <app-undo-list><button>Now</button></app-undo-list>
@@ -501,6 +502,15 @@ describe('chart page — keys inside the chart grid', () => {
     const button = root.appendChild(document.createElement('button'));
     const { kb, p } = keyed();
     kb.onKeydown(key('m', button));
+    expect(p.magnet()).toBe(true);
+  });
+
+  it('keeps the original More trigger shortcut handling with readability disabled', () => {
+    const root = document.createElement('div');
+    root.className = 'tb-more-anchor';
+    const more = root.appendChild(document.createElement('button'));
+    const { kb, p } = keyed();
+    kb.onKeydown(key('m', more));
     expect(p.magnet()).toBe(true);
   });
 
