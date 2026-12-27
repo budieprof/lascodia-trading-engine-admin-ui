@@ -256,6 +256,17 @@ describe('CandleFeedService — session-grid paging and cache', () => {
     expect(chartBars).toHaveBeenCalledTimes(3);
   });
 
+  it('a cancelled session tail cannot seed the next selection’s calendar or cache', async () => {
+    const { feed, chartBars } = makeFeed(() => sessions(30));
+    const abort = new AbortController();
+    const old = feed.sessionTail('EURUSD', '240', WED, abort.signal);
+    abort.abort();
+    expect(await old).toBeNull();
+    expect(feed.sessionOf('EURUSD')).toBeNull();
+    await feed.getBars('EURUSD', '240', WED - 20 * DAY, WED - 10 * DAY, 5);
+    expect(chartBars).toHaveBeenCalledTimes(2);
+  });
+
   it('sessionTail asks for the newest bars — enough to reach the held one — with the forming flag', async () => {
     const { feed, chartBars } = makeFeed(() => sessions(2));
     const tail = await feed.sessionTail('EURUSD', '1D', WED);
@@ -397,6 +408,17 @@ describe('CandleFeedService — the stored grid reports failures (CC-14) and for
     });
     return runInInjectionContext(injector, () => injector.get(CandleFeedService));
   }
+
+  it('unsubscribes from a cancelled recovery poll before it can deliver M1 rows', async () => {
+    const rows = new Subject<unknown>();
+    const feed = storedFeed(() => rows);
+    const abort = new AbortController();
+    const pending = feed.minuteBarsSince('EURUSD', Date.now() - 60_000, abort.signal);
+    expect(rows.observed).toBe(true);
+    abort.abort();
+    expect(rows.observed).toBe(false);
+    expect(await pending).toBeNull();
+  });
 
   it('releases a pending stored read and preserves the entitlement envelope on an enabled refusal', async () => {
     const rows = new Subject<unknown>();

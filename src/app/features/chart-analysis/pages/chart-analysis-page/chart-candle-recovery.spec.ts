@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EPOCH_GRID } from '../../datafeed/aggregate';
-import type { Bar } from '../../datafeed/candle-feed.service';
+import type { Bar, SessionBar } from '../../datafeed/candle-feed.service';
 import { ChartSessionStore, type ChartSessionFeed } from './chart-session-store';
 
 const H = 3_600_000;
@@ -14,7 +14,7 @@ const bar = (i: number): Bar => ({
   spreadPoints: 3,
 });
 
-function setup() {
+function setup(readable = true) {
   const access = { account: '7', reader: 'user@org1', allowed: true, replay: false };
   const host = { historyLoaded: vi.fn() };
   const replay = { shift: vi.fn() };
@@ -34,13 +34,15 @@ function setup() {
     replay: () => replay,
     loadEvents,
     extendCompareBars,
-    recovery: {
-      scope: (): string | null =>
-        access.allowed
-          ? JSON.stringify([access.account, access.reader, store.symbol(), store.resolution()])
-          : null,
-      live: () => !access.replay,
-    },
+    recovery: !readable
+      ? undefined
+      : {
+          scope: (): string | null =>
+            access.allowed
+              ? JSON.stringify([access.account, access.reader, store.symbol(), store.resolution()])
+              : null,
+          live: () => !access.replay,
+        },
   });
   const held = [bar(2), bar(3)];
   store.resumeHeld('EURUSD', '60', held, null);
@@ -124,5 +126,148 @@ describe('C39 scroll-back ownership', () => {
     await store.loadOlder();
     expect(feed.getBars).not.toHaveBeenCalled();
     expect(host.historyLoaded).toHaveBeenCalledTimes(1);
+  });
+});
+
+function hold<T>() {
+  let finish!: (rows: T) => void;
+  const promise = new Promise<T>((resolve) => (finish = resolve));
+  return { promise, finish };
+}
+
+const period = (i: number): SessionBar => ({ ...bar(i), closeTime: (i + 2) * H, forming: true });
+function sessionGrid(readable = true) {
+  const value = setup(readable);
+  value.store.resolution.set('120');
+  value.store.resumeHeld('EURUSD', '120', [period(2)], null);
+  return value;
+}
+
+describe('C39 forming candles', () => {
+  it('aborts a hidden rollover without cancelling scroll-back or replacing the next live close', async () => {
+    const { store, feed, access } = sessionGrid();
+    const old = hold<SessionBar[]>();
+    feed.sessionTail.mockReturnValueOnce(old.promise).mockResolvedValueOnce([period(4)]);
+    store.applyPrice(1.16, 4 * H + 1);
+    const rollover = store.syncFormingBars();
+    const page = store.loadOlder();
+    store.cancelLiveRecovery();
+    expect(feed.sessionTail.mock.calls[0][3]?.aborted).toBe(true);
+    expect(feed.getBars.mock.calls[0][5]?.aborted).toBe(false);
+    await page;
+    expect(store.bars()[0]).toEqual(bar(1));
+    access.replay = true;
+    await store.syncFormingBars(true);
+    expect(feed.sessionTail).toHaveBeenCalledTimes(1);
+    access.replay = false;
+    const visible = store.syncFormingBars(true);
+    await visible;
+    store.applyPrice(1.175431, 4 * H + 8);
+    old.finish([period(6)]);
+    await rollover;
+    expect(store.bars().at(-1)).toMatchObject({ time: 4 * H, close: 1.175431 });
+  });
+
+  it('supersedes a pre-gap session poll and shares the fresh read with the minute timer', async () => {
+    const { store, feed } = sessionGrid();
+    const old = hold<SessionBar[]>();
+    const current = hold<SessionBar[]>();
+    feed.sessionTail.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise);
+    const pending = store.syncFormingBars();
+    const wake = store.syncFormingBars(true);
+    expect(feed.sessionTail).toHaveBeenCalledTimes(2);
+    expect(feed.sessionTail.mock.calls[0][3]?.aborted).toBe(true);
+    old.finish([period(10)]);
+    await pending;
+    const timer = store.syncFormingBars();
+    expect(feed.sessionTail).toHaveBeenCalledTimes(2);
+    current.finish([period(4)]);
+    await Promise.all([wake, timer]);
+    expect(store.bars().map((b) => b.time)).toEqual([2 * H, 4 * H]);
+  });
+
+  it('ignores a pre-gap M1 answer after wake-up without losing a later tick', async () => {
+    const { store, feed } = setup();
+    const old = hold<Bar[]>();
+    feed.minuteBarsSince.mockReturnValueOnce(old.promise).mockResolvedValueOnce([bar(4)]);
+    const pending = store.syncFormingBars();
+    const wake = store.syncFormingBars(true);
+    store.applyPrice(1.1999999, 4 * H + 12_345);
+    await wake;
+    const resumed = store.bars();
+    old.finish([bar(5)]);
+    await pending;
+    expect(store.bars()).toBe(resumed);
+    expect(store.bars().at(-1)).toMatchObject({ time: 4 * H, close: 1.1999999 });
+    expect(feed.minuteBarsSince.mock.calls[0][2]?.aborted).toBe(true);
+  });
+
+  for (const [grid, start] of [
+    ['stored', setup],
+    ['session', sessionGrid],
+  ] as const) {
+    it.each(['account', 'organisation', 'permission', 'replay', 'refresh', 'Focus'])(
+      'drops ' + grid + ' updates after %s',
+      async (change) => {
+        const { store, access, feed } = start();
+        const series = store.bars();
+        feed.minuteBarsSince.mockResolvedValue([bar(4)]);
+        feed.sessionTail.mockResolvedValue([period(4)]);
+        const pending = store.syncFormingBars(true);
+        if (change === 'account') access.account = '42';
+        if (change === 'organisation') access.reader = 'user@org2';
+        if (change === 'permission') access.allowed = false;
+        if (change === 'replay') access.replay = true;
+        if (change === 'refresh') store.beginLoad('EURUSD', store.resolution());
+        if (change === 'Focus') {
+          store.beginLoad('GBPUSD', '15');
+          store.resumeHeld('EURUSD', store.resolution(), series, null);
+        }
+        await pending;
+        expect(store.bars()).toBe(series);
+      },
+    );
+
+    it(
+      'does not read ' + grid + ' in replay, without access or during a fresh main load',
+      async () => {
+        const { store, access, feed } = start();
+        access.replay = true;
+        await store.syncFormingBars(true);
+        access.replay = false;
+        access.allowed = false;
+        await store.syncFormingBars();
+        access.allowed = true;
+        store.beginLoad('EURUSD', store.resolution());
+        await store.syncFormingBars(true);
+        expect(feed.minuteBarsSince).not.toHaveBeenCalled();
+        expect(feed.sessionTail).not.toHaveBeenCalled();
+      },
+    );
+  }
+
+  it('keeps one-minute catch-up exclusive to recovery', async () => {
+    const { store, feed, held } = setup();
+    store.resolution.set('1');
+    store.resumeHeld('EURUSD', '1', held, null);
+    await store.syncFormingBars();
+    expect(feed.minuteBarsSince).not.toHaveBeenCalled();
+    feed.minuteBarsSince.mockResolvedValue([bar(4)]);
+    await store.syncFormingBars(true);
+    expect(feed.minuteBarsSince).toHaveBeenCalledExactlyOnceWith(
+      'EURUSD',
+      3 * H + 1,
+      expect.any(AbortSignal),
+    );
+    expect(store.bars().map((b) => b.time)).toEqual([2 * H, 3 * H, 4 * H]);
+  });
+
+  it('preserves legacy argument lists and sharing when disabled', async () => {
+    const { store, feed } = sessionGrid(false);
+    await Promise.all([store.syncFormingBars(), store.syncFormingBars(true)]);
+    expect(feed.sessionTail).toHaveBeenCalledExactlyOnceWith('EURUSD', '120', 2 * H);
+    const stored = setup(false);
+    await stored.store.syncFormingBars();
+    expect(stored.feed.minuteBarsSince).toHaveBeenCalledExactlyOnceWith('EURUSD', 3 * H + 1);
   });
 });
