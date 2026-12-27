@@ -4467,6 +4467,21 @@ test.describe('review fixes (axe at 200% zoom)', () => {
       await tablist.getByRole('tab', { name, exact: true }).click();
       await page.waitForTimeout(200);
       await axe(page, `tab ${name}`);
+      // axe reports a table that scrolls by itself only when the font makes it too wide; this holds with every font.
+      const outside = await page
+        .locator('main table.tbl')
+        .evaluateAll((tables) =>
+          tables
+            .filter(
+              (t) =>
+                getComputedStyle(t).overflowX !== 'visible' ||
+                t.parentElement?.matches(
+                  '.rk-table-wrap[tabindex="0"][role="region"][aria-label]',
+                ) !== true,
+            )
+            .map((t) => t.textContent?.trim().slice(0, 60)),
+        );
+      expect.soft(outside, `tab ${name}: tables outside a focusable scroll region`).toEqual([]);
     }
     await tablist.getByRole('tab', { name: 'Runs & results', exact: true }).click();
     await page.getByTestId('rs-model-preds').click(); // predictions are a sub-tab (follow-up 2026-12-23)

@@ -389,15 +389,8 @@ h4 {
   border-collapse: collapse;
   font-size: 0.82rem;
 }
-// A narrow editor (200–400 % zoom): a wide table scrolls inside itself — the page never does. Chrome keeps the
-// table's semantics under display:block and makes the scrolling box keyboard-focusable.
-@container rs-editor (max-width: 900px) {
-  .tbl {
-    display: block;
-    max-width: 100%;
-    overflow-x: auto;
-  }
-}
+// Every table sits in a focusable `.rk-table-wrap` region, which scrolls a wide one. The table itself must not become a
+// scroller too: that inner box has no tabindex, so the keyboard cannot reach it (WCAG 2.1.1).
 .tbl caption {
   text-align: left;
   font-weight: 600;

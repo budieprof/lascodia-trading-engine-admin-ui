@@ -1407,37 +1407,44 @@
                       One model is fitted on the pooled rows; folds share the same calendar windows
                       and purge/embargo apply within each symbol.
                     </p>
-                    <table class="tbl">
-                      <thead>
-                        <tr>
-                          <th>Symbol</th>
-                          <th>Decision bars</th>
-                          <th>First bar</th>
-                          <th>Last bar</th>
-                          <th>Gaps</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <td>
-                            {{ sum.dataset.symbol }} <span class="muted small">(primary)</span>
-                          </td>
-                          <td>{{ sum.dataset.decisionBars }}</td>
-                          <td>{{ sum.dataset.firstBarUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
-                          <td>{{ sum.dataset.lastBarUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
-                          <td>{{ sum.dataset.gaps }}</td>
-                        </tr>
-                        @for (d of sum.pooledDatasets; track d.symbol) {
+                    <div
+                      class="rk-table-wrap"
+                      tabindex="0"
+                      role="region"
+                      aria-label="Pooled symbols table"
+                    >
+                      <table class="tbl">
+                        <thead>
                           <tr>
-                            <td>{{ d.symbol }}</td>
-                            <td>{{ d.decisionBars }}</td>
-                            <td>{{ d.firstBarUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
-                            <td>{{ d.lastBarUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
-                            <td>{{ d.gaps }}</td>
+                            <th>Symbol</th>
+                            <th>Decision bars</th>
+                            <th>First bar</th>
+                            <th>Last bar</th>
+                            <th>Gaps</th>
                           </tr>
-                        }
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          <tr>
+                            <td>
+                              {{ sum.dataset.symbol }} <span class="muted small">(primary)</span>
+                            </td>
+                            <td>{{ sum.dataset.decisionBars }}</td>
+                            <td>{{ sum.dataset.firstBarUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
+                            <td>{{ sum.dataset.lastBarUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
+                            <td>{{ sum.dataset.gaps }}</td>
+                          </tr>
+                          @for (d of sum.pooledDatasets; track d.symbol) {
+                            <tr>
+                              <td>{{ d.symbol }}</td>
+                              <td>{{ d.decisionBars }}</td>
+                              <td>{{ d.firstBarUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
+                              <td>{{ d.lastBarUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
+                              <td>{{ d.gaps }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
                   </section>
                 }
                 @for (w of sum.warnings; track $index) {
@@ -1446,34 +1453,41 @@
 
                 @if (sum.comparisons.length) {
                   <h4>Does the candidate add information? (paired Brier on identical rows)</h4>
-                  <table class="tbl">
-                    <thead>
-                      <tr>
-                        <th>Learner</th>
-                        <th>Comparison</th>
-                        <th>Δ Brier</th>
-                        <th>95% CI</th>
-                        <th>Folds better</th>
-                        <th>Reading</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (c of sum.comparisons; track c.learnerId + c.candidateSet) {
-                        @let v = comparisonVerdict(c);
+                  <div
+                    class="rk-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Paired comparisons table"
+                  >
+                    <table class="tbl">
+                      <thead>
                         <tr>
-                          <td>{{ c.learnerId }}</td>
-                          <td>{{ c.candidateSet }} vs {{ c.controlSet }}</td>
-                          <td>{{ signed(c.brierDelta.pooledDelta, 5) }}</td>
-                          <td>
-                            [{{ signed(c.brierDelta.ciLow, 5) }},
-                            {{ signed(c.brierDelta.ciHigh, 5) }}]
-                          </td>
-                          <td>{{ c.brierDelta.foldsImproved }}/{{ c.brierDelta.folds }}</td>
-                          <td [class]="'verdict verdict--' + v.verdict">{{ v.text }}</td>
+                          <th>Learner</th>
+                          <th>Comparison</th>
+                          <th>Δ Brier</th>
+                          <th>95% CI</th>
+                          <th>Folds better</th>
+                          <th>Reading</th>
                         </tr>
-                      }
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        @for (c of sum.comparisons; track c.learnerId + c.candidateSet) {
+                          @let v = comparisonVerdict(c);
+                          <tr>
+                            <td>{{ c.learnerId }}</td>
+                            <td>{{ c.candidateSet }} vs {{ c.controlSet }}</td>
+                            <td>{{ signed(c.brierDelta.pooledDelta, 5) }}</td>
+                            <td>
+                              [{{ signed(c.brierDelta.ciLow, 5) }},
+                              {{ signed(c.brierDelta.ciHigh, 5) }}]
+                            </td>
+                            <td>{{ c.brierDelta.foldsImproved }}/{{ c.brierDelta.folds }}</td>
+                            <td [class]="'verdict verdict--' + v.verdict">{{ v.text }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
                   <p class="muted small">
                     Negative Δ = the candidate's probabilities are closer to outcomes. The interval
                     is a block bootstrap with blocks of the label horizon, so overlapping labels are
@@ -1484,35 +1498,42 @@
                 @for (es of sum.eventStudies ?? []; track es.id) {
                   <section class="eventbox mt" [attr.aria-label]="'Event study ' + es.id">
                     <h4>Event study: {{ eventStudyHeading(es) }}</h4>
-                    <table class="tbl">
-                      <thead>
-                        <tr>
-                          <th>Horizon (bars)</th>
-                          <th>Events vs others</th>
-                          <th>Clusters</th>
-                          <th>Event mean R</th>
-                          <th>Other mean R</th>
-                          <th>Δ R</th>
-                          <th>95% CI</th>
-                          <th>Hit rate (event / other)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (h of es.horizons; track h.horizon) {
-                          @let row = eventHorizonRow(h);
+                    <div
+                      class="rk-table-wrap"
+                      tabindex="0"
+                      role="region"
+                      [attr.aria-label]="'Event study ' + es.id + ' table'"
+                    >
+                      <table class="tbl">
+                        <thead>
                           <tr>
-                            <td>{{ row.horizon }}</td>
-                            <td>{{ row.events }}</td>
-                            <td>{{ row.clusters }}</td>
-                            <td>{{ row.eventMeanR }}</td>
-                            <td>{{ row.otherMeanR }}</td>
-                            <td [class]="'ev ev--' + row.verdict">{{ row.delta }}</td>
-                            <td>{{ row.ci }}</td>
-                            <td>{{ row.eventHitRate }} / {{ row.otherHitRate }}</td>
+                            <th>Horizon (bars)</th>
+                            <th>Events vs others</th>
+                            <th>Clusters</th>
+                            <th>Event mean R</th>
+                            <th>Other mean R</th>
+                            <th>Δ R</th>
+                            <th>95% CI</th>
+                            <th>Hit rate (event / other)</th>
                           </tr>
-                        }
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          @for (h of es.horizons; track h.horizon) {
+                            @let row = eventHorizonRow(h);
+                            <tr>
+                              <td>{{ row.horizon }}</td>
+                              <td>{{ row.events }}</td>
+                              <td>{{ row.clusters }}</td>
+                              <td>{{ row.eventMeanR }}</td>
+                              <td>{{ row.otherMeanR }}</td>
+                              <td [class]="'ev ev--' + row.verdict">{{ row.delta }}</td>
+                              <td>{{ row.ci }}</td>
+                              <td>{{ row.eventHitRate }} / {{ row.otherHitRate }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
                     <p class="warnnote">Exploratory. {{ es.note }}</p>
                   </section>
                 }
@@ -1520,30 +1541,37 @@
                 @if (sum.searches?.length) {
                   <section class="searchbox mt" aria-label="Search families">
                     <h4>Search families</h4>
-                    <table class="tbl">
-                      <thead>
-                        <tr>
-                          <th>Feature set</th>
-                          <th>Learner</th>
-                          <th>Variants</th>
-                          <th>Best</th>
-                          <th>Best skill</th>
-                          <th>Worst skill</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (f of sum.searches; track f.featureSet + f.learnerId) {
+                    <div
+                      class="rk-table-wrap"
+                      tabindex="0"
+                      role="region"
+                      aria-label="Search families table"
+                    >
+                      <table class="tbl">
+                        <thead>
                           <tr>
-                            <td>{{ f.featureSet }}</td>
-                            <td>{{ f.learnerId }}</td>
-                            <td>{{ f.variants }}</td>
-                            <td>{{ f.bestKey ?? '—' }}</td>
-                            <td>{{ pct(f.bestBrierSkill, 2) }}</td>
-                            <td>{{ pct(f.worstBrierSkill, 2) }}</td>
+                            <th>Feature set</th>
+                            <th>Learner</th>
+                            <th>Variants</th>
+                            <th>Best</th>
+                            <th>Best skill</th>
+                            <th>Worst skill</th>
                           </tr>
-                        }
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          @for (f of sum.searches; track f.featureSet + f.learnerId) {
+                            <tr>
+                              <td>{{ f.featureSet }}</td>
+                              <td>{{ f.learnerId }}</td>
+                              <td>{{ f.variants }}</td>
+                              <td>{{ f.bestKey ?? '—' }}</td>
+                              <td>{{ pct(f.bestBrierSkill, 2) }}</td>
+                              <td>{{ pct(f.worstBrierSkill, 2) }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
                     @for (f of sum.searches; track f.featureSet + f.learnerId) {
                       <p class="warnnote">{{ f.featureSet }}/{{ f.learnerId }}: {{ f.note }}</p>
                     }
@@ -1557,191 +1585,193 @@
                   Select a candidate to see its split plan, folds, predictions and calibration;
                   select a metric to see its population.
                 </p>
-                <table class="tbl">
-                  <thead>
-                    <tr>
-                      <th scope="col">Candidate</th>
-                      <th scope="col">Learner</th>
-                      <th scope="col">Test rows</th>
-                      <th scope="col">Brier</th>
-                      <th scope="col">Baseline</th>
-                      <th scope="col">Skill</th>
-                      <th scope="col">AUC</th>
-                      <th scope="col"><span class="sr-only">Actions</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (t of run.trials; track t.id) {
-                      <tr [class.sel]="selectedTrialId() === t.id">
-                        <th scope="row">
-                          <button
-                            type="button"
-                            class="link strong"
-                            (click)="selectTrial(t)"
-                            [attr.aria-pressed]="selectedTrialId() === t.id"
-                          >
-                            {{ t.key }}
-                          </button>
-                          @if (t.reused) {
-                            <span class="muted small">(reused)</span>
-                          }
-                          @if (isEnsembleTrial(t)) {
-                            <span class="tag">blend</span>
-                          }
-                          @if (isNegativeControl(t)) {
-                            <span class="tag tag--control"
-                              >negative control — should show no skill</span
+                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Candidates table">
+                  <table class="tbl">
+                    <thead>
+                      <tr>
+                        <th scope="col">Candidate</th>
+                        <th scope="col">Learner</th>
+                        <th scope="col">Test rows</th>
+                        <th scope="col">Brier</th>
+                        <th scope="col">Baseline</th>
+                        <th scope="col">Skill</th>
+                        <th scope="col">AUC</th>
+                        <th scope="col"><span class="sr-only">Actions</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (t of run.trials; track t.id) {
+                        <tr [class.sel]="selectedTrialId() === t.id">
+                          <th scope="row">
+                            <button
+                              type="button"
+                              class="link strong"
+                              (click)="selectTrial(t)"
+                              [attr.aria-pressed]="selectedTrialId() === t.id"
                             >
-                          }
-                          @if (pins().trialId === t.id) {
-                            <span class="tag">baseline</span>
-                          }
-                        </th>
-                        <td>{{ t.learnerType }}</td>
-                        <td>
-                          <button
-                            type="button"
-                            class="metric"
-                            (click)="showTrialMetric(t, 'n')"
-                            [attr.aria-label]="
-                              t.testRows + ' — test rows of ' + t.key + ': explain'
-                            "
-                          >
-                            {{ t.testRows }}
-                          </button>
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            class="metric"
-                            (click)="showTrialMetric(t, 'brier')"
-                            [attr.aria-label]="
-                              fmt(t.metrics?.pooled?.brier ?? null, 5) +
-                              ' — Brier of ' +
-                              t.key +
-                              ': explain'
-                            "
-                          >
-                            {{ fmt(t.metrics?.pooled?.brier ?? null, 5) }}
-                          </button>
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            class="metric"
-                            (click)="showTrialMetric(t, 'baselineBrier')"
-                            [attr.aria-label]="
-                              fmt(t.metrics?.pooled?.baselineBrier ?? null, 5) +
-                              ' — baseline Brier of ' +
-                              t.key +
-                              ': explain'
-                            "
-                          >
-                            {{ fmt(t.metrics?.pooled?.baselineBrier ?? null, 5) }}
-                          </button>
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            class="metric"
-                            (click)="showTrialMetric(t, 'brierSkill')"
-                            [attr.aria-label]="
-                              pct(t.metrics?.pooled?.brierSkill ?? null, 2) +
-                              ' — Brier skill of ' +
-                              t.key +
-                              ': explain'
-                            "
-                          >
-                            {{ pct(t.metrics?.pooled?.brierSkill ?? null, 2) }}
-                          </button>
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            class="metric"
-                            (click)="showTrialMetric(t, 'auc')"
-                            [attr.aria-label]="
-                              fmt(t.metrics?.pooled?.auc ?? null, 3) +
-                              ' — AUC of ' +
-                              t.key +
-                              ': explain'
-                            "
-                          >
-                            {{ fmt(t.metrics?.pooled?.auc ?? null, 3) }}
-                          </button>
-                        </td>
-                        <td class="row-actions">
-                          @if (pins().trialId !== t.id) {
-                            <button type="button" class="link" (click)="pinTrial(t.id)">
-                              Pin as baseline
+                              {{ t.key }}
                             </button>
-                          }
-                          @if (pins().trialId && pins().trialId !== t.id) {
-                            <button type="button" class="link" (click)="compareWithBaseline(t)">
-                              Compare with baseline
+                            @if (t.reused) {
+                              <span class="muted small">(reused)</span>
+                            }
+                            @if (isEnsembleTrial(t)) {
+                              <span class="tag">blend</span>
+                            }
+                            @if (isNegativeControl(t)) {
+                              <span class="tag tag--control"
+                                >negative control — should show no skill</span
+                              >
+                            }
+                            @if (pins().trialId === t.id) {
+                              <span class="tag">baseline</span>
+                            }
+                          </th>
+                          <td>{{ t.learnerType }}</td>
+                          <td>
+                            <button
+                              type="button"
+                              class="metric"
+                              (click)="showTrialMetric(t, 'n')"
+                              [attr.aria-label]="
+                                t.testRows + ' — test rows of ' + t.key + ': explain'
+                              "
+                            >
+                              {{ t.testRows }}
                             </button>
-                          }
-                          @if (
-                            canRelease() &&
-                            run.kind === 'Development' &&
-                            run.status === 'Completed' &&
-                            isReleasableTrial(t)
-                          ) {
-                            @let pick = releasePick();
-                            @if (pick && pick.trialId === t.id) {
-                              <span
-                                class="relpick"
-                                role="group"
-                                aria-label="Choose the symbol this release scores"
-                              >
-                                <label>
-                                  Score
-                                  <select
-                                    class="input"
-                                    [ngModel]="pick.symbol"
-                                    (ngModelChange)="setReleaseSymbol($event)"
-                                  >
-                                    @for (sym of runSymbols(); track sym) {
-                                      <option [value]="sym">{{ sym }}</option>
-                                    }
-                                  </select>
-                                </label>
-                                <button
-                                  type="button"
-                                  class="link"
-                                  (click)="confirmCreateRelease(t, pick.symbol, $event)"
-                                >
-                                  Release…
-                                </button>
-                                <button
-                                  type="button"
-                                  class="link"
-                                  data-autofocus
-                                  (click)="releasePick.set(null); $event.stopPropagation()"
-                                >
-                                  Cancel
-                                </button>
-                              </span>
-                            } @else {
-                              <button
-                                type="button"
-                                class="link"
-                                (click)="startRelease(t, $event)"
-                                [title]="
-                                  runIsPooled()
-                                    ? 'Pooled study: choose the symbol the release scores, then freeze this candidate into a release'
-                                    : 'Freeze this candidate into a release: a refit at the training cutoff with parity checks'
-                                "
-                              >
-                                Release this trial…
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              class="metric"
+                              (click)="showTrialMetric(t, 'brier')"
+                              [attr.aria-label]="
+                                fmt(t.metrics?.pooled?.brier ?? null, 5) +
+                                ' — Brier of ' +
+                                t.key +
+                                ': explain'
+                              "
+                            >
+                              {{ fmt(t.metrics?.pooled?.brier ?? null, 5) }}
+                            </button>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              class="metric"
+                              (click)="showTrialMetric(t, 'baselineBrier')"
+                              [attr.aria-label]="
+                                fmt(t.metrics?.pooled?.baselineBrier ?? null, 5) +
+                                ' — baseline Brier of ' +
+                                t.key +
+                                ': explain'
+                              "
+                            >
+                              {{ fmt(t.metrics?.pooled?.baselineBrier ?? null, 5) }}
+                            </button>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              class="metric"
+                              (click)="showTrialMetric(t, 'brierSkill')"
+                              [attr.aria-label]="
+                                pct(t.metrics?.pooled?.brierSkill ?? null, 2) +
+                                ' — Brier skill of ' +
+                                t.key +
+                                ': explain'
+                              "
+                            >
+                              {{ pct(t.metrics?.pooled?.brierSkill ?? null, 2) }}
+                            </button>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              class="metric"
+                              (click)="showTrialMetric(t, 'auc')"
+                              [attr.aria-label]="
+                                fmt(t.metrics?.pooled?.auc ?? null, 3) +
+                                ' — AUC of ' +
+                                t.key +
+                                ': explain'
+                              "
+                            >
+                              {{ fmt(t.metrics?.pooled?.auc ?? null, 3) }}
+                            </button>
+                          </td>
+                          <td class="row-actions">
+                            @if (pins().trialId !== t.id) {
+                              <button type="button" class="link" (click)="pinTrial(t.id)">
+                                Pin as baseline
                               </button>
                             }
-                          }
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
+                            @if (pins().trialId && pins().trialId !== t.id) {
+                              <button type="button" class="link" (click)="compareWithBaseline(t)">
+                                Compare with baseline
+                              </button>
+                            }
+                            @if (
+                              canRelease() &&
+                              run.kind === 'Development' &&
+                              run.status === 'Completed' &&
+                              isReleasableTrial(t)
+                            ) {
+                              @let pick = releasePick();
+                              @if (pick && pick.trialId === t.id) {
+                                <span
+                                  class="relpick"
+                                  role="group"
+                                  aria-label="Choose the symbol this release scores"
+                                >
+                                  <label>
+                                    Score
+                                    <select
+                                      class="input"
+                                      [ngModel]="pick.symbol"
+                                      (ngModelChange)="setReleaseSymbol($event)"
+                                    >
+                                      @for (sym of runSymbols(); track sym) {
+                                        <option [value]="sym">{{ sym }}</option>
+                                      }
+                                    </select>
+                                  </label>
+                                  <button
+                                    type="button"
+                                    class="link"
+                                    (click)="confirmCreateRelease(t, pick.symbol, $event)"
+                                  >
+                                    Release…
+                                  </button>
+                                  <button
+                                    type="button"
+                                    class="link"
+                                    data-autofocus
+                                    (click)="releasePick.set(null); $event.stopPropagation()"
+                                  >
+                                    Cancel
+                                  </button>
+                                </span>
+                              } @else {
+                                <button
+                                  type="button"
+                                  class="link"
+                                  (click)="startRelease(t, $event)"
+                                  [title]="
+                                    runIsPooled()
+                                      ? 'Pooled study: choose the symbol the release scores, then freeze this candidate into a release'
+                                      : 'Freeze this candidate into a release: a refit at the training cutoff with parity checks'
+                                  "
+                                >
+                                  Release this trial…
+                                </button>
+                              }
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
               }
 
               @if (selectedTrial(); as t) {
@@ -1800,28 +1830,35 @@
                             />
                             <details>
                               <summary class="small">Reliability as a table</summary>
-                              <table class="tbl">
-                                <thead>
-                                  <tr>
-                                    <th scope="col">Bin</th>
-                                    <th scope="col">Rows</th>
-                                    <th scope="col">Mean predicted</th>
-                                    <th scope="col">Observed</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  @for (b of t.metrics?.calibration ?? []; track b.lower) {
+                              <div
+                                class="rk-table-wrap"
+                                tabindex="0"
+                                role="region"
+                                aria-label="Reliability table"
+                              >
+                                <table class="tbl">
+                                  <thead>
                                     <tr>
-                                      <th scope="row">
-                                        {{ fmt(b.lower, 2) }}–{{ fmt(b.upper, 2) }}
-                                      </th>
-                                      <td>{{ b.n }}</td>
-                                      <td>{{ pct(b.meanPredicted) }}</td>
-                                      <td>{{ pct(b.observedRate) }}</td>
+                                      <th scope="col">Bin</th>
+                                      <th scope="col">Rows</th>
+                                      <th scope="col">Mean predicted</th>
+                                      <th scope="col">Observed</th>
                                     </tr>
-                                  }
-                                </tbody>
-                              </table>
+                                  </thead>
+                                  <tbody>
+                                    @for (b of t.metrics?.calibration ?? []; track b.lower) {
+                                      <tr>
+                                        <th scope="row">
+                                          {{ fmt(b.lower, 2) }}–{{ fmt(b.upper, 2) }}
+                                        </th>
+                                        <td>{{ b.n }}</td>
+                                        <td>{{ pct(b.meanPredicted) }}</td>
+                                        <td>{{ pct(b.observedRate) }}</td>
+                                      </tr>
+                                    }
+                                  </tbody>
+                                </table>
+                              </div>
                             </details>
                           }
                           @if (t.metrics; as m) {
