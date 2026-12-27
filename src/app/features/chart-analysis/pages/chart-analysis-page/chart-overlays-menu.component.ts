@@ -21,6 +21,7 @@ import type { AutoAnalysisSettings } from '../../overlays/auto-analysis';
 import type { VolumeProfileMode } from '../../overlays/analysis-overlays';
 import type { OrderFlowFeed } from '../../orderflow/orderflow-feed';
 import { ChartOverlaySettings, parsePaperStrategyIds } from './chart-overlay-settings';
+import { ChartOverlayMenuFocusDirective } from './chart-overlay-menu-focus.directive';
 
 /** One auto-analysis layer as the menu lists it. */
 export interface AutoAnalysisLayer {
@@ -45,6 +46,7 @@ export interface AutoAnalysisLayer {
     SelectValueDirective,
     ClickBoundaryDirective,
     ModalA11yDirective,
+    ChartOverlayMenuFocusDirective,
     ChartIconComponent,
     LayerGroupsMenuComponent,
     StrategyPickerComponent,

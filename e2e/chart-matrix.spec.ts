@@ -1434,9 +1434,40 @@ test('readability C11 toolbar pickers fit under wrapped rows at 390 px', async (
       };
     });
     expect(placement, name).toEqual({ below: true, inside: true, clipped: false, receivesPointer: true });
-    const report = await new AxeBuilder({ page }).analyze();
-    expect(report.violations.filter(v => v.impact === 'critical' || v.impact === 'serious')
-      .map(v => [v.id, v.nodes.map(n => [n.target, n.failureSummary])]), name).toEqual([]);
+    const scan = async (step: string) => {
+      const report = await new AxeBuilder({ page }).analyze();
+      expect(report.violations.filter(v => v.impact === 'critical' || v.impact === 'serious')
+        .map(v => [v.id, v.nodes.map(n => [n.target, n.failureSummary])]), step).toEqual([]);
+    };
+    await scan(name);
+    if (name === 'Chart overlays') {
+      const visibleFocus = async (control: Locator) => {
+        await expect(control).toBeFocused();
+        await expect(control).toBeInViewport({ ratio: 1 });
+      };
+      const filter = popup.getByTestId('strategy-filter');
+      await filter.press('Enter');
+      const picker = popup.getByTestId('strategy-picker');
+      const search = picker.getByRole('searchbox');
+      await visibleFocus(search);
+      await page.setViewportSize({ width: 390, height: 700 });
+      await visibleFocus(search);
+      await scan('Nested strategy search');
+      await page.keyboard.press('Escape');
+      await expect(picker).toHaveCount(0);
+      await visibleFocus(filter);
+      await page.setViewportSize({ width: 390, height: 844 });
+      const heading = popup.getByText('Label density and fading', { exact: true });
+      await heading.press('Enter');
+      await page.keyboard.press('Tab');
+      const density = popup.getByRole('combobox', { name: 'Account label density' });
+      await visibleFocus(density);
+      await page.setViewportSize({ width: 390, height: 700 });
+      await visibleFocus(density);
+      await scan('Label density and fading');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await visibleFocus(density);
+    }
     await page.keyboard.press('Escape');
     await expect(popup).toHaveCount(0);
     await expect(trigger).toBeFocused();
