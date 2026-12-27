@@ -645,3 +645,22 @@ Independent review, by reading. **Accepted:** `1628047d`, `ad882aef`, `37d05833`
 Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
 
 Order: 1, 2, 3, 4, 5, then the next chart item of the plan.
+
+## 2026-12-27 13:15 · review of turn 67 (binding for the next turn; do not interrupt the running turn)
+
+Independent review, by reading. **Accepted:** `8d4f9586`, `69dfd71e`, `05f36fa1`, `897ef802`, `4e891cc1`. They ship together, in this order, after `2dfd0d4f`. Turn 67 closes none of the five items of the turn 66 review; those stay binding. New commits only; one commit per item.
+
+1. **Extends item 1 (layout saving) to linked panes.** The test must also cover `panelStates()`: reader A's linked scripts, with source and inputs, are never saved or cached under reader B.
+
+2. **Do not refresh another reader's saved script.** `recheckSavedScripts()` and the saved-script push handler collect ids from every pane, including paused rows, so under reader B they can request A's script id.
+   - Rule: skip rows the current reader does not own. Test that no request is sent.
+
+3. **Let the new reader add the same script.** `panelAdd()` does nothing when the pane already holds that key, even if the row is another reader's paused one.
+   - Rule: replace the paused row, or say that it must be removed first. Never act silently.
+
+4. **Extends item 5 (session cleanup) to the hub subscription.** A detached session keeps its subscription, so the engine may keep it for hours, and it counts towards the operator's session limit.
+   - Rule: for the same reader, unsubscribe and end the session once the change settles. After a reader change, drop the old rooms and close the old connection promptly, without sending the old ids. Test that no old room stays subscribed while the chart is idle.
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
+
+Order: the turn 66 items 1 to 5, each with its extension above, then 2 and 3 here, then the next chart item of the plan.
