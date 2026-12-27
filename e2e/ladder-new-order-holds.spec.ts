@@ -267,13 +267,20 @@ test.describe('readability ladder new-order holds', () => {
     baseURL,
   }) => {
     const b = await context.newPage();
+    // The sending dialog gives up after 20 s of real time. That limit has its own unit test; here it is 2 s, because the
+    // full wait used up almost the whole time limit of this test.
+    await a.addInitScript((limit) => {
+      const timer = window.setTimeout.bind(window);
+      window.setTimeout = ((run: TimerHandler, ms?: number, ...args: unknown[]) =>
+        timer(run, ms === limit ? 2_000 : ms, ...args)) as typeof window.setTimeout;
+    }, 20_000);
     await engine.tab(a, baseURL!);
     await engine.tab(b, baseURL!);
     await sendPair(a);
     await expect.poll(() => engine.sent).toEqual([PAIR]);
     engine.orders = [order(900, 'Buy', 1.148, engine.now + MINUTE)];
-    // The sending dialog closes after 20 s of real time; the request stays open.
-    await expect(dialog(a)).toHaveCount(0, { timeout: 25_000 });
+    // The dialog closes; the request stays open.
+    await expect(dialog(a)).toHaveCount(0);
     await engine.jump(a, 5 * MINUTE);
     await b.getByTestId('ladder-hold-clear').click();
     await b.getByTestId('ladder-hold-confirm').click();
