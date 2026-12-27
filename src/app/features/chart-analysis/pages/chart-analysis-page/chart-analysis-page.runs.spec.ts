@@ -2283,6 +2283,108 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       },
     );
 
+  for (const kind of ['indicator', 'strategy'] as const)
+    it.each([
+      'rejected',
+      'connection',
+      'accepted',
+      'removed',
+      'reader',
+      'second rejected',
+      'Focus pending',
+      'Focus rejected',
+      'Focus accepted',
+      'Focus removed',
+      'new layout',
+    ])(`keeps the loaded ${kind} copy as fallback until Update succeeds (%s)`, (stage) => {
+      const { p, runOnChart, send, reader } = recoveringSavedScript('main');
+      send(0, 'first');
+      TestBed.tick();
+      p.removeScriptFromChart('mine:9');
+      const key = 'editor:loaded';
+      const original = item(key, kind, 'accepted');
+      const values = { len: 24 },
+        display = { precision: 4 };
+      const first = new Subject<ChartScriptResult>();
+      const update = new Subject<ChartScriptResult>();
+      const foreign = new Subject<ChartScriptResult>();
+      runOnChart.mockClear();
+      runOnChart.mockReturnValueOnce(first);
+      p.restorePine([{ ...original, values, display }]);
+      p.editorKey.set(key);
+      TestBed.tick();
+      expect(first.observed).toBe(true);
+      const submit = (source: string) => p.onEditorAdd({ source, kind, name: 'draft' });
+      runOnChart.mockReturnValueOnce(update);
+      submit('updated');
+      expect(first.observed).toBe(false);
+      expect(update.observed).toBe(true);
+      expect(p.workspaceScripts()).toMatchObject([
+        { key, pineSource: 'accepted', values, display },
+      ]);
+      const proposal = runOnChart.mock.calls.at(-1)![0];
+      expect(proposal.key).toBe(key);
+      if (stage === 'reader') reader.set('other');
+      if (stage === 'removed') p.removeScriptFromChart(key);
+      if (stage === 'new layout') {
+        p.abortAllRuns('new layout');
+        p.restorePine([{ ...item(key, kind, 'other layout'), values, display }]);
+      }
+      if (stage === 'second rejected') {
+        runOnChart.mockReturnValueOnce(of(compileError(proposal)));
+        submit('next proposal');
+      }
+      if (stage.startsWith('Focus')) {
+        const depart = focusWithScripts(p, false);
+        TestBed.runInInjectionContext(() => p.watchScriptSeries());
+        TestBed.tick();
+        runOnChart.mockReturnValueOnce(foreign);
+        depart();
+        expect(foreign.observed).toBe(true);
+        if (stage === 'Focus accepted') foreign.next(ok(proposal));
+        if (stage === 'Focus rejected') foreign.next(compileError(proposal));
+        if (stage === 'Focus removed') p.removeScriptFromChart(key);
+        TestBed.tick();
+        const count = runOnChart.mock.calls.length;
+        p.returnFromFocus();
+        expect(runOnChart).toHaveBeenCalledTimes(count);
+        TestBed.tick();
+        TestBed.tick();
+      }
+      first.next(ok(original, ' retired'));
+      first.complete();
+      if (stage === 'connection') update.error(new Error('disconnected'));
+      else {
+        update.next(stage === 'rejected' ? compileError(proposal) : ok(proposal));
+        update.complete();
+      }
+      foreign.next(ok(proposal, ' foreign'));
+      foreign.complete();
+      TestBed.tick();
+      if (['reader', 'removed', 'Focus removed'].includes(stage)) {
+        expect(p.scriptRuns()).toEqual([]);
+        if (stage !== 'reader') expect(p.workspaceScripts()).toEqual([]);
+        expect(runOnChart).toHaveBeenCalledTimes(stage === 'Focus removed' ? 3 : 2);
+        return;
+      }
+      const text =
+        stage === 'new layout'
+          ? 'other layout'
+          : stage === 'accepted' || stage === 'Focus accepted'
+            ? 'updated'
+            : 'accepted';
+      expect(p.scriptRuns()).toMatchObject([
+        { item: { key, pineSource: text }, values, display, symbol: 'EURUSD' },
+      ]);
+      expect(p.workspaceScripts()).toMatchObject([{ key, pineSource: text, values, display }]);
+      expect(p.pendingScripts().size).toBe(0);
+      expect(p.scriptRuns()[0].result.title).not.toMatch(/retired|foreign/);
+      if (['rejected', 'connection', 'accepted'].includes(stage))
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+          stage === 'accepted' ? ['accepted', 'updated'] : ['accepted', 'updated', 'accepted'],
+        );
+    });
+
   it.each([
     'before paint',
     'during run',

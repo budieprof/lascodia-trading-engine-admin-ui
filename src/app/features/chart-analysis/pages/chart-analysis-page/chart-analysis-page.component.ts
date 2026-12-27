@@ -5606,12 +5606,14 @@ export class ChartAnalysisPageComponent {
     edit?: ChartScriptItem,
     pending?: Observable<SavedSource>,
   ): void {
-    const item = edit ?? restoredScriptItem(w, this.chartScripts.savedScripts());
+    const accepted = restoredScriptItem(w, this.chartScripts.savedScripts());
     const values = w.values ?? {};
     const reader = this.readability ? this.readerIdentity() : undefined;
     const held = this.pausedProperties?.get(w);
-    if (!edit && reader && held?.reader === reader && item.kind === 'strategy')
-      item.strategyProperties = held.properties;
+    if (reader && held?.reader === reader && accepted.kind === 'strategy')
+      accepted.strategyProperties = held.properties;
+    if (reader) (this.acceptedDefinition ??= new WeakMap()).set(w, { reader, item: accepted });
+    const item = edit ?? accepted;
     const update = edit ? this.updateRestoringScript(w, reader) : undefined;
     const refresh = !edit && this.savedRefresh?.has(w) ? savedIdOfKey(w.key) : null;
     const denied = reader && this.scriptDenial(item);
@@ -6750,15 +6752,15 @@ export class ChartAnalysisPageComponent {
     replacementKey: string;
   } | null>(null);
 
-  // A strategy returning from another series already owns its layout
-  // slot before its first result exists. placeRun can only see results.
-  private returningDefinition?: WeakMap<WorkspaceScript, { reader: string; item: ChartScriptItem }>;
+  // A loaded definition owns its layout slot before the first result
+  // exists. The pending run may already contain a proposed edit.
+  private acceptedDefinition?: WeakMap<WorkspaceScript, { reader: string; item: ChartScriptItem }>;
 
   // An accepted definition owns a layout slot even before its first
   // result. A pending editor proposal does not own that slot yet.
   private restoringDefinition(w: WorkspaceScript): ScriptDefinition | undefined {
     const pending = this.pendingScripts().get(w.key);
-    const prior = (!pending?.update && pending) || this.returningDefinition?.get(w);
+    const prior = (!pending?.update && pending) || this.acceptedDefinition?.get(w);
     if (prior?.reader)
       return {
         reader: prior.reader,
@@ -6832,6 +6834,7 @@ export class ChartAnalysisPageComponent {
       const latest = held && (held.access === this.scriptAccess() ? held.latest : null);
       const next = latest ? (refreshedItem(item, latest) ?? item) : item;
       const w = workspaceScriptOf({ item: next, values, display });
+      (this.acceptedDefinition ??= new WeakMap()).set(w, { reader, item: next });
       this.restoringScripts.update((rows) => [...rows.filter((row) => row.key !== item.key), w]);
       if (latest === null) {
         (this.savedRefresh ??= new WeakSet()).add(w);
@@ -6866,13 +6869,13 @@ export class ChartAnalysisPageComponent {
   }
 
   private pausedDefinition(key: string | null | undefined): WorkspaceScript | null {
-    if (!this.readability || !key || (!this.pausedScriptReader && !this.returningDefinition))
+    if (!this.readability || !key || (!this.pausedScriptReader && !this.acceptedDefinition))
       return null;
     const w = this.restoringScripts().find((w) => w.key === key);
     if (!w) return null;
     // The editor can submit between Return and the series watcher's
     // first run. Its target and inputs already belong to this layout.
-    const owner = this.returningDefinition?.get(w)?.reader ?? this.pausedScriptReader;
+    const owner = this.acceptedDefinition?.get(w)?.reader ?? this.pausedScriptReader;
     return owner && owner === this.readerIdentity() ? w : null;
   }
 
@@ -8028,7 +8031,7 @@ export class ChartAnalysisPageComponent {
     // symbol must never become the original chart's plots or report.
     const w = workspaceScriptOf({ item, values: row.values, display: row.display });
     this.holdStrategyProperties(w, item, reader);
-    (this.returningDefinition ??= new WeakMap()).set(w, { reader, item });
+    (this.acceptedDefinition ??= new WeakMap()).set(w, { reader, item });
     this.restoringScripts.update((rows) => [...rows.filter((s) => s.key !== w.key), w]);
     const pending = held?.latest === null ? this.pendingSavedSource(row.item) : undefined;
     return () => {
