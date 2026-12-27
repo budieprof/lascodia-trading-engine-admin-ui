@@ -74,6 +74,38 @@ describe('MarkInspectorComponent', () => {
     expect(inspect.mock.calls).toEqual([[second.id]]);
   });
 
+  it('refuses keyboard, clipboard and button actions after the rendered page has expired', () => {
+    const writeText = vi.fn();
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const rendered = { ...page, total: 60, lastPage: 1 };
+    const { fixture, inspector, button, buttons } = setup(true, rendered);
+    const called = vi.fn();
+    inspector.isolate.subscribe(called);
+    inspector.showAll.subscribe(called);
+    inspector.tradeDetail.subscribe(called);
+    inspector.focusMark.subscribe(called);
+    inspector.inspect.subscribe(called);
+    inspector.replayTrade.subscribe(called);
+    inspector.changePage.subscribe(called);
+    const current = vi.fn(() => false);
+    fixture.componentRef.setInput('currentPage', current);
+    fixture.componentRef.setInput('canInspect', () => true);
+    fixture.componentRef.setInput('canReplay', () => true);
+    fixture.detectChanges();
+    for (const control of buttons()) if (control.textContent?.trim() !== 'Close') control.click();
+    button('Focus #2').dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(current).toHaveBeenCalledWith(rendered);
+    expect(called).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
   it('offers replay only on eligible pinned rows and emits the exact mark id', () => {
     const { fixture, inspector, button } = setup();
     const replay = vi.fn();
@@ -206,6 +238,22 @@ describe('MarkInspectorComponent', () => {
     button('Show all 60').click();
     expect(focus).toHaveBeenCalledExactlyOnceWith('m17');
     expect(more).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it('never announces a previous page’s clipboard result after the pin changes', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const { fixture, root, button } = setup();
+    button('Copy ID').click();
+    fixture.componentRef.setInput('page', {
+      ...page,
+      rows: [{ ...row, id: 'entry:3', recordId: '3' }],
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(writeText.mock.calls).toEqual([['2']]);
+    expect(root.querySelector('[role=status]')?.textContent).toBe('');
   });
 
   it('copies just the record id and leaves the id readable on clipboard failure', async () => {

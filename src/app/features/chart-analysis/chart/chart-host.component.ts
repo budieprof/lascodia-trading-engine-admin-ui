@@ -11,7 +11,11 @@ import type { ReplayStatus } from '../replay/replay-status';
 import { CandleHighlight, candleIndex } from '../display/inspector/candle-highlight';
 import { markReplay } from '../replay/replay-selection';
 import type { ReplayTradeSelection } from '../replay/replay-navigation';
-import { isInspectable, type InspectorRecord } from '../display/inspector/inspector-model';
+import {
+  isInspectable,
+  type InspectorPage,
+  type InspectorRecord,
+} from '../display/inspector/inspector-model';
 import { MarkInspectorComponent } from '../display/inspector/mark-inspector.component';
 import type { Obstacle } from '../display/mark-model';
 import {
@@ -517,6 +521,7 @@ interface ExternalLineSeries {
         <app-mark-inspector
           [box]="inspection.box"
           [page]="inspection.page"
+          [currentPage]="currentInspectorPage"
           [pinned]="inspection.pinned"
           [filtered]="!!displayData()?.preferences?.strategyFilter?.ids?.length"
           (changePage)="layer.page($event)"
@@ -2243,10 +2248,11 @@ export class ChartHostComponent implements OnDestroy {
   }
 
   restoreMark(id: string | null): void {
-    const layer = this.readable();
-    layer?.close(false);
-    if (id && layer?.record(id)) layer.focus(id);
+    this.readable()?.restore(id);
   }
+
+  protected readonly currentInspectorPage = (page: InspectorPage) =>
+    this.readable()?.currentPage(page, this.displayData()) ?? false;
 
   /** Focus back on the chart (its keyboard group), e.g. when a side panel opened from it closes. */
   focusChart(): void {
@@ -2271,7 +2277,7 @@ export class ChartHostComponent implements OnDestroy {
   inspectFocusedMark(target: EventTarget | null): boolean {
     const layer = this.readable();
     if (!layer || !this.tradeInspector() || target !== this.container().nativeElement) return false;
-    const record = layer.focusedTrade();
+    const record = layer.focusedTrade(this.displayData());
     if (!record) return false;
     layer.close(false);
     this.inspectRecord.emit(record);
@@ -2287,8 +2293,9 @@ export class ChartHostComponent implements OnDestroy {
   /** P1-INSP: read the record before the popover closes (the Strategy Tester rows live on the open inspection). */
   protected openTradeInspector(layer: ChartDisplayLayer, id: string): void {
     const record = layer.record(id);
+    if (!this.tradeInspector() || !record || !isInspectable(record)) return;
     layer.close(false);
-    if (record) this.inspectRecord.emit(record);
+    this.inspectRecord.emit(record);
   }
 
   /** Show [fromMs, toMs] (UTC) because a linked chart moved there; not reported back. */
