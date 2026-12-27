@@ -85,6 +85,15 @@ export class ChartKeyboard {
     const d = this.deps;
     const p = d.page;
     const target = ev.target as HTMLElement | null;
+    const mod = ev.metaKey || ev.ctrlKey;
+    const paletteKey = mod && ev.shiftKey && ev.key.toLowerCase() === 'k';
+    // The document palette also listens for Ctrl/Cmd+K with Shift. When
+    // typing or using a chart control, leave this chord to that control
+    // without opening the shell's search behind it.
+    if (d.stepPane && paletteKey) {
+      ev.stopPropagation();
+      if (ev.defaultPrevented || ev.isComposing || ev.repeat) return;
+    }
     if (d.stepPane && target instanceof Element) {
       const control = target.closest(DISPLAY_CONTROLS);
       // The details and toolbar belong to the pane. F6 still steps to the next chart.
@@ -119,7 +128,6 @@ export class ChartKeyboard {
       return;
     }
 
-    const mod = ev.metaKey || ev.ctrlKey;
     if (
       ev.key === 'F6' &&
       !mod &&
@@ -161,10 +169,9 @@ export class ChartKeyboard {
       return;
     }
     // The chart's command palette (CC-I11): ⌘⇧K / Ctrl+Shift+K (⌘K alone is the console's page search).
-    if (mod && ev.shiftKey && ev.key.toLowerCase() === 'k') {
+    if (paletteKey) {
       ev.preventDefault();
-      // The console's palette listens on the document for ⌘K with or without Shift: not this one.
-      ev.stopPropagation();
+      if (!d.stepPane) ev.stopPropagation();
       p.paletteOpen.set(true);
       return;
     }
