@@ -4170,14 +4170,18 @@ export class ChartAnalysisPageComponent {
       this.candleAbort = new AbortController();
       this.candleRefusal.set(null);
     }
-    const current = () =>
+    const selected = () =>
       this.session.isCurrent(symbol, resolution) &&
       (!ticket || (requests!.isCurrent(ticket) && ticket.key === this.candleScope()));
     // Preserve even the argument list for the legacy feed.
-    const cancellation: [signal?: AbortSignal, current?: () => boolean] = this.candleAbort
-      ? [this.candleAbort.signal, () => current() && this.canReadCandles()]
-      : [];
+    const signal = this.candleAbort?.signal;
+    const cancellation = (valid: () => boolean): [signal?: AbortSignal, current?: () => boolean] =>
+      signal ? [signal, () => valid() && this.canReadCandles()] : [];
     this.session.beginLoad(symbol, resolution);
+    // Returning to held bars starts a new load even when the selection
+    // key matches. Only the hours lookup can outlive that replacement.
+    const load = this.session.requested;
+    const current = () => selected() && (!ticket || this.session.requested === load);
     // Drawings belong to a symbol AND timeframe, so the scope has to move with
     // the chart before any drawing is read or written.
     this.drawings.setScope(symbol, resolution);
@@ -4185,7 +4189,7 @@ export class ChartAnalysisPageComponent {
     // The symbol's session, which the day-based studies count trading days by, comes with every
     // session-grid load; the stored grid's candles carry none, so it is asked for once beside them.
     if (!isSessionResolution(resolution) && !parseSynthetic(symbol))
-      void this.feed.learnSession(symbol, ...cancellation);
+      void this.feed.learnSession(symbol, ...cancellation(selected));
     const now = Date.now();
     try {
       const { bars, synthetic } = await this.feed.getBars(
@@ -4194,7 +4198,7 @@ export class ChartAnalysisPageComponent {
         0,
         now,
         PAGE_BARS,
-        ...cancellation,
+        ...cancellation(current),
       );
       // Landing after a switch, these would go on screen under the next symbol's name.
       if (!current()) return;
@@ -6303,15 +6307,21 @@ export class ChartAnalysisPageComponent {
       this.pendingView = null;
       this.pendingViewFor = null;
       this.viewSnapshot.set(view);
-      if (switched) {
-        this.candleAbort?.abort();
-        this.candleRequests?.select(this.candleScope());
-        this.abortAllRuns('Returned from Focus.');
+      // The user can select the original series again before Return.
+      // Until that load succeeds, the previous candles are still visible.
+      if (switched || !sameSeries(this.barsFor(), series)) {
+        if (switched) {
+          this.candleAbort?.abort();
+          this.candleRequests?.select(this.candleScope());
+          this.abortAllRuns('Returned from Focus.');
+        }
         const allowed = restoreReader();
         if (allowed && resumeCandles()) {
           this.candleRefusal.set(null);
-          this.scriptRuns.set(runs);
-          this.relearnSession();
+          if (switched) {
+            this.scriptRuns.set(runs);
+            this.relearnSession();
+          }
           this.syntheticNote.set(note);
         } else {
           // A discarded snapshot must never leave the other symbol's
@@ -6329,8 +6339,10 @@ export class ChartAnalysisPageComponent {
           this.syntheticNote.set(null);
         }
         restoreTicks();
-        this.drawings.setScope(point.symbol, resolution);
-        resumeBook();
+        if (switched) {
+          this.drawings.setScope(point.symbol, resolution);
+          resumeBook();
+        }
       } else this.session.discardFocus();
       resumeEvents();
       resumeCompare();

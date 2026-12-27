@@ -1900,6 +1900,63 @@ describe('C26 main candle selection', () => {
       });
     });
 
+    describe.each(['symbol', 'interval'])('reselecting the original %s before Return', (change) => {
+      it.each(['failed', 'pending', 'denied', 'complete'])(
+        'checks the displayed series when the second load is %s',
+        async (outcome) => {
+          const { p, feed, pending } = controlled();
+          prepareFocus(p);
+          const resumeBook = vi.fn();
+          Object.assign(p, { tradeLayers: { holdForFocus: () => resumeBook } });
+          const tail = vi.fn<ChartSessionFeed['sessionTail']>().mockResolvedValue([]);
+          Object.assign(feed, { sessionTail: tail });
+          const series = { symbol: p.symbol(), resolution: p.resolution() };
+          const first = p.reload();
+          pending[0].resolve({ bars });
+          await first;
+          p.enterFocus();
+          if (change === 'symbol') p.symbol.set('USDJPY');
+          else p.resolution.set('120');
+          const other = p.reload();
+          pending[1].resolve({ bars: [{ ...bars[0], close: 100, high: 100 }] });
+          await other;
+          expect(p.session.bars().at(-1)?.close).toBe(100);
+
+          p.symbol.set(series.symbol);
+          p.resolution.set(series.resolution);
+          const again = p.reload();
+          const fresh = [{ ...bars[0], close: 4, high: 4 }];
+          if (outcome === 'complete') pending[2].resolve({ bars: fresh });
+          if (outcome === 'failed') pending[2].reject({ status: 500 });
+          if (outcome === 'denied') pending[2].reject({ status: 403 });
+          if (outcome !== 'pending') await again;
+          p.returnFromFocus();
+          expect(p.session.barsFor()).toEqual(series);
+          expect(p.loading()).toBe(false);
+          if (outcome === 'pending') {
+            expect(p.session.bars()).toBe(bars);
+            // Simulate a transport ignoring the abort with a matching key.
+            pending[2].resolve({ bars: fresh });
+            await again;
+          }
+          expect(feed.getBars).toHaveBeenCalledTimes(3);
+          expect(feed.learnSession).not.toHaveBeenCalled();
+          expect(tail).not.toHaveBeenCalled();
+          expect(resumeBook).not.toHaveBeenCalled();
+          expect(p['abortAllRuns']).not.toHaveBeenCalled();
+          if (outcome === 'denied') {
+            expect(p.session.bars()).toEqual([]);
+            expect(p.error()).toMatch(/reload/i);
+            expect(p['recoveryScope']()).toBeNull();
+          } else {
+            expect(p.session.bars()).toBe(outcome === 'complete' ? fresh : bars);
+            expect(p.error()).toBeNull();
+            expect(p['recoveryScope']()).toBe(p['candleScope']());
+          }
+        },
+      );
+    });
+
     describe.each(['120', '240'] as const)('delayed %s session', (resolution) => {
       it.each([false, true])(
         'keeps the price on the feed clock across Return (already open = %s)',
@@ -2049,6 +2106,32 @@ describe('C26 main candle selection', () => {
       };
       return { ...c, chartBars, answer };
     }
+
+    it('keeps the reselected symbol’s hours lookup but drops its pending candles on Return', async () => {
+      const { p, feed, pending, chartBars, answer } = await opened();
+      prepareFocus(p);
+      p.enterFocus();
+      p.symbol.set('USDJPY');
+      p.resolution.set('240');
+      const other = p.reload();
+      pending[1].resolve({ bars: [{ ...bars[0], close: 100, high: 100 }] });
+      await other;
+
+      p.symbol.set('EURUSD');
+      p.resolution.set('60');
+      const again = p.reload();
+      expect(chartBars).toHaveBeenCalledTimes(2);
+      p.returnFromFocus();
+      expect(p.session.bars()).toBe(bars);
+      expect(p.session.barsFor()).toEqual({ symbol: 'EURUSD', resolution: '60' });
+      expect(await answer(1)).toBe('America/New_York');
+      pending[2].reject({ status: 500 });
+      await again;
+      expect(p.error()).toBeNull();
+      expect(p.session.bars()).toBe(bars);
+      expect(feed.getBars).toHaveBeenCalledTimes(3);
+      expect(chartBars).toHaveBeenCalledTimes(2);
+    });
 
     it('asks again for the main symbol’s pending session, and keeps the loaded candles', async () => {
       const { p, account, feed, chartBars, answer } = await opened();
