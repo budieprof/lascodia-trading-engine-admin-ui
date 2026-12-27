@@ -94,6 +94,7 @@ export interface PendingScript {
 export interface ScriptEngineHost {
   /** C25 captures diagnostic bar and input metadata only with chart-readability enabled. */
   readonly diagnostics?: boolean;
+  readonly runReader?: () => string | null;
   /** The Pine runs on the chart — the engine lands, folds and retires runs here. */
   readonly scriptRuns: WritableSignal<ChartScriptRun[]>;
   readonly symbol: () => string;
@@ -333,6 +334,7 @@ export class ChartScriptEngine {
       // the engine's clock (the session grid's periods open and close at the engine's instants).
       // Both taken again for a retry after a busy refusal: it runs to the head, or on the bar
       // forming, then.
+      const reader = this.host.runReader?.();
       const head = this.host.replayActive() ? this.host.replayClosedHead() : null;
       until = head?.time ?? null;
       const liveBar = head
@@ -385,7 +387,15 @@ export class ChartScriptEngine {
                 item,
                 result,
                 values,
-                { symbol, resolution, requestedBars, basis, until, forming: liveBar !== null },
+                {
+                  symbol,
+                  resolution,
+                  requestedBars,
+                  basis,
+                  until,
+                  forming: liveBar !== null,
+                  reader,
+                },
                 replace,
                 update,
               );
@@ -456,6 +466,7 @@ export class ChartScriptEngine {
       until?: number | null;
       /** The run ended on the chart's forming bar (it was sent as `liveBar`): its last bar is unconfirmed (PC-I9). */
       forming?: boolean;
+      reader?: string | null;
     },
     replace: boolean,
     update: ScriptUpdate | undefined,
@@ -497,6 +508,7 @@ export class ChartScriptEngine {
       this.host.restoringScripts().find((w) => w.key === key)?.display;
     const entry: ChartScriptRun = {
       item,
+      ...(on.reader !== undefined ? { reader: on.reader } : {}),
       result,
       values: fitting,
       ...(this.host.diagnostics ? { landedInputs: fitting } : {}),

@@ -405,6 +405,8 @@ import { orderFlowCount } from '../../orderflow/orderflow.types';
 /** A Pine script's latest run on the chart. */
 export interface ChartScriptRun {
   item: ChartScriptItem;
+  /** Reader at request time. Kept in memory only for linked chart sharing. */
+  reader?: string | null;
   result: ChartScriptResult;
   /**
    * The input overrides the script runs with. Set from its Settings dialog at once, so while a
@@ -3334,7 +3336,16 @@ export class ChartAnalysisPageComponent {
           const last = p.bars.at(-1)?.time;
           if (last === undefined) continue;
           for (const s of p.scripts)
-            if (s.ranTo !== last && !sharedRun(main, s, p.symbol, p.resolution))
+            if (
+              s.ranTo !== last &&
+              !sharedRun(
+                main,
+                s,
+                p.symbol,
+                p.resolution,
+                this.readability ? this.split.currentReader() : undefined,
+              )
+            )
               this.linked.runPanelScript(p.id, s.item.key);
         }
       });
@@ -4625,6 +4636,7 @@ export class ChartAnalysisPageComponent {
         return page.replayingTrade;
       },
       diagnostics: this.readability,
+      runReader: this.readability ? () => this.secondaryReader() : undefined,
       get replayActive() {
         return page.replayActive;
       },
