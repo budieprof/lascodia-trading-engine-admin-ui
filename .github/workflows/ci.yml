@@ -118,7 +118,9 @@ jobs:
 
       - name: Run smoke tests
         # Every test except the five chart pictures, which the next job compares in the setting they were recorded in.
-        run: npm run e2e -- --grep-invert "Linux baseline" --shard=${{ matrix.shard }}/6
+        # Playwright prints the error texts and writes its report only when it ends, and a job cancelled at its limit
+        # loses both. So it stops by itself after 28 minutes, before that limit, and still fails.
+        run: npm run e2e -- --grep-invert "Linux baseline" --shard=${{ matrix.shard }}/6 --global-timeout=1680000
 
       - name: Upload Playwright report
         if: always()
@@ -128,12 +130,25 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
+      # Per failed attempt: the error text with the page's content, a screenshot, and the trace of the first retry.
+      - name: Upload errors and traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.shard }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
   chart-pictures:
     name: E2E (chart pictures)
     # As scripts/visual-linux.sh check --chart: the same image, config and Chromium flags. With the general config these
     # five frames failed in every CI run. Keep the image at the @playwright/test version of package-lock.json.
-    runs-on: ubuntu-24.04
-    container: mcr.microsoft.com/playwright:v1.66.0-noble
+    # arm64, because the pictures were recorded on it and their limit is zero; --ipc=host as in the script.
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --ipc=host
     timeout-minutes: 15
     needs: build-test
     steps:
