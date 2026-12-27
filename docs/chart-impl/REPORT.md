@@ -1,5 +1,53 @@
 # Chart integration handoff · 27 December 2026
 
+## Turn 75 · current candidate `31f863cf`
+
+**Done** · Seven code commits through `31f863cf876a4e7efa6a693ec828cf5b52af168d` on `origin/wip/feat/chart-readability`. Saved-script recovery now waits for a successful calculation before releasing paused plots and logs. Matching panes share the recovered result, including the first run of a restored layout. The [turn 74 operator review](OPERATOR.md#review-of-turn-74-27-december-2026) arrived during series-switch testing. Items 17 and 18 were implemented in order, then the series-switch work resumed. These changes use `chart-readability`. Flag defaults, styles, pricing, timestamps, Pine calculation rules and live order paths are unchanged.
+
+**Review and release dependencies** · The operator closed items 13–16 and accepted `6d606f0e`, `c08f01ec`, `1eea0dc1` and `0135839a`. The hold ends on `c64a50c5`, `72fcc499`, `3bf678a7`, `ea07006d`, `e08575b5` and the pair `10b175fe` with `b1ba3bc3`. Keep `29947306` with `eae20607`. Hold `cc795f0b`, `41642f78`, `bd092b21`, `e46a2dd4`, `6282a5e8` and `ca14cb9e` for review of turn 75 recovery. Items 17 and 18 add no further release hold. All seven changes below await review.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Keep saved rows paused through calculation](READY-C25-C39-retry-calculation.md) | `54b16819d40a3e75b4461b5f61a6a64eede0b8b6` | 949/949 in 4 files |
+| [Withhold unverified main plots and logs](READY-C25-C39-paused-plots.md) | `5e6f750d77b3311a4c524e9e1a2e3731fe144c01` | 956/956 in 4 files |
+| [Follow the main calculation across a later saved revision](READY-C25-C39-shared-save-order.md) | `da149c720a351ae8112d043d75b5ce50ac05c16e` | 474/474 in 3 files |
+| [Wait for the matching first layout result](READY-C25-C39-shared-pending-layout.md) | `c4110b395902a67c0910691818edade02d21bff5` | 930/930 in 4 files |
+| [17 · Follow successive saved revisions without reviving removed rows](READY-C25-C39-successive-saves.md) | `84ec9883be61d0d2af5de4ca812f3c6b1c7616fa` | 574/574 in 5 files |
+| [18 · Keep sharing, default input and deletion outcomes with the viewer](READY-C25-C39-write-outcomes.md) | `45f8184ce4f4bc1f201c1b0f692bd562e110e3d4` | 736/736 in 4 files |
+| [Retarget a verified Pine calculation after a series switch](READY-C25-C39-verified-series.md) | `31f863cf876a4e7efa6a693ec828cf5b52af168d` | 966/966 in 3 files |
+
+### Turn 75 reverse proof
+
+- `54b16819` · At `f4f75db9`, `chart-analysis-page.runs.spec.ts` failed 16/385 cases. The first failed calculation lost the pause, allowed scheduling the old row and could ignore Reload or a return to the original saved text.
+- `5e6f750d` · At `54b16819`, six of seven new cases failed in `chart-analysis-page.runs.spec.ts`. The chart could display an old result or logs after denial, regrant, read failure or reader change. A queued quiet run could execute stale text. The same run also identified the separate linked-pane race covered in the next increment.
+- `da149c72` · At `5e6f750d`, `chart-analysis-page.runs.spec.ts` failed 2/400 cases. A push just before the first result landed repeated the old calculation. One just after landing duplicated the new calculation.
+- `c4110b39` · At `da149c72`, `chart-analysis-page.runs.spec.ts` failed 9/409 cases. The matching pane started its own detail read before the layout had a result. That made two requests when the pair needed one.
+- `84ec9883` · At `c4110b39`, `chart-analysis-page.runs.spec.ts` failed 6/427 cases with the original viewer retained across calculations. The lost third revision, repeated echo, missed revert, two input changes and re-addition are covered. Both orders of the responses now keep the newest applicable revision.
+- `45f8184c` · At `84ec9883`, `chart-script.service.spec.ts` failed 15/134, `script-settings.spec.ts` failed 2/31 and `chart-analysis-page.runs.spec.ts` failed 4/433. Sent writes lost their true outcomes, Settings lost feedback and the page could apply a late deletion to a different viewer.
+- `31f863cf` · At `c4110b39`, `chart-analysis-page.runs.spec.ts` failed 8/423 cases before the series change. The old request survived a switch on both main and layout rows. A further immediate-result check failed 1/425 during development because the older row ran again after synchronous success.
+
+### Turn 75 checks
+
+**1,346/1,346 passed** in nine distinct files at their latest tested revisions. Counts per increment overlap. Eight unit files passed 1,208 cases and the jsdom component file passed 138. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the operator’s 23:58 rule. The component file also used `--config vitest.components.config.mts`. Both app and spec `tsc --noEmit` checks passed before each code commit.
+
+| Spec | Runner | Passed |
+| --- | --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | Unit | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | Unit | 447 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | Unit | 449 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | Unit | 70 |
+| `src/app/features/chart-analysis/scripts/chart-script.service.spec.ts` | Unit | 134 |
+| `src/app/features/chart-analysis/scripts/script-editor-panel.component.spec.ts` | jsdom component | 138 |
+| `src/app/features/chart-analysis/scripts/script-settings.spec.ts` | Unit | 31 |
+| `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | Unit | 4 |
+| `src/app/features/chart-analysis/workspace/workspace-state.spec.ts` | Unit | 26 |
+
+**Measurements** · In mocked tests, a failed calculation allowed zero quiet runs of the old source. One accepted retry produced one fresh calculation. Matching main and linked layout rows used one detail read and one calculation. Changing the linked series or inputs allowed one independent run. Successive revisions ran the newest text once in both reply orders. Removed and re-added rows accepted zero late updates. Losing operator access during the default-input read sent zero writes. Losing it during the conflict read sent zero retries. The original viewer received the real success or refusal from each sent action. Symbol and interval switches reused the verified source without another detail read.
+
+**Combined run** · Carry [turn 74 checks](#turn-74-checks) and prior filters forward, including the U185 replay-source guard. Use only the mocked engine with the display request guard. Fail the first calculation after a grant, then Reload and push a later saved version. Check plots, inputs, logs and linked rows before and after the result. Switch symbols and intervals during calculation and return to the first symbol. Exercise both orders of consecutive saves, changing inputs and removing and re-adding a script during a read. For sharing, defaults and deletion, revoke operator access before and after each write, between conflict attempts and while changing viewer or organisation. Verify the list, feedback, revisions and exact request counts. Include flag-off behavior.
+
+**Outstanding** · The integrator owns combined build, browser, visual, accessibility and performance evidence. No new measurements of those gates here. The operator owns review and shipping.
+
 ## Turn 74 · current candidate `ca14cb9e`
 
 **Done** · Eight changes through `ca14cb9eded7414219d754ae5526036d799e440e` on `origin/wip/feat/chart-readability`. The first three cover saved-script notifications during recovery, the first pending layout calculation and immediate removal of denied linked results. The next four address [operator items 13–16](OPERATOR.md#review-of-turn-73-27-december-2026) in order. The last change prevents a linked pane from displaying a pre-grant main result. All use `chart-readability`. No flag defaults, styles, price or time calculations, Pine calculations, order quotes, tickets, ladders or order lines changed.
