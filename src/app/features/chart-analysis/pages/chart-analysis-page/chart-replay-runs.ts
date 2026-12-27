@@ -1,22 +1,13 @@
 import type { ScriptInputValues } from '@core/api/scripting.types';
 import { sameInputValues } from '@features/scripting/pine/pine-inputs';
 import type { PineRunRequest } from '@shared/pine-chart/model/pine-outputs.types';
+import { canStepSource } from '@shared/pine-chart/replay/replay-source';
 import type { ChartScriptItem } from '../../scripts/chart-script.service';
 import { runTimeframeFor } from '../../scripts/chart-script.model';
 import { barCloseMs, sameSeries, type LiveRerunScheduler } from '../../scripts/live-bar';
 import type { ChartScriptRun } from './chart-analysis-page.component';
 import { MAX_SCRIPT_BARS } from './chart-page.config';
 import type { RunOutcome, ScriptEngineHost } from './chart-script-engine';
-
-/** Session steps can read the final close of another series' unfinished
- * period, even without lookahead. Scan the raw source conservatively:
- * comments and strings can cost a full run, never a missed request.
- * Imported code and the engine's source for a run by id are unknown. */
-function canStepSource(item: ChartScriptItem): boolean {
-  const source = item.pineSource;
-  if (item.strategyId !== undefined || !source?.trim()) return false;
-  return !/\b(?:request|security|import)\b/.test(source);
-}
 
 /** What Bar Replay's script runs read on the chart page (a part of the engine's host, by the page's names). */
 export type ReplayRunsHost = Pick<

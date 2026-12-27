@@ -22,6 +22,113 @@ function fixtureSession(n = 120) {
   return { run, api, spy, session: new ReplaySession(api) };
 }
 
+describe('Pine preview replay in the editor and analysis monitors', () => {
+  const refusal =
+    'Replay is off for scripts that load other data, because the steps could show later prices. Run the script in full instead.';
+  const crossSymbol = 'plot(request.security("GBPUSD", "60", close))';
+  const blocked = [
+    ['another symbol', { source: crossSymbol }],
+    ['library', { source: 'import author/library/1 as lib\nplot(lib.value())' }],
+    ['unknown source', { source: undefined }],
+    ['blank', { source: '  ' }],
+    ['by id', { strategyId: 17 }],
+    ['raw comment', { source: '// request\nplot(close)' }],
+    ['raw string', { source: 'indicator("security")\nplot(close)' }],
+  ] as const;
+
+  it.each(blocked)('refuses to start, play or step with %s', async (_, overrides) => {
+    const { session, spy } = fixtureSession();
+    await session.start({ ...request, ...overrides }, 12, decl);
+    session.play();
+    expect.soft(await session.step(1)).toBe(false);
+    await flush();
+    expect.soft(spy.startReplay).not.toHaveBeenCalled();
+    expect.soft(spy.stepReplay).not.toHaveBeenCalled();
+    expect.soft(spy.stopReplay).not.toHaveBeenCalled();
+    expect.soft(session.error()).toBe(refusal);
+    expect.soft(session.data()).toBeNull();
+    session.stop();
+  });
+
+  it.each(blocked)(
+    'refuses a replay bookmark with %s before opening a session',
+    async (_, overrides) => {
+      const { session, spy } = fixtureSession();
+      await session.resume(
+        { version: 1, start: 5, bar: 12, fingerprint: 'a'.repeat(64) },
+        { ...request, ...overrides },
+        decl,
+      );
+      expect.soft(spy.startReplay).not.toHaveBeenCalled();
+      expect.soft(spy.stepReplay).not.toHaveBeenCalled();
+      expect.soft(spy.stopReplay).not.toHaveBeenCalled();
+      expect(session.error()).toBe(refusal);
+      expect(session.data()).toBeNull();
+    },
+  );
+
+  it.each(['playing', 'starting', 'stepping'])(
+    'withdraws an old preview locally when the request changes while %s',
+    async (phase) => {
+      const { session, spy } = fixtureSession();
+      const opening = session.start(request, 5, decl);
+      if (phase !== 'starting') await opening;
+      if (phase === 'playing') session.play();
+      const frame = phase === 'stepping' ? session.step(1) : null;
+      expect(session.checkSource({ ...request, source: crossSymbol })).toBe(false);
+      await opening;
+      await frame;
+      await flush();
+      expect(session.blocked()).toBe(true);
+      expect(session.error()).toBe(refusal);
+      expect(session.active).toBe(false);
+      expect(session.data()).toBeNull();
+      expect(session.barIndex()).toBeNull();
+      expect(await session.step(1)).toBe(false);
+      expect(spy.startReplay).toHaveBeenCalledOnce();
+      expect(spy.stepReplay).toHaveBeenCalledTimes(phase === 'stepping' ? 1 : 0);
+      expect(spy.stopReplay).not.toHaveBeenCalled();
+      expect(session.checkSource(request)).toBe(true);
+      expect(session.blocked()).toBe(false);
+      expect(session.error()).toBeNull();
+      expect(session.status()).toBe('idle');
+      expect(spy.stopReplay).not.toHaveBeenCalled();
+      await session.start(request, 5, decl);
+      expect(spy.stopReplay).toHaveBeenCalledExactlyOnceWith('fixture-1');
+      expect(await session.step(1)).toBe(true);
+      session.stop();
+    },
+  );
+
+  it('releases a retired session only on the transport that opened it', async () => {
+    const original = fixtureSession();
+    const replacement = fixtureSession();
+    let transport = original.api;
+    const session = new ReplaySession(() => transport);
+    await session.start(request, 5, decl);
+    transport = replacement.api;
+    session.checkSource(null);
+    expect(original.spy.stopReplay).not.toHaveBeenCalled();
+    expect(replacement.spy.stopReplay).not.toHaveBeenCalled();
+    await session.start(request, 6, decl);
+    expect(original.spy.stopReplay).toHaveBeenCalledExactlyOnceWith('fixture-1');
+    expect(replacement.spy.stopReplay).not.toHaveBeenCalled();
+    session.stop();
+    expect(replacement.spy.stopReplay).toHaveBeenCalledExactlyOnceWith('fixture-1');
+  });
+
+  it('leaves ordinary indicator steps available', async () => {
+    const { session, spy } = fixtureSession();
+    await session.start({ ...request, source: 'indicator("Test")\nplot(close)' }, 5, null);
+    expect(await session.step(5)).toBe(true);
+    expect(spy.startReplay).toHaveBeenCalledOnce();
+    expect(spy.stepReplay).toHaveBeenCalledOnce();
+    expect(session.barIndex()).toBe(10);
+    expect(session.error()).toBeNull();
+    session.stop();
+  });
+});
+
 describe('ReplaySession', () => {
   it('starts at a bar with a snapshot of every bar up to it', async () => {
     const { session, spy } = fixtureSession();

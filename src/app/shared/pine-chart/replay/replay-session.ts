@@ -5,6 +5,7 @@ import { ApiError } from '@core/api/api.types';
 import { formatUnits } from '../core/quantity';
 import type { PineChartData } from '../model/chart-data';
 import { mergeOutputs } from '../model/merge-outputs';
+import { canStepSource, REPLAY_SOURCE_REFUSAL } from './replay-source';
 import type {
   PineBar,
   PineDeclaration,
@@ -22,6 +23,9 @@ export interface ReplayApi {
   stepReplay(sessionId: string, request: PineReplayStepRequest): Observable<PineReplayFrame>;
   stopReplay(sessionId: string): Observable<unknown>;
 }
+
+/** A preview can change its transport between runs. An id is local to its API. */
+type OpenReplay = { id: string; api: ReplayApi };
 
 export type ReplayStatus =
   'idle' | 'starting' | 'ready' | 'stepping' | 'playing' | 'ended' | 'error';
@@ -77,6 +81,7 @@ export class ReplaySession {
   private resumed = false;
 
   readonly status = signal<ReplayStatus>('idle');
+  readonly blocked = signal(false);
   readonly error = signal<string | null>(null);
   /** Accumulated chart input (null when no session). */
   readonly data = signal<PineChartData | null>(null);
@@ -87,7 +92,10 @@ export class ReplaySession {
   /** Bars per second while playing. */
   readonly speed = signal<number>(2);
 
-  private sessionId: string | null = null;
+  private opened: OpenReplay | null = null;
+  /** A refusal makes no API call. Dispose prior sessions on Stop, teardown
+   * or the next permitted replay, including an open that answered late. */
+  private retired: OpenReplay[] | null = null;
   private timer: unknown = null;
   private busy = false;
   /** Bumped by stop()/start() so late responses of an abandoned session are ignored. */
@@ -102,12 +110,26 @@ export class ReplaySession {
     this.apiOf = typeof api === 'function' ? api : () => api;
   }
 
-  private get api(): ReplayApi {
-    return this.apiOf();
+  get active(): boolean {
+    return this.opened !== null;
   }
 
-  get active(): boolean {
-    return this.sessionId !== null;
+  /** Both the editor and monitors can replace the request during playback. */
+  checkSource(request: PineRunRequest | null): boolean {
+    if (canStepSource({ pineSource: request?.source, strategyId: request?.strategyId })) {
+      if (this.blocked()) {
+        this.blocked.set(false);
+        this.error.set(null);
+        this.status.set('idle');
+      }
+      return true;
+    }
+    this.retired ??= [];
+    this.clearSession();
+    this.blocked.set(true);
+    this.error.set(REPLAY_SOURCE_REFUSAL);
+    this.status.set('error');
+    return false;
   }
 
   async start(
@@ -115,20 +137,23 @@ export class ReplaySession {
     startBar: number,
     declaration: PineDeclaration | null,
   ): Promise<void> {
+    if (!this.checkSource(request)) return;
     this.stop();
     const gen = ++this.generation;
     this.status.set('starting');
     this.error.set(null);
     this.startBar.set(startBar);
     try {
+      const api = this.apiOf();
       const res = await firstValueFrom(
-        this.api.startReplay({ ...request, startBar: Math.max(0, Math.trunc(startBar)) }),
+        api.startReplay({ ...request, startBar: Math.max(0, Math.trunc(startBar)) }),
       );
+      const opened = { api, id: res.sessionId };
       if (gen !== this.generation) {
-        this.api.stopReplay(res.sessionId).subscribe({ error: () => undefined });
+        this.release(opened);
         return;
       }
-      this.sessionId = res.sessionId;
+      this.opened = opened;
       this.identity = JSON.stringify([res.fingerprint, request, declaration]);
       const f = res.frame;
       this.data.set({
@@ -148,15 +173,15 @@ export class ReplaySession {
 
   /** Steps `bars` bars; resolves false when the replay reached the end or failed. */
   async step(bars: number): Promise<boolean> {
-    if (!this.sessionId || this.busy) return false;
-    const id = this.sessionId;
+    if (!this.opened || this.busy) return false;
+    const { api, id } = this.opened;
     const gen = this.generation;
     const playing = this.status() === 'playing';
     this.busy = true;
     if (!playing) this.status.set('stepping');
     try {
       const frame = await firstValueFrom(
-        this.api.stepReplay(id, { bars: Math.max(1, Math.min(500, Math.trunc(bars))) }),
+        api.stepReplay(id, { bars: Math.max(1, Math.min(500, Math.trunc(bars))) }),
       );
       if (gen !== this.generation) return false;
       if (frame.bars.length === 0) {
@@ -186,7 +211,7 @@ export class ReplaySession {
   }
 
   play(): void {
-    if (!this.sessionId || this.status() === 'playing') return;
+    if (!this.opened || this.status() === 'playing') return;
     if (this.status() === 'ended' || this.status() === 'error') return;
     this.status.set('playing');
     this.schedule(0);
@@ -254,7 +279,7 @@ export class ReplaySession {
     request: PineRunRequest,
     decl: PineDeclaration | null,
   ): Promise<void> {
-    if (this.resumed || this.busy) return;
+    if (!this.checkSource(request) || this.resumed || this.busy) return;
     this.resumed = true;
     let gen = this.generation;
     try {
@@ -297,13 +322,26 @@ export class ReplaySession {
 
   /** Ends the session (DELETE) and clears the replayed data. */
   stop(): void {
+    const retired = this.retired;
+    this.retired = null;
+    if (retired) for (const opened of retired) this.release(opened);
+    this.blocked.set(false);
+    this.clearSession();
+  }
+
+  private release(opened: OpenReplay): void {
+    if (this.retired) this.retired.push(opened);
+    else opened.api.stopReplay(opened.id).subscribe({ error: () => undefined });
+  }
+
+  private clearSession(): void {
     this.generation++;
     this.clearTimer();
     this.busy = false;
-    const id = this.sessionId;
-    this.sessionId = null;
+    const opened = this.opened;
+    this.opened = null;
     this.identity = '';
-    if (id) this.api.stopReplay(id).subscribe({ error: () => undefined });
+    if (opened) this.release(opened);
     this.data.set(null);
     this.barIndex.set(null);
     this.position.set(null);
@@ -330,7 +368,7 @@ export class ReplaySession {
   private fail(e: unknown): void {
     this.status.set('error');
     this.error.set(replayErrorMessage(e));
-    if (isExpired(e)) this.sessionId = null;
+    if (isExpired(e)) this.opened = null;
   }
 }
 

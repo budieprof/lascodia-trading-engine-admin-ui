@@ -28,108 +28,112 @@ import { REPLAY_SPEEDS, ReplaySession, replayPositionText, type ReplayApi } from
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [SelectValueDirective],
   template: `
-    <label class="start">
-      Bookmark
-      <input
-        type="text"
-        placeholder="Paste bookmark"
-        [value]="mark()"
-        (input)="mark.set($any($event.target).value)"
-        (focus)="$any($event.target).select()"
-      />
-    </label>
-    <button type="button" (click)="capture()" [disabled]="!canStep()">Get bookmark</button>
-    <button type="button" (click)="restore()" [disabled]="!mark() || !request()">Resume</button>
-    <span role="status">{{ notice() }}</span>
-    @switch (mode()) {
-      @case ('off') {
-        <button
-          type="button"
-          class="primary"
-          (click)="arm()"
-          [disabled]="!request()"
-          title="Replay the script bar by bar from a bar you pick"
-        >
-          ⏪ Bar Replay
-        </button>
-      }
-      @case ('armed') {
-        <span class="hint">Click a bar on the chart to start, or</span>
-        <label class="start">
-          start at bar
-          <input
-            type="number"
-            min="0"
-            [value]="typedStart() ?? ''"
-            (input)="typedStart.set(+$any($event.target).value)"
-            aria-label="Start bar"
-          />
-        </label>
-        <button type="button" (click)="startAt(typedStart())" [disabled]="typedStart() === null">
-          Start
-        </button>
-        <button type="button" (click)="disarm()">Cancel</button>
-      }
-      @default {
-        <span class="hint" role="status" aria-live="polite">{{ session.describeBar() }}</span>
-        @if (session.status() === 'playing') {
-          <button type="button" class="primary" (click)="session.pause()" title="Pause">
-            ❚❚ Pause
-          </button>
-        } @else {
+    @if (session.blocked()) {
+      <span class="hint" role="status">{{ session.error() }}</span>
+    } @else {
+      <label class="start">
+        Bookmark
+        <input
+          type="text"
+          placeholder="Paste bookmark"
+          [value]="mark()"
+          (input)="mark.set($any($event.target).value)"
+          (focus)="$any($event.target).select()"
+        />
+      </label>
+      <button type="button" (click)="capture()" [disabled]="!canStep()">Get bookmark</button>
+      <button type="button" (click)="restore()" [disabled]="!mark() || !request()">Resume</button>
+      <span role="status">{{ notice() }}</span>
+      @switch (mode()) {
+        @case ('off') {
           <button
             type="button"
             class="primary"
-            (click)="session.play()"
-            [disabled]="!canStep()"
-            title="Play"
+            (click)="arm()"
+            [disabled]="!request()"
+            title="Replay the script bar by bar from a bar you pick"
           >
-            ▶ Play
+            ⏪ Bar Replay
           </button>
         }
-        @for (n of stepSizes; track n) {
-          <button
-            type="button"
-            (click)="session.step(n)"
-            [disabled]="!canStep() || session.status() === 'playing'"
-            [title]="'Step ' + n + ' bar' + (n > 1 ? 's' : '')"
-          >
-            +{{ n }}
+        @case ('armed') {
+          <span class="hint">Click a bar on the chart to start, or</span>
+          <label class="start">
+            start at bar
+            <input
+              type="number"
+              min="0"
+              [value]="typedStart() ?? ''"
+              (input)="typedStart.set(+$any($event.target).value)"
+              aria-label="Start bar"
+            />
+          </label>
+          <button type="button" (click)="startAt(typedStart())" [disabled]="typedStart() === null">
+            Start
+          </button>
+          <button type="button" (click)="disarm()">Cancel</button>
+        }
+        @default {
+          <span class="hint" role="status" aria-live="polite">{{ session.describeBar() }}</span>
+          @if (session.status() === 'playing') {
+            <button type="button" class="primary" (click)="session.pause()" title="Pause">
+              ❚❚ Pause
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="primary"
+              (click)="session.play()"
+              [disabled]="!canStep()"
+              title="Play"
+            >
+              ▶ Play
+            </button>
+          }
+          @for (n of stepSizes; track n) {
+            <button
+              type="button"
+              (click)="session.step(n)"
+              [disabled]="!canStep() || session.status() === 'playing'"
+              [title]="'Step ' + n + ' bar' + (n > 1 ? 's' : '')"
+            >
+              +{{ n }}
+            </button>
+          }
+          <label class="speed">
+            <select
+              [appSelectValue]="session.speed()"
+              (change)="session.setSpeed(+$any($event.target).value)"
+              aria-label="Replay speed"
+            >
+              @for (s of speeds; track s) {
+                <option [value]="s">{{ s }} bar/s</option>
+              }
+            </select>
+          </label>
+          <span class="state">
+            @switch (session.status()) {
+              @case ('starting') {
+                Starting at bar {{ session.startBar() }}…
+              }
+              @case ('ended') {
+                End of data · bar {{ session.barIndex() }}
+              }
+              @case ('error') {
+                <span class="err">{{ session.error() }}</span>
+              }
+              @default {
+                Bar {{ session.barIndex() }}
+              }
+            }
+            @if (positionText(); as pos) {
+              <span class="position" title="Strategy position after this bar">· {{ pos }}</span>
+            }
+          </span>
+          <button type="button" (click)="stop()" title="Stop the replay and return to the full run">
+            ■ Stop
           </button>
         }
-        <label class="speed">
-          <select
-            [appSelectValue]="session.speed()"
-            (change)="session.setSpeed(+$any($event.target).value)"
-            aria-label="Replay speed"
-          >
-            @for (s of speeds; track s) {
-              <option [value]="s">{{ s }} bar/s</option>
-            }
-          </select>
-        </label>
-        <span class="state">
-          @switch (session.status()) {
-            @case ('starting') {
-              Starting at bar {{ session.startBar() }}…
-            }
-            @case ('ended') {
-              End of data · bar {{ session.barIndex() }}
-            }
-            @case ('error') {
-              <span class="err">{{ session.error() }}</span>
-            }
-            @default {
-              Bar {{ session.barIndex() }}
-            }
-          }
-          @if (positionText(); as pos) {
-            <span class="position" title="Strategy position after this bar">· {{ pos }}</span>
-          }
-        </span>
-        <button type="button" (click)="stop()" title="Stop the replay and return to the full run">
-          ■ Stop
-        </button>
       }
     }
   `,
@@ -242,6 +246,12 @@ export class PineReplayComponent implements OnDestroy {
   constructor() {
     this.session = new ReplaySession(() => this.api() ?? this.service);
     effect(() => {
+      const request = this.request();
+      untracked(() => {
+        if (!this.session.checkSource(request) && this.armed()) this.disarm();
+      });
+    });
+    effect(() => {
       const data = this.session.data();
       untracked(() => this.dataChange.emit(data));
     });
@@ -263,7 +273,7 @@ export class PineReplayComponent implements OnDestroy {
   }
 
   arm(): void {
-    if (!this.request()) return;
+    if (!this.request() || this.session.blocked()) return;
     this.armed.set(true);
     this.armedChange.emit(true);
   }

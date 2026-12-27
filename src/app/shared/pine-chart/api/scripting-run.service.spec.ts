@@ -149,6 +149,29 @@ describe('ScriptingRunService', () => {
     expect((err as ScriptingApiError).httpStatus).toBe(502);
   });
 
+  it('keeps the full preview available after refusing another symbol in replay', async () => {
+    const { http, api } = setup({
+      post: () => ok({ bars: [{ t: 1, o: 1, h: 2, l: 0, c: 1.5, v: 10 }] }),
+    });
+    const session = new ReplaySession(api);
+    const request = {
+      source: 'plot(request.security("USDJPY", "60", close))',
+      symbol: 'EURUSD',
+      timeframe: '60',
+    };
+    await session.start(request, 0, null);
+    expect(await session.step(1)).toBe(false);
+    expect(http.post).not.toHaveBeenCalled();
+    expect(http.delete).not.toHaveBeenCalled();
+    const run = await firstValueFrom(api.run(request));
+    expect(run.bars[0].c).toBe(1.5);
+    expect(http.post).toHaveBeenCalledExactlyOnceWith(
+      `${BASE}/scripting/run`,
+      { ...request, theme: 'light' },
+      expect.anything(),
+    );
+  });
+
   it('drives a replay session over §5: start, step (clamped), stop', async () => {
     const { http, api } = setup({
       post: (url, body) => {
