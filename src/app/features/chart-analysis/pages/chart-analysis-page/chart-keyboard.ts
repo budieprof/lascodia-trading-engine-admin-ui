@@ -149,6 +149,7 @@ export class ChartKeyboard {
       )
         return;
       // The toolbar keeps the keys of its menus. While one is open, its button leaves only Escape and the palette.
+      // Display controls inside the toolbar (Chart overlays, More) were settled above: Escape and the four shortcuts.
       if (target.closest(TOOLBAR)) {
         if (target.closest(TOOLBAR_POPUPS)) return;
         if (

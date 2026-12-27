@@ -2245,9 +2245,9 @@ test('readability C11 toolbar buttons give Escape to their open menu, then to th
   expect(before).toHaveLength(1);
   const toolbar = page.locator('app-chart-analysis-page header.toolbar');
   const popup = toolbar.locator('.menu, .tb-menu, .layout-menu');
-  const triggers = ['Symbol EURUSD', 'Interval 1h', 'Candles', 'Indicator templates', 'Chart overlays', 'Alert',
+  const triggers = ['Symbol EURUSD', 'Interval 1h', 'Indicator templates', 'Chart overlays', 'Alert',
     'Undo history', 'Select layout'].map(name => [name, toolbar.getByRole('button', { name, exact: true })] as const);
-  for (const [name, trigger] of [...triggers, ['Saved layouts', toolbar.locator('.tb-layout-name')] as const]) {
+  const escapes = async (name: string, trigger: Locator) => {
     await select();
     await trigger.click();
     await expect(popup.first(), name).toBeVisible();
@@ -2261,7 +2261,15 @@ test('readability C11 toolbar buttons give Escape to their open menu, then to th
     expect(await drawings(), name).toEqual({ raw: before, id: 'line-0' });
     await page.keyboard.press('Escape');
     expect((await drawings()).id, name).toBeNull();
-  }
+  };
+  for (const [name, trigger] of triggers) await escapes(name, trigger);
+  // Its menu holds a button with the same name.
+  await escapes('Candles', toolbar.getByTestId('style-button'));
+  await escapes('Saved layouts', toolbar.locator('.tb-layout-name'));
+  // More only exists where the toolbar is narrow.
+  await page.setViewportSize({ width: 800, height: 900 });
+  await escapes('More', toolbar.getByRole('button', { name: 'More', exact: true }));
+  await page.setViewportSize({ width: 1920, height: 1080 });
   // A plain button: Delete leaves the drawing, copy and paste add one, undo takes it back.
   const count = async () => (await drawings()).raw.length;
   await select();
