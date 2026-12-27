@@ -1,6 +1,52 @@
 # Chart integration handoff · 27 December 2026
 
-## C39 and C40 chart exports · current candidate `f774d3ff`
+## C39 candle recovery · current candidate `9dd1f480`
+
+Pushed `9dd1f480d67f126e9bf6dd7d0041c9713a28ed3c` to `origin/wip/feat/chart-readability` after `fd41ebcf`. See [READY-C39-candles.md](READY-C39-candles.md). The operator controls `chart-readability`. No flag edits, live order handler, alert, HEAP, P2, engine, style or picture changes.
+
+### C39 candle recovery checks
+
+| Commit | Finding and regression | Evidence before the fix |
+| --- | --- | --- |
+| `e124de9f` | History ownership · `leaves the next main load busy even on a refresh of the same series`, `drops a page after a change of %s before effects flush` | On `fd41ebcf`, 9 failed and 1 passed in the initial recovery harness. The old page could release the new load, prepend to another account or shift replay after a switch. One failure covered the missing cancellation method. |
+| `63b71178` | Hidden tab and reconnect · `supersedes a pre-gap session poll and shares the fresh read with the minute timer`, `invalidates pending reads before the settle interval on hide and reconnect` | On `e124de9f`, 17/28 recovery, 2/34 feed and 1/8 catch-up cases failed. A reconnect reused the first session read, a superseded M1 subscription stayed active and the calendar could change after cancellation. |
+| `3606216a` | Access · `blocks review after a current %s denial through retry until fresh bars arrive`, `keeps a stored refusal for the active history page and M1 poll %j` | On `63b71178`, 4/38 feed and 5/22 route cases failed. Three route cases reached a stale reader or an unhandled refusal. Two covered missing revoke and Focus callbacks. Authentication and permission checks on delivery and retry also pass. |
+| `fb5614d8` | Late ticks · `rejects an older push before a clock fallback can promote it to now, preserving the order quote boundary`, `does not widen an expired session during rollover` | On `3606216a`, 6/36 recovery and 3/11 live cases failed. An older tick could change the latest wick, a synthetic leg or the age and source. The tests pin the existing order quote and flag-off behavior. |
+| `b48482f0` | Minute rows · `counts each closed M1 instant once and keeps recorded volume and spread on recovery`, `replaces closed tick-built minutes exactly and rejects subsequent prints from those minutes` | On `fb5614d8`, 6/44 feed and 3/40 recovery cases failed. Duplicates inflated volume, conflicting rows were accepted and an old print could win over a closed minute. |
+| `b1516ce4` | Mocked journey · `readability C39 a history refusal retires export without changing candles, Pine or exposure` | Written for the combined gate. The earlier access reversals cover the model. No browser run here. |
+| `0569315b` | Shared cache · `checks current selection before %s cache writes even before the abort effect runs`, `does not cache a resolved historical page for a different selection` | On `b1516ce4`, 4/49 feed cases failed. The old metadata, tail and history answers reached the feed before cancellation. The new cases keep the signal unaborted while changing the selection. |
+| `9dd1f480` | Session close · `replaces a pre-gap session close on wake and keeps a print arriving during recovery` | On `0569315b`, 1/42 recovery cases failed. A five-minute-old print beat the returned close. The new check also keeps a 53-second-old print and a tick arriving during recovery. |
+
+**303/303 targeted default unit cases passed** across 19 files. Each run used `LASCODIA_HEAVY_HELD=1 npm test -- <one file>` separately. Totals exclude repeats and runs before the fixes. Scoped two-pass `npm run format`, parsing 13 changed TypeScript files and `git diff --check` passed. Parsing does not establish type correctness.
+
+| Spec under `src/app/features/chart-analysis/` | Passed |
+| --- | ---: |
+| `pages/chart-analysis-page/chart-candle-recovery.spec.ts` | 42 |
+| `pages/chart-analysis-page/chart-analysis-page.history.spec.ts` | 4 |
+| `pages/chart-analysis-page/chart-session-store.spec.ts` | 9 |
+| `pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | 24 |
+| `pages/chart-analysis-page/chart-analysis-page.live.spec.ts` | 11 |
+| `pages/chart-analysis-page/chart-analysis-page.quote-age.spec.ts` | 4 |
+| `pages/chart-analysis-page/chart-catch-up.spec.ts` | 8 |
+| `datafeed/candle-feed.spec.ts` | 49 |
+| `datafeed/aggregate.spec.ts` | 10 |
+| `datafeed/forming-bar.spec.ts` | 15 |
+| `datafeed/fx-golden.spec.ts` | 7 |
+| `datafeed/session-bars.spec.ts` | 32 |
+| `datafeed/live-tick.spec.ts` | 7 |
+| `datafeed/live-tick.wick.spec.ts` | 7 |
+| `datafeed/feed-age.spec.ts` | 9 |
+| `datafeed/quality/request-sequencer.spec.ts` | 15 |
+| `compare/synthetic.spec.ts` | 7 |
+| `chart/export/export-access.spec.ts` | 14 |
+| `chart/export/export-review.spec.ts` | 29 |
+
+**Combined gate** · Include the 19 default files above, `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.routing.component.spec.ts`, `src/app/features/chart-analysis/chart/chart-host.component.spec.ts` and the [C40 export checks](#c40-export-checks) with the earlier filters.
+
+- With the isolated mocked `playwright.chart.config.ts` include `e2e/chart-matrix.spec.ts -g 'readability C39|readability C40|readability C24'` and `e2e/order-safety.spec.ts -g 'chart readability order safety'`. The new test permits exactly one deliberate older H1 request ending 1 ms before the first bar, verifies the entitlement reason, and compares bars, plotted prices, Pine results and overlays before and after. No ticket, file or other unapproved request may occur. Preserve the network guard, exposure strip and both flag states.
+- Retain 100% history recovery, unchanged price and time anchors and Pine hashes for display changes, zero critical or serious axe findings, the 28 kB compiled style limit, exact visuals and performance checks. No new pictures. Long gaps beyond one 5,000-row M1 page remain outside this evidence.
+
+## C39 and C40 chart exports · included candidate `f774d3ff`
 
 Pushed `f774d3ffaf02297b0afdfc539a92b0c0dc26b468` to `origin/wip/feat/chart-readability` after `f0f487cf`. See [READY-C40-exports.md](READY-C40-exports.md). The operator controls `chart-readability`. This change adds no network client, storage, live order path, configuration, global styles or baselines.
 
