@@ -1704,15 +1704,15 @@ export class ChartAnalysisPageComponent {
     ]),
   );
   private readonly candleRequests = this.readability ? new RequestSequencer() : null;
-  /** Split panes have their own series. Changing the main symbol alone must not cancel them. */
+  /** Market candles belong to the signed-in reader. The account list
+   * populating after startup changes the book, never these series. */
   private readonly secondaryScope = this.readability
-    ? computed(() => {
-        const reader = this.readerIdentity();
-        return reader && this.canReadCandles()
-          ? JSON.stringify([reader, this.accountScope.accountIdsKey()])
-          : null;
-      })
+    ? computed(() => this.secondaryReader())
     : undefined;
+  private secondaryReader(): string | null {
+    const reader = this.readerIdentity();
+    return reader && this.canReadCandles() ? reader : null;
+  }
   private candleAbort?: AbortController;
   private readonly candleRefusal = signal<string | null>(null);
   private readonly exportReader = signal('');

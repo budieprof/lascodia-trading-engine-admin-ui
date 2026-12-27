@@ -21,8 +21,8 @@ function panel(id = 'p', symbol = 'ABC'): ComparePanel {
 }
 
 function setup(readable = true) {
-  const access = { user: '1@org', account: '7', allowed: true };
-  const readScope = () => (access.allowed ? JSON.stringify([access.user, access.account]) : null);
+  const access = { user: '1', tenant: 'org', allowed: true };
+  const readScope = () => (access.allowed ? JSON.stringify([access.user, access.tenant]) : null);
   const work: {
     resolve: (answer: { bars: Bar[] }) => void;
     reject: (error: unknown) => void;
@@ -75,7 +75,7 @@ describe('C39 independent split reads', () => {
     const held = first().bars;
     split.applyTick({ symbol: 'ABC', bid: 15, high: 16, low: 2, timeUtc: T + H / 2 - 200 });
     expect(first().bars).toBe(held);
-    access.account = '9';
+    access.tenant = 'other';
     split.applyTick({ symbol: 'ABC', bid: 17, timeUtc: T + H / 2 });
     expect(first().bars).toBe(held);
   });
@@ -165,9 +165,9 @@ describe('C39 independent split reads', () => {
     const { split, access, first, getBars } = setup();
     const restore = split.holdForFocus();
     split.panels.set([]);
-    access.account = '8';
+    access.user = '2';
     split.syncScope();
-    access.account = '7';
+    access.user = '1';
     split.syncScope();
     restore();
     expect(first()).toMatchObject({ bars: [], load: { kind: 'error' } });
@@ -189,17 +189,17 @@ describe('C39 independent split reads', () => {
     expect(work[1].signal?.aborted).toBe(true);
   });
 
-  it('checks the exact account, reader and permission before the feed writes to cache', async () => {
+  it('checks the exact tenant, reader and permission before the feed writes to cache', async () => {
     const { access, work, split, learnSession } = setup();
     const load = split.load('p');
     expect(learnSession).toHaveBeenCalledExactlyOnceWith('ABC', work[0].signal, work[0].current);
     expect(work[0].current?.()).toBe(true);
-    access.account = '8';
+    access.tenant = 'other';
     expect(work[0].current?.()).toBe(false);
-    access.account = '7';
-    access.user = '1@elsewhere';
+    access.tenant = 'org';
+    access.user = '2';
     expect(work[0].current?.()).toBe(false);
-    access.user = '1@org';
+    access.user = '1';
     access.allowed = false;
     expect(work[0].current?.()).toBe(false);
     work[0].resolve({ bars: [bar(9)] });
@@ -319,7 +319,7 @@ describe('C39 independent split reads', () => {
     await history;
   });
 
-  it.each(['user', 'account', 'permission'])(
+  it.each(['user', 'tenant', 'permission'])(
     'retires outstanding work across a %s change and back',
     async (kind) => {
       const { split, access, work, first, hosts, getBars } = setup();
@@ -329,7 +329,7 @@ describe('C39 independent split reads', () => {
       const load = split.load('q');
       const original = { ...access };
       if (kind === 'permission') access.allowed = false;
-      else access[kind === 'user' ? 'user' : 'account'] = 'other';
+      else access[kind === 'user' ? 'user' : 'tenant'] = 'other';
       split.syncScope();
       Object.assign(access, original);
       split.syncScope();

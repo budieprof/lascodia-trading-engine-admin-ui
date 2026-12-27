@@ -186,7 +186,7 @@ export class SplitPanelsController {
     const message =
       scope === null
         ? 'Candle access is unavailable. Requires marketdata.read.'
-        : 'The account or reader changed. Retry to load candles.';
+        : 'The candle reader changed. Retry to load candles.';
     this.panels.update((list) => list.map((p) => this.unavailable(p, message)));
   }
 

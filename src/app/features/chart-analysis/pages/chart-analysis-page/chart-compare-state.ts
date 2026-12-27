@@ -82,7 +82,7 @@ export class ChartCompareState {
         scope:
           scope === null
             ? 'Compare requires marketdata.read.'
-            : 'Compare data unavailable after the account or reader changed. Reload the page.',
+            : 'Compare data unavailable after the reader changed. Reload the page.',
       });
   }
 
