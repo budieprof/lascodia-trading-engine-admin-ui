@@ -909,10 +909,11 @@ export class ScriptEditorPanelComponent {
         // A known target is never an implicit create, even when the
         // catalog is empty or the original list request failed.
         const base = this.loaded().source;
+        const originalName = this.loaded().name || name;
         try {
           latest = await firstValueFrom(this.scripts.latest(waiting));
         } catch (e) {
-          if (!this.ownsBuffer(owner)) return;
+          if (this.lookupRetired(owner, originalName)) return;
           const err = toScriptingError(e, 'The saved script could not be read.');
           if (!err.isNotFound) {
             this.fail(err);
@@ -929,11 +930,21 @@ export class ScriptEditorPanelComponent {
           if (this.ownsBuffer(owner) && create && this.allowWrite()) await this.create(name);
           return;
         }
-        if (!this.ownsBuffer(owner) || !this.allowWrite()) return;
-        if (latest.id !== waiting || latest.ownedByMe === false) {
+        if (this.lookupRetired(owner, originalName) || !this.allowWrite()) return;
+        if (latest.id !== waiting) {
           this.error.set(
             'The original script cannot be updated. Your draft is still in this browser.',
           );
+          return;
+        }
+        if (latest.ownedByMe === false) {
+          const copyName = this.scripts.freeName(name);
+          const copy = await this.confirm({
+            title: 'Save a copy?',
+            message: `Another operator owns “${latest.name}”. Save your edit as “${copyName}” in My scripts? The shared script stays unchanged.`,
+            confirmLabel: 'Save a copy',
+          });
+          if (copy && this.ownsBuffer(owner) && this.allowWrite()) await this.create(copyName);
           return;
         }
         b = this.atCopyRevision(latest, base);
@@ -985,6 +996,15 @@ export class ScriptEditorPanelComponent {
     } finally {
       if (this.ownsBuffer(owner)) this.saving.set(false);
     }
+  }
+
+  private lookupRetired(owner: AbortSignal | undefined, name: string): boolean {
+    if (this.ownsBuffer(owner)) return false;
+    if (this.access?.())
+      this.notify.error(
+        `“${name}” was not saved. The editor changed while the script was loading.`,
+      );
+    return true;
   }
 
   // A refusal still concerns the same reader even when a different

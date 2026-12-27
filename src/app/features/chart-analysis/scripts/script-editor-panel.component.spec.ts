@@ -689,6 +689,87 @@ describe('ScriptEditorPanelComponent', () => {
     }
   });
 
+  it.each(['success', 'refusal', 'deleted', 'reader', 'reader refusal'])(
+    'reports a known-id lookup that ends after switching scripts (%s)',
+    async (stage) => {
+      let owned = true;
+      scripts['editorAccess'] = () => () => owned;
+      scripts['savedScripts'].set([]);
+      const { cmp } = render(null);
+      cmp.scriptKey.set('mine:7');
+      cmp.initialSource.set(SAVED.source);
+      cmp.initialName.set(SAVED.name);
+      fixture.detectChanges();
+      cmp.onEdit('unsaved script seven');
+      fixture.detectChanges();
+      const detail = new Subject<SavedChartScript>();
+      scripts['latest'].mockReturnValueOnce(detail);
+      const save = cmp.save();
+      expect(detail.observed).toBe(true);
+      cmp.scriptKey.set('editor:next');
+      cmp.initialSource.set('other chart');
+      cmp.initialName.set('Second');
+      fixture.detectChanges();
+      cmp.onEdit('second edit');
+      if (stage.startsWith('reader')) owned = false;
+      if (stage.includes('refusal')) detail.error(new Error('unavailable'));
+      else if (stage === 'deleted') detail.error(new ScriptingApiError('deleted', '-14'));
+      else detail.next(SAVED);
+      await save;
+      expect(scripts['latest']).toHaveBeenCalledExactlyOnceWith('7');
+      expect(scripts['saveScript']).not.toHaveBeenCalled();
+      expect(dialogs.confirm).not.toHaveBeenCalled();
+      expect(dialogs.ask).not.toHaveBeenCalled();
+      expect(cmp.source()).toBe('second edit');
+      expect(cmp.error()).toBeNull();
+      expect(readDraft(draftKey('chart', '7'))?.source).toBe('unsaved script seven');
+      if (owned) {
+        expect(notice.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(SAVED.name));
+        expect(notice.error.mock.calls[0][0]).toContain('not saved');
+      } else expect(notice.error).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['accept', 'decline', 'switch', 'revoked'])(
+    'offers an independent copy after reading a shared script by id (%s)',
+    async (stage) => {
+      scripts['editorAccess'] = () => () => true;
+      scripts['savedScripts'].set([]);
+      scripts['latest'].mockReturnValueOnce(
+        of({ ...SAVED, ownedByMe: false, visibility: 'Shared' }),
+      );
+      const { cmp } = render(null);
+      cmp.canWrite = signal(true);
+      cmp.scriptKey.set('mine:7');
+      cmp.initialSource.set(SAVED.source);
+      cmp.initialName.set(SAVED.name);
+      fixture.detectChanges();
+      cmp.onEdit('edit for my copy');
+      fixture.detectChanges();
+      dialogs.confirm.mockImplementationOnce(async () => {
+        expect(scripts['saveScript']).not.toHaveBeenCalled();
+        if (stage === 'revoked') cmp.canWrite.set(false);
+        if (stage === 'switch') {
+          cmp.scriptKey.set('editor:next');
+          cmp.initialSource.set('unrelated');
+          fixture.detectChanges();
+        }
+        return stage !== 'decline';
+      });
+      await cmp.save();
+      expect(dialogs.confirm).toHaveBeenCalledOnce();
+      expect(dialogs.confirm.mock.calls[0][0].message).toContain(SAVED.name);
+      expect(scripts['latest']).toHaveBeenCalledOnce();
+      expect(scripts['saveScript']).toHaveBeenCalledTimes(stage === 'accept' ? 1 : 0);
+      if (stage === 'accept') {
+        const request = scripts['saveScript'].mock.calls[0][0];
+        expect(request.target).toBeUndefined();
+        expect(request.source).toBe('edit for my copy');
+        expect(cmp.bound()?.id).toBe('99');
+      } else expect(cmp.source()).toBe(stage === 'switch' ? 'unrelated' : 'edit for my copy');
+    },
+  );
+
   it('attaches the late first Save to a reopened copy without replacing new typing', async () => {
     const { cmp } = mounted();
     cmp.scriptKey.set('editor:original');
