@@ -376,6 +376,7 @@ import {
   dockStateOf,
   linkGroupOf,
   migrateWorkspaceState,
+  panelStates,
   restoredDock,
   restoredPriceBased,
   restoredScriptItem,
@@ -5969,22 +5970,9 @@ export class ChartAnalysisPageComponent {
   });
 
   /** The other charts as the layout saves them (v2 `charts`): series, studies, link — not their bars. */
-  private readonly panelStates = computed<ChartPanelState[]>(
-    () =>
-      this.comparePanels().map((p) => ({
-        symbol: p.symbol,
-        resolution: p.resolution,
-        ...(p.indicators.length
-          ? { indicators: p.indicators.map((i) => ({ ...i, params: { ...i.params } })) }
-          : {}),
-        ...(p.scripts.length
-          ? { scripts: p.scripts.map((s) => workspaceScriptOf({ item: s.item, values: s.values })) }
-          : {}),
-        ...(p.link ? { link: p.link } : {}),
-        ...(p.view ? { view: { ...p.view } } : {}),
-      })),
-    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
-  );
+  private readonly panelStates = computed(() => panelStates(this.comparePanels()), {
+    equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
 
   /** The main chart's link group (CC-I5): 1 … 3, 0 not linked. */
   readonly mainLink = signal(0);

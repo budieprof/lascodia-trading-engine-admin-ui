@@ -1,4 +1,5 @@
 import type { PanelView } from '../compare/split-panels';
+import type { ComparePanel } from '../compare/split-panels.controller';
 import type { ActiveIndicator, ChartStyle, ChartViewState } from '../chart/chart-host.component';
 import type { OrderFlowSettings } from '../orderflow/orderflow.types';
 import type { TvResolution } from '../datafeed/resolution';
@@ -84,6 +85,22 @@ export interface ChartPanelState {
   link?: number;
   /** US03: its own style / scale / volume; absent fields follow the main chart (volume: off). */
   view?: PanelView;
+}
+
+/** Layout capture keeps linked definitions and inputs, never bars or reader metadata. */
+export function panelStates(panels: readonly ComparePanel[]): ChartPanelState[] {
+  return panels.map((p) => ({
+    symbol: p.symbol,
+    resolution: p.resolution,
+    ...(p.indicators.length
+      ? { indicators: p.indicators.map((i) => ({ ...i, params: { ...i.params } })) }
+      : {}),
+    ...(p.scripts.length
+      ? { scripts: p.scripts.map((s) => workspaceScriptOf({ item: s.item, values: s.values })) }
+      : {}),
+    ...(p.link ? { link: p.link } : {}),
+    ...(p.view ? { view: { ...p.view } } : {}),
+  }));
 }
 
 /** What linked charts follow of each other (CC-I5); absent: symbol and interval no, crosshair and time yes. */

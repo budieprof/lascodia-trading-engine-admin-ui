@@ -6,6 +6,7 @@ import type { Bar } from '../../datafeed/candle-feed.service';
 import { ChartAnalysisPageComponent, type ComparePanel } from './chart-analysis-page.component';
 import { SplitPanelsController } from '../../compare/split-panels.controller';
 import { noDataMessage } from '../../datafeed/data-availability';
+import { panelStates } from '../../workspace/workspace-state';
 
 // The split view (CC-12) run against just the state it touches, as the page's other specs do:
 // panels restored from a layout, moved by live prices, and paged back on scroll.
@@ -87,14 +88,7 @@ function setup(getBars = vi.fn(() => Promise.resolve({ bars: hours(5, 6), noData
   });
   // As the page derives the layout's other charts (v2 `charts`, CC-I5).
   Object.defineProperty(p, 'panelStates', {
-    value: computed(() =>
-      split.panels().map((x) => ({
-        symbol: x.symbol,
-        resolution: x.resolution,
-        ...(x.indicators.length ? { indicators: x.indicators } : {}),
-        ...(x.link ? { link: x.link } : {}),
-      })),
-    ),
+    value: computed(() => panelStates(split.panels())),
   });
   return { p, getBars };
 }
@@ -191,6 +185,7 @@ describe('chart page — split panels (CC-12)', () => {
       expect(rows()[0].item.pineSource).toBe('plot(low)');
       expect(rows()[0].values).toEqual({ len: 27 });
       expect(scripts[0]).not.toHaveProperty('reader');
+      expect(p['panelStates']()[0].scripts).toEqual(scripts);
     },
   );
 

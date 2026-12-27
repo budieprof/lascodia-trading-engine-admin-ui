@@ -18,7 +18,7 @@ import {
 } from './layout-versions/previous-versions';
 import { ChartLayoutStore, LEGACY_LAST_KEY, LEGACY_LAYOUTS_KEY } from './layout-store.service';
 import { ChartWorkspaceSync, WORKSPACE_CACHE_KEY } from './workspace-sync.service';
-import type { ChartWorkspaceState } from './workspace-state';
+import { panelStates, type ChartWorkspaceState } from './workspace-state';
 
 const S = (symbol: string): ChartWorkspaceState => ({ v: 1, symbol });
 const layout = (
@@ -2672,6 +2672,65 @@ describe('ChartWorkspaceSync · reader ownership', () => {
       expect.soft(api.sendOnUnload).not.toHaveBeenCalled();
       expect.soft(remote.update).not.toHaveBeenCalled();
       expect.soft(remote.create).not.toHaveBeenCalled();
+      appStorage.setIdentity(a);
+      expect(appStorage.getItem(WORKSPACE_CACHE_KEY)).toBe(original);
+    },
+  );
+
+  it.each(['tenant', 'person'])(
+    'keeps panelStates source and inputs with A across a %s switch',
+    async (change) => {
+      const next = change === 'tenant' ? b : { ...a, userKey: 'u22' };
+      const remote = layoutEngine(layout(7, 3, S('EURUSD')));
+      const { sync, api } = make(remote, true);
+      const linked = {
+        key: 'mine:17',
+        source: 'mine' as const,
+        kind: 'indicator' as const,
+        name: 'Linked',
+        pineSource: 'plot(low)',
+        values: { len: 27 },
+      };
+      const capture = () => ({
+        ...draft,
+        charts: panelStates([
+          {
+            id: 'side',
+            symbol: 'GBPUSD',
+            resolution: '60',
+            bars: [],
+            indicators: [],
+            link: 1,
+            scripts: [
+              {
+                item: { ...linked, description: '' },
+                reader: 'A',
+                values: linked.values,
+                result: null,
+                error: null,
+                ranTo: null,
+              },
+            ],
+          },
+        ]),
+      });
+      await sync.load();
+      sync.markDirty(capture());
+      const original = appStorage.getItem(WORKSPACE_CACHE_KEY)!;
+      expect(JSON.parse(original).state.charts[0].scripts).toEqual([linked]);
+      appStorage.setIdentity(next);
+      const other = JSON.stringify({ layoutId: 7, version: 3, state: S('AUDUSD'), dirty: false });
+      appStorage.setItem(WORKSPACE_CACHE_KEY, other);
+      // The page can still capture the old panels until the next layout arrives.
+      sync.markDirty({ ...capture(), symbol: 'USDJPY' });
+      sync['flushOnUnload']();
+      await sync.flush();
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(appStorage.getItem(WORKSPACE_CACHE_KEY)).toBe(other);
+      expect(api.sendOnUnload).not.toHaveBeenCalled();
+      expect(remote.update).not.toHaveBeenCalled();
+      expect(remote.create).not.toHaveBeenCalled();
+      expect(listVersions(7)).toHaveLength(0);
       appStorage.setIdentity(a);
       expect(appStorage.getItem(WORKSPACE_CACHE_KEY)).toBe(original);
     },
