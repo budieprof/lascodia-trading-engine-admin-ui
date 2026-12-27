@@ -1213,7 +1213,7 @@ test('readability C11 toolbar groups and favourites at both width transitions', 
     return list.map(chart.resolutionLabel);
   });
   expect(favourites).toHaveLength(18);
-  const sizes = async (width: number) => {
+  const resizeToolbar = async (width: number) => {
     // The shell sidebar changes available space. Exercise the exact queried content width.
     await toolbar.evaluate((bar, px) => {
       bar.style.boxSizing = 'content-box';
@@ -1221,6 +1221,9 @@ test('readability C11 toolbar groups and favourites at both width transitions', 
     }, width);
     await probe.evaluate(({ settle }) => settle());
     expect(await toolbar.evaluate(bar => getComputedStyle(bar).width)).toBe(width + 'px');
+  };
+  const sizes = async (width: number) => {
+    await resizeToolbar(width);
     expect(await toolbar.evaluate(bar => {
       const bounds = bar.getBoundingClientRect();
       const buttons = Array.from(bar.querySelectorAll('button')).filter(el => el.getClientRects().length);
@@ -1259,13 +1262,39 @@ test('readability C11 toolbar groups and favourites at both width transitions', 
   expect(await shortcuts.count()).toBeLessThan(wide);
   await expect(button('Interval 1h')).toBeFocused();
   for (const width of [1179, 910, 909, 768]) await sizes(width);
+  const spacing = () => probe.evaluate(({ host }) => host.chart.timeScale().options().barSpacing);
+  const startSpacing = await spacing();
+  const more = toolbar.getByRole('menu', { name: 'More chart actions' });
+  await resizeToolbar(910);
+  await button('Zoom in').focus();
+  await resizeToolbar(909);
+  await expect(button('More')).toBeFocused();
+  await resizeToolbar(910);
+  await expect(button('Zoom in')).toBeFocused();
+  await resizeToolbar(909);
+  await page.keyboard.press('Enter');
+  await expect(more.getByRole('menuitem', { name: 'Chart commands' })).toBeFocused();
+  await more.getByRole('menuitem', { name: 'Zoom out' }).focus();
+  await resizeToolbar(910);
+  await expect(button('Zoom out')).toBeFocused();
+  // The menu must actually be destroyed so appModalA11y releases Escape.
+  await expect(toolbar.locator('.tb-more-anchor [role="menu"]')).toHaveCount(0);
+  await resizeToolbar(909);
+  await expect(button('More')).toHaveAttribute('aria-expanded', 'false');
+  await button('More').press('Enter');
+  await expect(more.getByRole('menuitem', { name: 'Chart commands' })).toBeFocused();
+  await resizeToolbar(910);
+  await expect(button('Chart settings')).toBeFocused();
+  await button('Indicators').focus();
+  await resizeToolbar(768);
+  await expect(button('Indicators')).toBeFocused();
+  expect(await spacing()).toBe(startSpacing);
   const scan = async (label: string) => {
     const report = await new AxeBuilder({ page }).analyze();
     expect(report.violations.filter(v => v.impact === 'serious' || v.impact === 'critical')
       .map(v => [v.id, v.nodes.map(n => [n.target, n.failureSummary])]), label).toEqual([]);
   };
   await button('More').press('Enter');
-  const more = toolbar.getByRole('menu', { name: 'More chart actions' });
   for (const name of ['Compare', 'Zoom in', 'Zoom out', 'Undo history', 'Chart settings']) {
     await expect(more.getByRole('menuitem', { name, exact: true })).toBeInViewport({ ratio: 1 });
   }
@@ -1324,6 +1353,7 @@ test('readability C11 toolbar preserves the original buttons and menus with the 
     await settle();
   });
   await expect(bar).not.toHaveAttribute('role');
+  await expect(bar.locator('[data-tb-action]')).toHaveCount(0);
   await expect(bar.getByRole('group')).toHaveCount(0);
   await expect(bar.locator(':scope > button[title^="Switch to "]')).toHaveText(['15m', '1h']);
   for (const id of ['open-ticket', 'open-analysis', 'overlays-button', 'interval-button']) {

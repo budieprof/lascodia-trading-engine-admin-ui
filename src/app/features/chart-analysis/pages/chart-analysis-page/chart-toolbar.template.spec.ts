@@ -46,6 +46,23 @@ const find = (name: string, value: string, items = toolbar) => {
 };
 
 describe('C11 chart toolbar', () => {
+  it('pairs every wide action with its More item only on the readable toolbar', () => {
+    const bar = find('class', 'toolbar');
+    expect(attr(bar, 'appChartToolbarFocus')).toBe('readability');
+    expect(bar.outputs.map((o) => o.name)).toContain('moreHidden');
+    const wide = toolbar.filter(
+      (el) => el.name === 'button' && attr(el, 'class')?.split(' ').includes('tb-wide'),
+    );
+    const items = toolbar.filter((el) => attr(el, 'role') === 'menuitem');
+    expect(wide).toHaveLength(9);
+    const actions = wide.map((el) => attr(el, 'data-tb-action'));
+    expect(new Set(actions).size).toBe(wide.length);
+    for (const action of actions) {
+      expect(action).toMatch(/^readability \? '[a-z-]+' : null$/);
+      expect(items.filter((el) => attr(el, 'data-tb-action') === action)).toHaveLength(1);
+    }
+  });
+
   it('marks the current favourite without relying on colour in the row or picker', () => {
     const favourites = toolbar.filter((el) => attr(el, 'aria-pressed') === 'resolution() === r');
     expect(favourites).toHaveLength(2);
