@@ -104,6 +104,8 @@ export interface ScriptEngineHost {
   readonly bars: () => Bar[];
   readonly barsFor: () => SeriesId | null;
   // Bar Replay (CC-I4)
+  /** C24 requires a closed bar even for a deferred or retried run. */
+  readonly readability?: boolean;
   readonly replayActive: () => boolean;
   readonly replayClosedHead: () => Bar | null;
   readonly replayHead: () => number | null;
@@ -334,8 +336,27 @@ export class ChartScriptEngine {
       // the engine's clock (the session grid's periods open and close at the engine's instants).
       // Both taken again for a retry after a busy refusal: it runs to the head, or on the bar
       // forming, then.
+      const replay = this.host.replayActive();
+      const head = replay ? this.host.replayClosedHead() : null;
+      if (this.host.readability && replay && !head) {
+        // A null upper bound would run through the live candle. The
+        // replay head effect will resume existing runs at the first close.
+        const current = finish();
+        this.runScheduler.settle(key, ticket);
+        const message = 'Pine needs a closed bar. Advance replay or exit replay to run the script.';
+        if (current && explicit) {
+          this.runFailed(
+            key,
+            true,
+            update,
+            failureOfError(new Error(message), 'error', Date.now()),
+          );
+          if (update) this.host.notify.error(message);
+        }
+        done?.({ error: current ? message : SUPERSEDED });
+        return;
+      }
       const reader = this.host.runReader?.();
-      const head = this.host.replayActive() ? this.host.replayClosedHead() : null;
       until = head?.time ?? null;
       const liveBar = head
         ? null

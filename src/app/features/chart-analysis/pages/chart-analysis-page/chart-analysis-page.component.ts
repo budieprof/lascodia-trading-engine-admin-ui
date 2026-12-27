@@ -3542,9 +3542,14 @@ export class ChartAnalysisPageComponent {
     // back collapses into one run to wherever the head is when it starts. Meanwhile a run past the
     // head shows nothing (its future would be on the chart) and one short of it shows as far as it
     // goes (scriptResults).
-    let replayedTo: number | null = null;
+    // Undefined means replay is before its first close. Null is live.
+    let replayedTo: number | null | undefined = null;
     effect(() => {
       const head = this.replayHead();
+      if (this.readability && this.replayActive() && head === null) {
+        replayedTo = undefined;
+        return;
+      }
       untracked(() => {
         // A selected trade plays entirely from held data. The information cut
         // suspends future results while the original live runs remain intact.
@@ -4816,6 +4821,7 @@ export class ChartAnalysisPageComponent {
         return page.replayingTrade;
       },
       diagnostics: this.readability,
+      readability: this.readability,
       runReader: this.readability ? () => this.secondaryReader() : undefined,
       get replayActive() {
         return page.replayActive;

@@ -561,6 +561,54 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     expect(p.scriptRuns()[0].until).toBe(T0 + 39 * H);
   });
 
+  it.each(['explicit', 'quiet', 'busy retry'])(
+    'never sends a live Pine run before the first replay close (%s)',
+    (kind) => {
+      vi.useFakeTimers();
+      const m = item('mine:9');
+      const held = onChart(m);
+      const { p, answers, runOnChart } = page([held]);
+      p.readability = true;
+      p.replayActive.set(true);
+      const done = vi.fn();
+      const settle = vi.spyOn(p.runScheduler, 'settle');
+      if (kind === 'busy retry') {
+        p.displayBars.set(hours(1));
+        answers.set(m.key, [() => busy(1_500), () => of(ok(m))]);
+        p.runScript(m, {}, true, done);
+        expect(optsOf(runOnChart).toMs).toBe(T0 + H);
+        p.displayBars.set([]);
+        vi.advanceTimersByTime(1500);
+      } else if (kind === 'quiet') {
+        p.rerunQuietly(m.key, p.runScheduler.begin(m.key));
+      } else p.runScript(m, {}, true, done);
+      expect(runOnChart).toHaveBeenCalledTimes(kind === 'busy retry' ? 1 : 0);
+      expect(p.scriptRuns()[0]).toBe(held);
+      expect(settle).toHaveBeenCalledOnce();
+      expect(p.scriptRunning()).toBe(false);
+      expect(p.runsInFlight.size).toBe(0);
+      expect(p.waitingScripts().size).toBe(0);
+      if (kind === 'quiet') expect(p.scriptFailures().size).toBe(0);
+      else expect(done).toHaveBeenCalledWith({ error: expect.stringMatching(/closed bar/i) });
+      p.displayBars.set(hours(1));
+      p.runScript(m, {}, true);
+      expect(optsOf(runOnChart, kind === 'busy retry' ? 1 : 0)).toMatchObject({
+        toMs: T0 + H,
+        liveBar: null,
+      });
+      expect(p.scriptRuns()[0].until).toBe(T0);
+      expect(p.scriptFailures().size).toBe(0);
+    },
+  );
+
+  it('preserves the flag-off Pine request without a closed replay head', () => {
+    const { p, runOnChart } = page();
+    p.readability = false;
+    p.replayActive.set(true);
+    p.runScript(item('mine:9'), {});
+    expect(optsOf(runOnChart).toMs).toBeNull();
+  });
+
   it('outside replay a run goes to now and carries no head', () => {
     const m = item('mine:9');
     const { p, runOnChart } = page();
