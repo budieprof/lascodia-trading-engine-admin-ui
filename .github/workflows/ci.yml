@@ -14,7 +14,9 @@ jobs:
   build-test:
     name: Build & Unit Test
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Real time in Dec 2026: 11 to 15 minutes on a fast runner, about 23 on a slow one (the same unit tests take 200 to
+    # 410 s). The old limit of 15 cancelled every slow run in the component tests.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
@@ -29,11 +31,18 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      # Prettier then reads only the files that changed since the last run (50 to 90 s without it).
+      - uses: actions/cache@v6
+        with:
+          path: tmp/prettier-cache
+          key: prettier-${{ runner.os }}-${{ hashFiles('package-lock.json', '.prettierrc*', '.prettierignore') }}-${{ github.sha }}
+          restore-keys: prettier-${{ runner.os }}-${{ hashFiles('package-lock.json', '.prettierrc*', '.prettierignore') }}-
+
       - name: Format check (Prettier)
         # Blocking. Same files and options as `npm run format` and the pre-commit hook
         # (lint-staged runs `prettier --write` on staged `src/**/*.{ts,html,scss,json}`), so a
         # commit the hook let through passes here and the hook never reflows a clean file.
-        run: npm run format:check
+        run: npm run format:check -- --cache --cache-strategy content --cache-location tmp/prettier-cache
 
       - name: Unit tests (Vitest)
         run: npm test
@@ -79,12 +88,20 @@ jobs:
           retention-days: 7
 
   e2e:
-    name: E2E (Playwright smoke)
+    name: E2E (Playwright ${{ matrix.shard }}/6)
     # Pinned: ubuntu-latest became 26.04 (Nov 2026) and Playwright 1.59 cannot install chromium there;
     # visual baselines are rendered on 24.04 too. Move with a Playwright upgrade + baseline refresh.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # About 600 tests at 6 to 13 s each on one worker: well over an hour in one job, so the old limit of 20 minutes
+    # cancelled every run after some 150 tests. Six parts, each with about 3 minutes of setup; the part with most chart
+    # tests is estimated at 20 to 25 minutes.
+    timeout-minutes: 35
     needs: build-test
+    strategy:
+      # One failing part must not hide the others.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
 
@@ -100,19 +117,56 @@ jobs:
         run: npm run e2e:install
 
       - name: Run smoke tests
-        run: npm run e2e
+        # Every test except the five chart pictures, which the next job compares in the setting they were recorded in.
+        run: npm run e2e -- --grep-invert "Linux baseline" --shard=${{ matrix.shard }}/6
 
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: playwright-report/
+          retention-days: 14
+
+  chart-pictures:
+    name: E2E (chart pictures)
+    # As scripts/visual-linux.sh check --chart: the same image, config and Chromium flags. With the general config these
+    # five frames failed in every CI run. Keep the image at the @playwright/test version of package-lock.json.
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.66.0-noble
+    timeout-minutes: 15
+    needs: build-test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the chart app
+        run: npm run build -- --configuration development --source-map=false --output-path tmp/chart-visual
+
+      - name: Compare the chart pictures
+        env:
+          CHART_VISUAL: '1'
+        run: npx playwright test --config playwright.chart.config.ts e2e/chart-dense.visual.spec.ts
+
+      - name: Upload pictures that differ
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chart-pictures
+          path: test-results/
           retention-days: 14
 
   docker:
     name: Docker image — build & push to GHCR
     runs-on: ubuntu-latest
+    # Real time: 3 to 4 minutes.
     timeout-minutes: 15
     needs: build-test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
