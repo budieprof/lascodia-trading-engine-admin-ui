@@ -1361,6 +1361,7 @@ describe('C26 main candle selection', () => {
   it.each([
     'reader',
     'reader round trip',
+    'reader replacement',
     'permission',
     'forbidden',
     'entitlement',
@@ -1427,10 +1428,11 @@ describe('C26 main candle selection', () => {
       .mockReturnValue(of({ ...run.result, title: 'fresh' }));
     const endSession = vi.fn(() => of(undefined));
     const unsubscribe = vi.fn();
+    const forget = vi.fn();
     const resync = new Subject();
     Object.assign(p, {
       ...realtimePageState(),
-      scriptHub: { usable: () => true, unsubscribe },
+      scriptHub: { usable: () => true, unsubscribe, forget },
       scriptingApi: { endSession, sessionFrame: () => resync },
       scriptRuns: signal([run]),
       restoringScripts: signal([]),
@@ -1443,6 +1445,7 @@ describe('C26 main candle selection', () => {
       serverClock: { now: () => Date.now() },
       chartScripts: { runOnChart, savedScripts: () => [] },
       runReader: p['engineHost']().runReader,
+      sessionReader: p['engineHost']().sessionReader,
       destroyRef: { destroyed: false, onDestroy: () => () => undefined },
     });
     const { engine } = attachScriptEngine(p);
@@ -1470,6 +1473,8 @@ describe('C26 main candle selection', () => {
         lastBarForming: true,
       },
       Date.now(),
+      null,
+      run.reader ?? undefined,
     );
     engine.resyncWarm(run.item.key);
     expect(resync.observed).toBe(true);
@@ -1543,6 +1548,27 @@ describe('C26 main candle selection', () => {
     expect(unsubscribe).not.toHaveBeenCalled();
     if (!keep) {
       Object.assign(p, { displayAuth: { isAuthenticated: () => true, hasPermission: () => true } });
+      if (change === 'reader replacement') {
+        const next = [
+          { ...layout[0], key: 'mine:11', pineSource: 'plot(high)', values: { len: 32 } },
+        ];
+        p['restorePine'](next);
+        const retry = p.reload();
+        expect(runOnChart).toHaveBeenCalledOnce();
+        pending.at(-1)!.resolve({ bars });
+        await retry;
+        expect(runOnChart).toHaveBeenCalledTimes(2);
+        expect(p.scriptRuns()[0]).toMatchObject({
+          reader: 'org2',
+          item: { key: 'mine:11', pineSource: 'plot(high)' },
+          values: { len: 32 },
+        });
+        engine.disposeRuns();
+        expect.soft(endSession).not.toHaveBeenCalled();
+        expect.soft(unsubscribe).not.toHaveBeenCalled();
+        expect.soft(forget).toHaveBeenCalledExactlyOnceWith('old');
+        return;
+      }
       if (change === 'layout replacement') {
         const next = [{ ...layout[0], key: 'mine:10', values: { len: 25 } }];
         p['restorePine'](next);

@@ -102,6 +102,8 @@ export interface ScriptEngineHost {
   /** C25 captures diagnostic bar and input metadata only with chart-readability enabled. */
   readonly diagnostics?: boolean;
   readonly runReader?: () => string | null;
+  /** Session cleanup can outlive the chart's navigation grant. */
+  readonly sessionReader?: () => string | null;
   /** The Pine runs on the chart — the engine lands, folds and retires runs here. */
   readonly scriptRuns: WritableSignal<ChartScriptRun[]>;
   readonly symbol: () => string;
@@ -127,7 +129,7 @@ export interface ScriptEngineHost {
   readonly chartScripts: Pick<ChartScriptService, 'runOnChart'>;
   readonly scriptHub: Pick<
     ScriptingRealtimeService,
-    'usable' | 'isConnected' | 'subscribe' | 'unsubscribe'
+    'usable' | 'isConnected' | 'subscribe' | 'unsubscribe' | 'forget'
   >;
   readonly scriptingApi: Pick<ScriptingService, 'endSession' | 'sessionFrame'>;
   readonly destroyRef: DestroyRef;
@@ -221,7 +223,7 @@ export class ChartScriptEngine {
   readonly replayRuns: ChartReplayRuns;
   /** A display-only Return must not unsubscribe on the hub or DELETE
    * sessions. Detached ids cannot accept frames or schedule resyncs. */
-  private readonly retiredWarm = new Set<string>();
+  private readonly retiredWarm = new Map<string, string | undefined>();
 
   constructor(
     private readonly host: ScriptEngineHost,
@@ -742,10 +744,11 @@ export class ChartScriptEngine {
    * before.
    */
   attachWarm(key: string, result: ChartScriptResult, sent: SessionDrawings | null = null): void {
-    const replaced = this.warmSessions.attach(key, result.session, Date.now(), sent);
+    const reader = this.host.readability ? (this.host.runReader?.() ?? undefined) : undefined;
+    const replaced = this.warmSessions.attach(key, result.session, Date.now(), sent, reader);
     if (replaced) {
       this.resyncing.get(key)?.unsubscribe();
-      this.letGo(replaced.sessionId);
+      this.letGo(replaced.sessionId, replaced.reader);
     }
     const now = this.warmSessions.get(key);
     this.setWarmKey(key, now !== null);
@@ -766,18 +769,24 @@ export class ChartScriptEngine {
   releaseWarm(key: string, local = false): void {
     this.resyncing.get(key)?.unsubscribe();
     const s = this.warmSessions.detach(key);
-    if (s && local) this.retiredWarm.add(s.sessionId);
-    else if (s) this.letGo(s.sessionId);
+    if (s && local) this.retiredWarm.set(s.sessionId, s.reader);
+    else if (s) this.letGo(s.sessionId, s.reader);
     this.setWarmKey(key, false);
   }
 
   private releaseRetired(): void {
     this.host.replayScripts.releaseRetired();
-    for (const id of this.retiredWarm) this.letGo(id);
+    for (const [id, reader] of this.retiredWarm) this.letGo(id, reader);
     this.retiredWarm.clear();
   }
 
-  letGo(sessionId: string): void {
+  private letGo(sessionId: string, reader: string | undefined): void {
+    const current = this.host.sessionReader ?? this.host.runReader;
+    if (this.host.readability && current && (!reader || current() !== reader)) {
+      // The new reader must never carry the old session id to either service.
+      this.host.scriptHub.forget(sessionId);
+      return;
+    }
     void this.host.scriptHub.unsubscribe(sessionId);
     this.host.scriptingApi.endSession(sessionId).subscribe();
   }

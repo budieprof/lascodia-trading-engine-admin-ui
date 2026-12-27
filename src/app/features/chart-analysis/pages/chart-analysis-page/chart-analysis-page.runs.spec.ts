@@ -2017,6 +2017,50 @@ describe('script lifetime across layouts', () => {
     delta: false,
   });
 
+  it.each([
+    'active',
+    'retired',
+    'new script',
+    'permission lost',
+    'same reader',
+    'destroyed',
+    'flag off',
+  ])('keeps warm session cleanup with the original reader (%s)', async (stage) => {
+    const { p, answers, runOnChart } = page();
+    const mine = item('mine:7');
+    const reader = signal<string | null>('old@org');
+    p.readability = stage !== 'flag off';
+    if (p.readability) {
+      p.runReader = () => (p.destroyRef.destroyed ? null : reader());
+      p.sessionReader = reader;
+    }
+    const end = vi.spyOn(p.scriptingApi, 'endSession');
+    const unsubscribe = vi.spyOn(p.scriptHub, 'unsubscribe');
+    const forget = (p.scriptHub.forget = vi.fn());
+    p.scriptHub.subscribe = async () => ({ seq: 3 });
+    answers.set(mine.key, [() => of({ ...ok(mine), session: session('mine') })]);
+    p.runScript(mine, { len: 14 });
+    await Promise.resolve();
+    expect(p.warmSessions.get(mine.key).sessionId).toBe('mine');
+    if (stage !== 'same reader' && stage !== 'destroyed')
+      reader.set(stage === 'permission lost' ? null : 'other@org');
+    if (stage === 'active' || stage === 'flag off') p.abortAllRuns('changed layout');
+    else {
+      p.engine.suspendForAccess();
+      expect(end).not.toHaveBeenCalled();
+      expect(unsubscribe).not.toHaveBeenCalled();
+      if (stage === 'new script' || stage === 'same reader') p.runScript(item('mine:8'), {});
+    }
+    p.destroyRef.destroyed = true;
+    p.engine.disposeRuns();
+    const authorised = ['flag off', 'same reader', 'destroyed'].includes(stage);
+    expect.soft(end.mock.calls).toEqual(authorised ? [['mine']] : []);
+    expect.soft(unsubscribe.mock.calls).toEqual(authorised ? [['mine']] : []);
+    expect.soft(forget.mock.calls).toEqual(authorised ? [] : [['mine']]);
+    expect(p.warmSessions.all()).toEqual([]);
+    expect(runOnChart).toHaveBeenCalledTimes(['new script', 'same reader'].includes(stage) ? 2 : 1);
+  });
+
   it('releases every layout key, session, resync and busy retry over 60 switches', () => {
     vi.useFakeTimers();
     const { p, answers, runOnChart } = page();

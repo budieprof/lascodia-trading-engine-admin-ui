@@ -24,6 +24,8 @@ export interface WarmSession {
   /** The chart script (`ChartScriptItem.key`). */
   key: string;
   sessionId: string;
+  /** The reader that opened this session, independent of the chart's next run. */
+  reader?: string;
   /** The last frame folded in (consecutive per session). */
   seq: number;
   /** bar_index of the run's last bar, and whether it is the forming one. */
@@ -77,6 +79,7 @@ export class WarmSessionBook {
     session: ScriptRunSession | null | undefined,
     nowMs: number,
     drawings: SessionDrawings | null = null,
+    reader?: string,
   ): WarmSession | null {
     const previous = this.byKey.get(key) ?? null;
     if (!session?.warm || !session.id) {
@@ -87,6 +90,7 @@ export class WarmSessionBook {
     const next: WarmSession = {
       key,
       sessionId: session.id,
+      ...(reader !== undefined ? { reader } : {}),
       seq: session.seq,
       barIndex: session.barIndex,
       lastBarForming: session.lastBarForming,

@@ -106,6 +106,11 @@ export class ScriptingRealtimeService {
     return this.invoke<ScriptSessionSubscription | null>('SubscribeScriptSession', sessionId);
   }
 
+  /** Drop an old reader's room without invoking a hub method under new credentials. */
+  forget(sessionId: string): void {
+    if (this.standing.delete(sessionId) && !this.standing.size) void this.stop();
+  }
+
   /** Leaves the room and stops re-joining it; the last one out closes the connection. */
   async unsubscribe(sessionId: string): Promise<void> {
     if (!this.standing.delete(sessionId)) return;

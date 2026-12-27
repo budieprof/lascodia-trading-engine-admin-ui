@@ -5062,6 +5062,7 @@ export class ChartAnalysisPageComponent {
       runReader: this.readability
         ? () => (this.navigationReader() ? this.readerIdentity() : null)
         : undefined,
+      sessionReader: this.readability ? () => this.secondaryReader() : undefined,
       get replayActive() {
         return page.replayActive;
       },
