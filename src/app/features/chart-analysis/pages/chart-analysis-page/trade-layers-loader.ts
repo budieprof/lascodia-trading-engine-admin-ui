@@ -84,6 +84,8 @@ export class TradeLayersLoader {
   readonly rungMarkers = this.scoped<ChartMarker[]>(() => [], this.key);
   /** The symbol's paper trades (open and recently closed), drawn when positions or closed trades are shown. */
   readonly paperTrades = this.scoped<PaperChartTradeDto[]>(() => [], this.key);
+  /** The endpoint cap applies before local filtering and repeated rows. */
+  readonly paperReceived = this.scoped(() => 0, this.key);
   /** Keep the last whole-symbol page for picker counts and immediate restore. */
   readonly isolatedPaper = this.scoped<{ rows: PaperChartTradeDto[]; received: number } | null>(
     () => null,
@@ -572,6 +574,7 @@ export class TradeLayersLoader {
       const ticket = reads.begin('paper');
       if (!key || reads.current !== this.selection(key) || !d.paper || !d.readability.paper()) {
         this.paperTrades.set([]);
+        this.paperReceived.set(0);
         this.isolatedPaper.set(null);
         this.paperNotice.set(
           !d.readability.paper() ? 'Paper trades hidden · needs strategies.read' : '',
@@ -582,6 +585,7 @@ export class TradeLayersLoader {
         if (!this.current(key)) return;
         if (hidden) {
           this.paperTrades.set([]);
+          this.paperReceived.set(0);
           this.isolatedPaper.set(null);
         }
         this.paperNotice.set(
@@ -608,15 +612,24 @@ export class TradeLayersLoader {
           if (!this.current(key) || ids !== this.paperIds) return;
           if (deniedReadCode(res?.responseCode)) return failed(true);
           if (!res?.status || !Array.isArray(res.data)) return failed(false);
-          const rows = res.data.filter((row) => row.symbol?.toUpperCase() === symbol.toUpperCase());
-          // A rolled-back engine can ignore strategyIds. Always apply the
-          // selected IDs locally too, including while the new read is pending.
-          if (ids.length)
-            this.isolatedPaper.set({
-              rows: rows.filter((row) => ids.includes(row.strategyId)),
-              received: res.data.length,
-            });
-          else this.paperTrades.set(rows);
+          // A correction replaces the entire execution, including a withdrawn
+          // exit. Use the final occurrence in this answer, never price or time.
+          // A rolled-back engine can ignore strategyIds. An unrelated
+          // strategy must never displace a selected row, even on fallback.
+          const executions = new Map<number, PaperChartTradeDto>();
+          for (const row of res.data)
+            if (
+              row.symbol?.toUpperCase() === symbol.toUpperCase() &&
+              !row.isSynthetic &&
+              (!ids.length || ids.includes(row.strategyId))
+            )
+              executions.set(row.id, row);
+          const rows = [...executions.values()];
+          if (ids.length) this.isolatedPaper.set({ rows, received: res.data.length });
+          else {
+            this.paperTrades.set(rows);
+            this.paperReceived.set(res.data.length);
+          }
           this.paperNotice.set('');
         },
         error: (error) => failed(deniedReadError(error), error?.status === 404),
