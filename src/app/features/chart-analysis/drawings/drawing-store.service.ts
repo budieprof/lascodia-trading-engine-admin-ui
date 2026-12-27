@@ -203,8 +203,13 @@ export class DrawingStore {
   private readonly undoStacks = new Map<string, Drawing[][]>();
   private readonly redoStacks = new Map<string, Drawing[][]>();
 
+  /** Snapshot count after a push, including any eviction at the per-symbol limit. */
+  undoDepth(symbol: string): number {
+    return this.undoStacks.get(symbol)?.length ?? 0;
+  }
+
   readonly canUndo = computed(
-    () => this.undoRevision() >= 0 && (this.undoStacks.get(this.scope().symbol)?.length ?? 0) > 0,
+    () => this.undoRevision() >= 0 && this.undoDepth(this.scope().symbol) > 0,
   );
   readonly canRedo = computed(
     () => this.undoRevision() >= 0 && (this.redoStacks.get(this.scope().symbol)?.length ?? 0) > 0,
@@ -667,16 +672,17 @@ export class DrawingStore {
     this.selectedId.set(null);
   }
 
-  undo(): void {
-    const symbol = this.scope().symbol;
+  /** A linked step owns its instrument stack. Never change the main scope to restore it. */
+  undo(symbol = this.scope().symbol): void {
+    if (!this.sameReader()) return;
     const previous = this.undoStacks.get(symbol)?.pop();
     if (!previous) return;
     this.stack(this.redoStacks, symbol).push(this.forSymbol(symbol));
     this.restoreSymbol(symbol, previous);
   }
 
-  redo(): void {
-    const symbol = this.scope().symbol;
+  redo(symbol = this.scope().symbol): void {
+    if (!this.sameReader()) return;
     const next = this.redoStacks.get(symbol)?.pop();
     if (!next) return;
     this.stack(this.undoStacks, symbol).push(this.forSymbol(symbol));
@@ -777,7 +783,11 @@ export class DrawingStore {
     const before = this.forSymbol(symbol);
     this.replaceSymbol(symbol, snapshot);
     this.queueDiff(before, snapshot);
-    if (this.selectedId() && !snapshot.some((d) => d.id === this.selectedId()))
+    const selected = this.selectedId();
+    if (
+      selected &&
+      (this.readability ? !this.byId(selected) : !snapshot.some((d) => d.id === selected))
+    )
       this.selectedId.set(null);
     this.undoRevision.update((v) => v + 1);
   }

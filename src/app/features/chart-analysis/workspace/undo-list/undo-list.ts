@@ -17,6 +17,8 @@ export interface UndoListRow {
 }
 
 export interface UndoListView {
+  /** Display order only. The jump positions always follow the timeline. */
+  newestFirst?: boolean;
   rows: UndoListRow[];
   /** The row the chart stands on. */
   current: number;

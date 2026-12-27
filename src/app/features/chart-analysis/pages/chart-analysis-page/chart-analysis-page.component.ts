@@ -3546,7 +3546,7 @@ export class ChartAnalysisPageComponent {
     // CC-I11: one undo history. Drawing steps arrive from the drawing store; studies, scripts and chart settings are
     // recorded here as the operator changes them (a burst of changes within half a second is one step).
     this.drawings.undoHook = {
-      recorded: (symbol) => this.chartUndo.undoHistory.record({ kind: 'drawing', symbol }),
+      recorded: (symbol) => this.chartUndo.recordDrawing(symbol),
       dropped: (symbol) => this.chartUndo.undoHistory.dropDrawing(symbol),
     };
     this.destroyRef.onDestroy(() => {
@@ -7835,6 +7835,7 @@ export class ChartAnalysisPageComponent {
   /** b10-ui: the undo history, undo / redo and their titles ({@link ChartUndoController}); the template reads `chartUndo`. */
   readonly chartUndo = new ChartUndoController({
     readerIdentity: this.readability ? this.readerIdentity : undefined,
+    drawingSymbols: this.readability ? this.linked.editableDrawingSymbols : undefined,
     restoreSavedScript: this.readability ? (w) => this.restoreUndoScript(w) : undefined,
     captureState: () => this.captureState(),
     symbol: () => this.symbol(),

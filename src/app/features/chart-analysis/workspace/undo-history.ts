@@ -4,10 +4,9 @@ import type { ChartWorkspaceState, WorkspaceScript } from './workspace-state';
 
 /**
  * The chart's one undo / redo stack (CC-I11): drawings, studies, scripts and chart settings in the order the operator
- * made them. Drawings keep their own per-symbol snapshots in the drawing store (DR-05: Ctrl+Z on GBPUSD never undoes an
- * EURUSD edit) — this stack holds a marker per drawing step, and Ctrl+Z takes the newest entry that applies to the
- * chart on screen: any studies / scripts / settings step, or a drawing step of this symbol. Everything else waits for
- * its symbol.
+ * made them. The drawing store holds snapshots per symbol. This stack keeps a marker per drawing step.
+ * Ctrl+Z takes the newest applicable edit, including drawings on visible, editable linked charts.
+ * Other drawing steps wait for their instrument.
  */
 
 /** What of a layout undo covers: what the operator edits on the chart — not where it looks (symbol, zoom, panels). */
@@ -113,8 +112,18 @@ export class UndoHistory {
   readonly revision = signal(0);
 
   /** A new step: it ends what Redo could bring back (of every symbol: the order is one history). */
-  record(entry: UndoEntry): void {
+  record(entry: UndoEntry, drawingDepth?: number): void {
     this.undoList.push(entry);
+    // A symbol can shed snapshots before the shared list fills. Remove its stale
+    // markers first so they cannot displace a different symbol's valid step.
+    if (entry.kind === 'drawing' && drawingDepth !== undefined) {
+      let count = 0;
+      for (let i = this.undoList.length - 1; i >= 0; i--) {
+        const step = this.undoList[i];
+        if (step.kind !== 'drawing' || step.symbol !== entry.symbol) continue;
+        if (++count > drawingDepth) this.undoList.splice(i, 1);
+      }
+    }
     if (this.undoList.length > UNDO_LIMIT) this.undoList.shift();
     this.redoList = [];
     this.bump();

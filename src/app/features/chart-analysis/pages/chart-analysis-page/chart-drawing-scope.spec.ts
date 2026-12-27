@@ -8,7 +8,14 @@ import { DrawingController } from '../../drawings/drawing-controller';
 import { DrawingStore } from '../../drawings/drawing-store.service';
 import { DrawingGroups } from '../../drawings/ui/drawing-groups.service';
 import { DEFAULT_STYLE } from '../../drawings/model';
-import type { ComparePanel } from '../../compare/split-panels.controller';
+import {
+  SplitPanelsController,
+  type ComparePanel,
+  type SplitPanelsDeps,
+} from '../../compare/split-panels.controller';
+import type { WorkspaceScript } from '../../workspace/workspace-state';
+import { ChartUndoController } from './chart-undo-controller';
+import { MainScriptAttachments } from './main-script-attachments';
 import { ChartAnalysisPageComponent } from './chart-analysis-page.component';
 import { ChartLinkedCharts, type ChartLinkedChartsDeps } from './chart-linked-charts';
 
@@ -221,5 +228,181 @@ describe('C14 · editing drawings on the active chart', () => {
     expect(page.openStudiesDialog).toHaveBeenCalledOnce();
     expect(page['openIntervalBox']).toHaveBeenCalledWith('5');
     expect(page.resetScales).toHaveBeenCalledOnce();
+  });
+});
+
+function history(other = 'GBPUSD', copies = false) {
+  const fixture = setup(other, copies);
+  const { store, page, linked, deps } = fixture;
+  const scripts = signal<WorkspaceScript[]>([
+    { key: 'mine:5', name: 'Line', kind: 'indicator', source: 'mine', values: { length: 8 } },
+  ]);
+  const settings = vi.fn(),
+    run = vi.fn(),
+    remove = vi.fn();
+  const undo = new ChartUndoController({
+    captureState: () => ({ v: 2, scripts: scripts() }),
+    symbol: deps.symbol,
+    drawings: store,
+    restored: () => true,
+    applyingState: () => false,
+    active: signal([]),
+    workspaceScripts: scripts,
+    labelFor: () => '',
+    applyChartSettings: settings,
+    runScript: run,
+    removeScriptFromChart: remove,
+    savedScripts: () => [],
+    attachments: new MainScriptAttachments(),
+    drawingSymbols: () => linked.editableDrawingSymbols(),
+  });
+  Object.assign(page, { chartUndo: undo });
+  store.undoHook = {
+    recorded: (symbol) => undo.recordDrawing(symbol),
+    dropped: (symbol) => undo.undoHistory.dropDrawing(symbol),
+  };
+  undo.noteUndoable(undo.undoableState());
+  const move = (id: string, price: number) => store.update(id, { points: [{ time: 1000, price }] });
+  const price = (symbol: string) => store.forSymbol(symbol)[0]?.points[0].price;
+  return { ...fixture, undo, settings, run, remove, scripts, move, price };
+}
+
+describe('C13 and C14 · drawing history for visible editable symbols', () => {
+  it.each(['delete', 'move'])(
+    'takes back the linked %s before the main edit and never changes scripts',
+    (action) => {
+      const { store, undo, a, b, key, move, price, settings, run, remove, scripts } = history();
+      const original = scripts();
+      move(a.id, 15);
+      key('F6');
+      store.selectedId.set(b.id);
+      key(action === 'delete' ? 'Delete' : 'ArrowUp');
+      const edited = action === 'delete' ? undefined : 11;
+      expect(price(b.symbol)).toBe(edited);
+      key('z', { ctrlKey: true });
+      expect.soft(price(a.symbol)).toBe(15);
+      expect.soft(store.forSymbol(b.symbol)).toEqual([b]);
+      expect(store.scope()).toEqual({ symbol: 'EURUSD', resolution: '60' });
+      expect(undo.canRedo()).toBe(true);
+      key('z', { ctrlKey: true, shiftKey: true });
+      expect(price(a.symbol)).toBe(15);
+      expect(price(b.symbol)).toBe(edited);
+      expect(scripts()).toBe(original);
+      for (const call of [settings, run, remove]) expect(call).not.toHaveBeenCalled();
+    },
+  );
+
+  it('jumps over interleaved edits without taking back the other symbol twice', () => {
+    const { undo, a, b, move, price, store } = history();
+    move(b.id, 12);
+    move(a.id, 15);
+    move(b.id, 17);
+    const values = () => [price(a.symbol), price(b.symbol)];
+    expect(undo.undoList().rows.map((r) => r.label)).toEqual([
+      'Start of history',
+      'Drawing on GBPUSD',
+      'Drawing on EURUSD',
+      'Drawing on GBPUSD',
+    ]);
+    expect(undo.undoList().newestFirst).toBe(true);
+    store.selectedId.set(a.id);
+    undo.undo();
+    expect(values()).toEqual([15, 12]);
+    expect(store.selectedId()).toBe(a.id);
+    undo.undo();
+    expect(values()).toEqual([10, 12]);
+    undo.jumpTo(0);
+    expect(values()).toEqual([10, 10]);
+    undo.jumpTo(3);
+    expect(values()).toEqual([15, 17]);
+    expect(undo.canRedo()).toBe(false);
+  });
+
+  it.each(['closed', 'Focus', 'changed symbol'])(
+    'skips and retains a drawing step while the linked pane is hidden (%s)',
+    (stage) => {
+      const { panels, undo, move, price, a, b } = history();
+      move(a.id, 11);
+      move(b.id, 12);
+      const held = panels();
+      const split = new SplitPanelsController({ readScope: () => 'reader' } as SplitPanelsDeps);
+      Object.assign(split, { panels });
+      const restore = stage === 'Focus' ? split.holdForFocus() : () => panels.set(held);
+      panels.set(stage === 'changed symbol' ? held.map((p) => ({ ...p, symbol: 'USDJPY' })) : []);
+      if (stage === 'Focus') expect(split.focusPanels()).toEqual(held);
+      expect(undo.undoList().waiting).toBe(1);
+      undo.undo();
+      expect(price(a.symbol)).toBe(10);
+      expect(price(b.symbol)).toBe(12);
+      expect(undo.canUndo()).toBe(false);
+      restore();
+      expect(undo.canUndo()).toBe(true);
+      expect(undo.undoList().waiting).toBe(0);
+      undo.undo();
+      expect(price(b.symbol)).toBe(10);
+      undo.redo();
+      expect(price(b.symbol)).toBe(12);
+      undo.redo();
+      expect(price(a.symbol)).toBe(11);
+    },
+  );
+
+  it('skips expired linked snapshots without losing an older main step', () => {
+    const { a, b, undo, move, price } = history();
+    move(a.id, 16);
+    for (let i = 1; i <= 52; i++) move(b.id, 10 + i);
+    expect.soft(undo.undoList().current).toBe(51);
+    for (let i = 0; i < 50; i++) undo.undo();
+    expect(price(b.symbol)).toBe(12);
+    undo.undo();
+    expect(price(a.symbol)).toBe(10);
+    expect(undo.canUndo()).toBe(false);
+  });
+
+  it('skips a hidden Redo until its chart returns', () => {
+    const { panels, undo, move, price, b } = history();
+    move(b.id, 21);
+    undo.undo();
+    const held = panels();
+    panels.set([]);
+    expect(undo.canRedo()).toBe(false);
+    undo.redo();
+    expect(price(b.symbol)).toBe(10);
+    panels.set(held);
+    expect(undo.canRedo()).toBe(true);
+    undo.redo();
+    expect(price(b.symbol)).toBe(21);
+  });
+
+  it('commits an earlier pending script burst before a linked drawing step', () => {
+    const { move, b, scripts, undo, key, price, settings } = history();
+    scripts.set([{ ...scripts()[0], values: { length: 22 } }]);
+    undo.noteUndoable(undo.undoableState());
+    move(b.id, 25);
+    key('z', { ctrlKey: true });
+    expect(settings).not.toHaveBeenCalled();
+    expect(price(b.symbol)).toBe(10);
+    expect(undo.undoList().current).toBe(1);
+  });
+
+  it.each(['alone', 'copies', 'same symbol'])('records one step per edit (%s)', (stage) => {
+    const { a, move, undo, store, price, key } = history(
+      stage === 'alone' ? '' : 'EURUSD',
+      stage === 'copies',
+    );
+    move(a.id, 14);
+    if (stage === 'copies') {
+      key('F6');
+      key('z', { ctrlKey: true });
+      expect(price(a.symbol)).toBe(14);
+      key('F6');
+    }
+    expect(undo.undoList().current).toBe(1);
+    key('z', { ctrlKey: true });
+    expect(price(a.symbol)).toBe(10);
+    expect(undo.canUndo()).toBe(false);
+    key('y', { ctrlKey: true });
+    expect(price(a.symbol)).toBe(14);
+    expect(store.scope().symbol).toBe(a.symbol);
   });
 });

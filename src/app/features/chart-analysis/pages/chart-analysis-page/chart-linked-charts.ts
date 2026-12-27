@@ -273,6 +273,17 @@ export class ChartLinkedCharts {
   /** C14: the active pane: the one the operator selected, while it exists; else the main chart. */
   readonly activePane = computed(() => resolveActivePane(this.activeRequest(), this.panes()));
 
+  /** Focus detaches panes from this list. A linked read-only projection
+   * contributes no additional drawing history. Contract aliases share a key. */
+  readonly editableDrawingSymbols = computed(
+    () =>
+      new Set(
+        this.panes()
+          .filter((pane) => !this.showsCopies(pane.id))
+          .map((pane) => instrumentKey(pane.symbol)),
+      ),
+  );
+
   /** Whether the operator has selected a pane explicitly (a trading action needs it — `trade-target.ts`). */
   readonly activePaneChosen = computed(() => {
     const r = this.activeRequest();

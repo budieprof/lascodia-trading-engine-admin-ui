@@ -28,6 +28,28 @@ describe('UndoListComponent (C13 visible undo history)', () => {
 
   beforeEach(() => TestBed.resetTestingModule());
 
+  it('presents linked drawing steps newest first with original jump positions', () => {
+    const view = buildUndoList({
+      done: [
+        { kind: 'drawing', symbol: 'EURUSD' },
+        { kind: 'drawing', symbol: 'GBPUSD' },
+      ],
+      undone: [],
+      waiting: 0,
+    });
+    mount({ ...view, newestFirst: true });
+    const buttons = [...el().querySelectorAll('ol button')];
+    expect(buttons.map((button) => button.getAttribute('data-testid'))).toEqual([
+      'undo-row-2',
+      'undo-row-1',
+      'undo-row-0',
+    ]);
+    expect(el().querySelector('ol')?.getAttribute('aria-label')).toBe('Steps, newest first');
+    expect(row(2).getAttribute('aria-current')).toBe('step');
+    row(1).click();
+    expect(jumps).toEqual([1]);
+  });
+
   it('says in words that there is nothing yet', () => {
     mount(buildUndoList({ done: [], undone: [], waiting: 0 }));
     expect(el().querySelector('[data-testid="undo-list-empty"]')!.textContent).toContain(

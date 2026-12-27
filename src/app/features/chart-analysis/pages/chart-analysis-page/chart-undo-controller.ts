@@ -27,7 +27,10 @@ export interface ChartUndoDeps {
   /** The chart as a layout saves it — what undo covers of it is derived from this. */
   captureState: () => ChartWorkspaceState;
   symbol: () => string;
-  drawings: Pick<DrawingStore, 'undo' | 'redo' | 'canUndo' | 'canRedo'>;
+  /** Editable instrument keys of visible charts. Absent on the original path. */
+  drawingSymbols?: () => ReadonlySet<string>;
+  drawings: Pick<DrawingStore, 'undo' | 'redo' | 'canUndo' | 'canRedo'> &
+    Partial<Pick<DrawingStore, 'undoDepth'>>;
   /** The saved state (or the defaults) has been applied: nothing is a step before. */
   restored: () => boolean;
   /** A saved layout is being applied: not an edit. */
@@ -50,8 +53,8 @@ export interface ChartUndoDeps {
 
 /**
  * b10-ui — the chart's one undo history (CC-I11): studies, scripts and chart settings recorded as the operator
- * changes them (a burst within half a second is one step), drawing steps handed to the drawing store (this symbol's
- * only), undo / redo with their titles, and putting a step's chart back. Moved out of ChartAnalysisPageComponent
+ * changes them (a burst within half a second is one step), drawing steps handed to their symbol in the drawing
+ * store, undo / redo with their titles, and putting a step's chart back. Moved out of ChartAnalysisPageComponent
  * behaviour for behaviour; the template and the keyboard call it as `chartUndo`, the page's effect feeds it
  * {@link noteUndoable}, and applying a layout calls {@link rebase}.
  */
@@ -115,9 +118,18 @@ export class ChartUndoController {
   /** True while an undo / redo puts the chart back: that is not a new step. */
   private undoing = false;
 
+  /** A drawing step ends the previous burst, even inside its 500 ms delay. */
+  recordDrawing(symbol: string): void {
+    if (this.deps.drawingSymbols) this.commitUndoStep();
+    const depth = this.deps.drawingSymbols ? this.deps.drawings.undoDepth?.(symbol) : undefined;
+    this.undoHistory.record({ kind: 'drawing', symbol }, depth);
+  }
+
   /** List rows, titles and buttons must reject a previous reader immediately. */
   readonly undoApplies = (e: UndoEntry): boolean =>
-    e.kind === 'chart' ? this.reader() === this.owner : e.symbol === this.deps.symbol();
+    e.kind === 'chart'
+      ? this.reader() === this.owner
+      : (this.deps.drawingSymbols?.().has(e.symbol) ?? e.symbol === this.deps.symbol());
 
   readonly undoTitle = computed(() => {
     this.undoHistory.revision();
@@ -141,14 +153,15 @@ export class ChartUndoController {
   });
 
   /**
-   * C13: the history as the visible list shows it — this chart's steps (chart steps, this symbol's drawing steps), the
+   * C13: the history as the visible list shows it — chart steps and editable drawing steps, the
    * one it stands on marked, the undone ones after it. Read-only: {@link jumpTo} moves along it.
    */
   readonly undoList = computed<UndoListView>(() => {
     this.undoHistory.revision();
     this.deps.drawings.canUndo();
     this.deps.drawings.canRedo();
-    return buildUndoList(this.undoHistory.timeline(this.undoApplies));
+    const view = buildUndoList(this.undoHistory.timeline(this.undoApplies));
+    return (this.deps.drawingSymbols?.().size ?? 1) > 1 ? { ...view, newestFirst: true } : view;
   });
 
   /**
@@ -259,16 +272,18 @@ export class ChartUndoController {
     this.commitUndoStep();
     const e = this.undoHistory.undo(this.undoApplies);
     if (!e) return;
-    if (e.kind === 'drawing') this.deps.drawings.undo();
-    else this.restoreUndoable(e.before);
+    if (e.kind === 'chart') this.restoreUndoable(e.before);
+    else if (this.deps.drawingSymbols) this.deps.drawings.undo(e.symbol);
+    else this.deps.drawings.undo();
   }
 
   redo(): void {
     this.commitUndoStep();
     const e = this.undoHistory.redo(this.undoApplies);
     if (!e) return;
-    if (e.kind === 'drawing') this.deps.drawings.redo();
-    else this.restoreUndoable(e.after);
+    if (e.kind === 'chart') this.restoreUndoable(e.after);
+    else if (this.deps.drawingSymbols) this.deps.drawings.redo(e.symbol);
+    else this.deps.drawings.redo();
   }
 
   /**

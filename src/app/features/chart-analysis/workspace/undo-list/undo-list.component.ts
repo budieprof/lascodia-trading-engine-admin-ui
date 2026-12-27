@@ -4,7 +4,7 @@ import type { UndoListRow, UndoListView } from './undo-list';
 
 /**
  * C13: the visible undo history — TradingView's History list as a popover under the Undo / Redo buttons. Every step of
- * this chart (studies, scripts, settings, this symbol's drawings) oldest first, the one the chart stands on marked
+ * this chart, newest first for multiple editable instruments, the one the chart stands on marked
  * "now", the undone ones after it marked "undone" (words and a mark, not colour alone). A click on a row emits its
  * position; the page calls `chartUndo.jumpTo(position)`, which takes Undo / Redo that many times. Escape closes it
  * (appModalA11y; no Tab trap — a popover).
@@ -29,7 +29,10 @@ import type { UndoListRow, UndoListView } from './undo-list';
         <span class="ul-count" data-testid="undo-list-count">{{ stepsText() }}</span>
       </div>
       @if (v.rows.length > 1) {
-        <ol class="ul-list" aria-label="Steps, oldest first">
+        <ol
+          class="ul-list"
+          [attr.aria-label]="v.newestFirst ? 'Steps, newest first' : 'Steps, oldest first'"
+        >
           @for (r of shown(); track r.position) {
             <li>
               <button
@@ -153,7 +156,7 @@ import type { UndoListRow, UndoListView } from './undo-list';
 export class UndoListComponent {
   /** `chartUndo.undoList()`. */
   readonly view = input.required<UndoListView>();
-  /** Rows shown, newest last; older ones scroll. Bounded so a long history stays one quick list. */
+  /** Bound the rendered rows while preserving their original jump positions. */
   readonly limit = input(200);
   /** A row was clicked: the page calls `chartUndo.jumpTo(position)`. */
   readonly jump = output<number>();
@@ -161,7 +164,8 @@ export class UndoListComponent {
 
   readonly shown = computed(() => {
     const rows = this.view().rows;
-    return rows.length > this.limit() ? [rows[0], ...rows.slice(-this.limit() + 1)] : rows;
+    const visible = rows.length > this.limit() ? [rows[0], ...rows.slice(-this.limit() + 1)] : rows;
+    return this.view().newestFirst ? [...visible].reverse() : visible;
   });
 
   readonly stepsText = computed(() => {
