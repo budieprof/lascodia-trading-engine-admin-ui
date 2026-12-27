@@ -99,6 +99,13 @@ export class ChartKeyboard {
       const control = target.closest(DISPLAY_CONTROLS);
       // The details and toolbar belong to the pane. F6 still steps to the next chart.
       if (control && !(ev.key === 'F6' && control.matches(PANE_CONTROLS))) return;
+      // Enter must activate the focused button even when the chart is drawing a path.
+      // Keep the palette shortcut on toolbar triggers, outside their popups.
+      if (
+        target.closest('header.toolbar') &&
+        (!paletteKey || target.closest('.menu, .tb-menu, dialog, [role="dialog"]'))
+      )
+        return;
     }
     // Ctrl/Cmd+Shift+M: maximise ⇄ restore the Pine Editor / Tester dock — before the editable check, so it also
     // works while typing in the editor (CodeMirror binds nothing to it).

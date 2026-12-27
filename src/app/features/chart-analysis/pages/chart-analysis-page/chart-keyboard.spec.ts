@@ -331,6 +331,63 @@ describe('chart page — keys inside the chart grid', () => {
     expect(openIntervalBox).not.toHaveBeenCalled();
   });
 
+  it('leaves toolbar activation, editing and Escape to the focused control and its popup', () => {
+    const toolbar = document.createElement('header');
+    toolbar.className = 'toolbar';
+    toolbar.innerHTML = `
+      <button class="symbol-button">EURUSD</button>
+      <div class="menu symbol-menu"><input><button>USDJPY</button></div>
+      <div class="tb-menu-anchor"><button>1h</button>
+        <div class="tb-menu"><input><button>1 day</button><button>Star</button></div>
+      </div>
+      <div class="tb-menu tb-style-menu"><button>Candles</button></div>
+      <button class="tb-btn tb-wide">Compare</button>
+    `;
+    const host = { finishDrawing: vi.fn(() => true), nudgeSelectedDrawing: vi.fn(() => true) };
+    const { kb, p } = keyed(
+      { tool: signal('path'), dockTab: signal('editor') },
+      () => host as never,
+      { stepPane: stepper() },
+    );
+    for (const control of toolbar.querySelectorAll<HTMLElement>('button, input')) {
+      for (const k of ['Enter', 'Delete', 'Backspace', 'ArrowDown', 'Escape', '/']) {
+        const ev = key(k, control);
+        kb.onKeydown(ev);
+        expect(ev.defaultPrevented, control.outerHTML + ' ' + k).toBe(false);
+      }
+      kb.onKeydown(key('z', control, { ctrlKey: true }));
+      kb.onKeydown(key('m', control, { ctrlKey: true, shiftKey: true }));
+    }
+    expect(host.finishDrawing).not.toHaveBeenCalled();
+    expect(host.nudgeSelectedDrawing).not.toHaveBeenCalled();
+    expect(p.drawings.removeSelectedUnlocked).not.toHaveBeenCalled();
+    expect(p.chartUndo.undo).not.toHaveBeenCalled();
+    expect(p.setDockMode).not.toHaveBeenCalled();
+    expect(p.openStudiesDialog).not.toHaveBeenCalled();
+    expect(p.tool()).toBe('path');
+  });
+
+  it('keeps the chart palette available from a toolbar trigger but out of its popup', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `<header class="toolbar"><button>1h</button>
+      <div class="tb-menu"><button>1 day</button></div>
+      <div class="menu"><button>EURUSD</button></div>
+      <div role="dialog"><button>Indicators</button></div></header>`;
+    const { kb, p } = keyed({}, undefined, { stepPane: stepper() });
+    const chord = (target: HTMLElement) => key('K', target, { metaKey: true, shiftKey: true });
+    const [trigger, ...popupButtons] = root.querySelectorAll('button');
+    for (const button of popupButtons) {
+      kb.onKeydown(chord(button));
+      expect(p.paletteOpen()).toBe(false);
+    }
+    kb.onKeydown(chord(trigger));
+    expect(p.paletteOpen()).toBe(true);
+
+    const legacy = keyed();
+    legacy.kb.onKeydown(key('Delete', trigger));
+    expect(legacy.p.drawings.removeSelectedUnlocked).toHaveBeenCalledOnce();
+  });
+
   it('allows scrolling and F6 in linked pane controls without nudging or deleting a drawing', () => {
     const root = document.createElement('div');
     root.innerHTML = `
