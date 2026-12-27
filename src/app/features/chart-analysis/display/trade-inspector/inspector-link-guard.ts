@@ -27,17 +27,16 @@ export function currentInspectorLink(
 
 /** Capture before RouterLink's click listener and native new-tab actions. */
 export function guardInspectorLink(anchor: HTMLAnchorElement, current: () => boolean): () => void {
-  const listeners = new AbortController();
   const check = (event: Event) => {
     if (event instanceof KeyboardEvent && event.key !== 'Enter') return;
     if (current()) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   };
-  for (const name of ['click', 'auxclick', 'contextmenu', 'dragstart', 'keydown'])
-    anchor.addEventListener(name, check, { capture: true, signal: listeners.signal });
+  const events = ['click', 'auxclick', 'contextmenu', 'dragstart', 'keydown'];
+  for (const name of events) anchor.addEventListener(name, check, true);
   return () => {
-    listeners.abort();
+    for (const name of events) anchor.removeEventListener(name, check, true);
     anchor.removeAttribute('href');
   };
 }
