@@ -88,6 +88,9 @@ export class ModalA11yDirective implements AfterViewInit, OnDestroy {
     document.removeEventListener('keydown', this.onKeydown);
     const i = ModalA11yDirective.stack.indexOf(this);
     if (i >= 0) ModalA11yDirective.stack.splice(i, 1);
+    // The animation renderer takes the dialog out of the DOM only after this hook. Until then an open modal <dialog>
+    // makes the rest of the page inert, and an inert element takes no focus.
+    if (this.host instanceof HTMLDialogElement && this.host.open) this.host.close();
     // Hand focus back only if it was inside the dialog (or lost to <body> when the dialog left the
     // DOM) — never steal it from something the operator has since clicked.
     const active = document.activeElement;

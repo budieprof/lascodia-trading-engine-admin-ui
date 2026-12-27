@@ -97,6 +97,38 @@ describe('ModalA11yDirective', () => {
     expect(document.activeElement).toBe(el.querySelector('#trigger'));
   });
 
+  it('closes a native modal dialog before it hands focus back', async () => {
+    @Component({
+      imports: [ModalA11yDirective],
+      changeDetection: ChangeDetectionStrategy.OnPush,
+      template: `
+        <button id="trigger" type="button">open</button>
+        @if (open()) {
+          <dialog open appModalA11y><button type="button">inside</button></dialog>
+        }
+      `,
+    })
+    class NativeHost {
+      readonly open = signal(false);
+    }
+    const fixture = TestBed.createComponent(NativeHost);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
+    fixture.detectChanges();
+    const trigger = el.querySelector<HTMLElement>('#trigger')!;
+    trigger.focus();
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+    await tick();
+    const order: string[] = [];
+    el.querySelector('dialog')!.close = () => void order.push('closed');
+    trigger.addEventListener('focus', () => order.push('focus back'));
+    fixture.componentInstance.open.set(false);
+    fixture.detectChanges();
+    expect(order).toEqual(['closed', 'focus back']);
+    el.remove();
+  });
+
   it('lets Tab exit a nested menu without releasing the parent dialog’s focus trap', async () => {
     const { fixture, el } = await openDialog();
     fixture.componentInstance.menu.set(true);
