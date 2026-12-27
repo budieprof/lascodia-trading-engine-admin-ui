@@ -1,6 +1,34 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 54 · current candidate `8162b0ff`
+## Turn 55 · current candidate `eeaa71e7`
+
+Pushed in order to `origin/wip/feat/chart-readability`. The 08:45 item is isolated in the first commit for review with `d746e299`, `1374d1b7`, `648efbc2`, `50c7eb45` and `e3355896`. The next two commits address separate Focus failures. Earlier combined filters still apply.
+
+1. `8b93bfa8bb8e0e12d651cb504110d9cb220c567b` · 573/573 across 14 files.
+2. `bd0b94139b0a31e94dc2902ad28b8e56cbbae562` · 654/654 across 21 files.
+3. `eeaa71e7a9e3aad8bdef7cf35e173388b37561fc` · 719/719 across 24 files.
+
+| Finding | Commit | Test name and reverse proof |
+| --- | --- | --- |
+| 08:45 item 1 · [500 before Focus](READY-C39-focus-refresh.md) | `8b93bfa8` | `chart-analysis-page.route.spec.ts` · `returns to the original candles without reading again after a 500 %s Focus`. On `97747c76`, both **before** cases left USDJPY on EURUSD’s axes with the wrong interval. Both **inside** controls already passed. |
+| 08:45 item 1 · Discarded snapshot | `8b93bfa8` | `chart-analysis-page.route.spec.ts` · `clears foreign candles and asks for a reload if the return point was discarded`. With the preceding cases, 4/135 failed on `97747c76`. Adding just the entry snapshot still failed 2/135. The missing snapshot now clears the other chart, blocks export and recovery, and asks for a reload. |
+| [Prices during Focus](READY-C39-focus-minutes.md) | `bd0b9413` | `chart-analysis-page.route.spec.ts` · `keeps the last %sm candles, confirmed cursor and print received before leaving the Focus symbol`. On `8b93bfa8`, 3/138 failed. Only one bar came back on 1m, 15m and 1h. |
+| Stale layout callback | `bd0b9413` | `chart-candle-recovery.spec.ts` · `keeps a replacement hourly layout when an obsolete Focus callback runs`. On `8b93bfa8`, 1/132 failed. The discarded callback replaced the new layout’s candles. |
+| [Reselection before Return](READY-C39-focus-reselection.md) | `eeaa71e7` | `chart-analysis-page.route.spec.ts` · `checks the displayed series when the second load is %s`. On `bd0b9413`, both symbol and interval changes retained the wrong series for pending, failed and denied loads. Both successful loads already passed. |
+| Late delivery with matching selection | `eeaa71e7` | `chart-analysis-page.route.spec.ts` · `keeps the reselected symbol’s hours lookup but drops its pending candles on Return`. With the preceding cases, 7/147 failed on `bd0b9413`. Checking the displayed series alone still failed 3/147. Two late successes replaced restored data and one late 500 set an error. |
+
+**Checks** · 19 new tests in two files. The runs overlap. Each READY note lists the filters for its own commit. The last run includes the 147 page cases repeated after correcting a tuple type flagged by both compilers.
+
+**719/719** targeted tests passed across 24 files. Each ran separately with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. Paths are relative to `src/app/features/chart-analysis/`. Both `tsc --noEmit` checks passed with `tsconfig.app.json` and `tsconfig.spec.json` before the commit.
+
+- `pages/chart-analysis-page/` · `chart-analysis-page.route.spec.ts` 147, `chart-candle-recovery.spec.ts` 132, `chart-session-store.spec.ts` 9, `chart-synthetic-recovery.spec.ts` 95, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.history.spec.ts` 4, `chart-catch-up.spec.ts` 9, `chart-secondary-recovery.spec.ts` 78, `secondary-candle-reader.spec.ts` 3, `chart-analysis-page.compare.spec.ts` 20, `chart-analysis-page.runs.spec.ts` 37, `chart-analysis-page.quote-age.spec.ts` 4.
+- `datafeed/` · `session-bars.spec.ts` 32, `minute-prints.spec.ts` 3, `candle-reader.spec.ts` 21, `aggregate.spec.ts` 10, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `feed-age.spec.ts` 10, `session-calendar.spec.ts` 20, `candle-recovery-pages.spec.ts` 16, `quality/request-sequencer.spec.ts` 15.
+- `workspace/` · `modes/focus-session.spec.ts` 3.
+- `compare/` · `synthetic.spec.ts` 7.
+
+In the combined mocked gate, fail an EURUSD refresh on 120 and 240 before Focus and again inside Focus. Switch to USDJPY, let it load and Return. Verify the candles match the heading, any reload instruction is visible, and Return adds no history read. Repeat after reselecting EURUSD or the original interval with a slow response, 500 and 403. Include 1m, 15m and 1h live updates and a pending venue-hours lookup. Check exposure, quote isolation, both flag paths, visual and performance gates as before.
+
+## Turn 54 · included candidate `8162b0ff`
 
 Pushed in this order to `origin/wip/feat/chart-readability`. Earlier combined filters still apply. The 08:45 operator note assigns the remaining real-instrument Return issue to turn 55. It holds the group starting at `d746e299`.
 
