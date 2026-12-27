@@ -51,9 +51,10 @@ export class ChartCatchUp {
     this.unsubscribe = env.onVisibility(() => this.onVisibility());
   }
 
-  /** A visible return or reconnect already has a catch-up scheduled. */
+  /** The scheduler can see the tab first on visibilitychange. In that
+   * listener the return still counts, even before we arm its timer. */
   get settling(): boolean {
-    return this.timer !== null && !this.env.hidden();
+    return !this.disposed && (this.wasHidden || this.timer !== null) && !this.env.hidden();
   }
 
   /** A hub came back: what it pushed meanwhile is lost. */

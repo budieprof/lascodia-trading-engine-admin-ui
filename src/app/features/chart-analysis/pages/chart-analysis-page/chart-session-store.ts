@@ -482,6 +482,9 @@ export class ChartSessionStore {
     if (!session && !this.deps.recovery) return this.fetchMinutes();
     const series = this.liveScope(focusMinutes);
     if (series === null) return;
+    // An overdue M1 poll may run on the same wake as a catch-up. Let
+    // the settled read cover Focus too, keeping the poll due on failure.
+    if (focusMinutes && !catchUp && this.deps.recovery?.settling?.()) return;
     if (this.tailInFlight?.series === series && !(catchUp && this.deps.recovery))
       return this.tailInFlight.done;
     this.tailInFlight?.abort?.abort();

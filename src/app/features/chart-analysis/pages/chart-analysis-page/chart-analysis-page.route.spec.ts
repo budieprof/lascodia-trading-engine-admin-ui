@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { convertToParamMap } from '@angular/router';
-import { Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
 import { RequestSequencer } from '../../datafeed/quality/request-sequencer';
 import { parseSynthetic, SyntheticTicks } from '../../compare/synthetic';
@@ -15,12 +15,15 @@ import { ChartTimeNavigator } from './chart-time-navigator';
 import { LIVE_CUT } from '../../replay/cut/information-cut';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 import { Permission } from '@core/auth/permissions.generated';
+import type { CandleDto, PagerRequest } from '@core/api/api.types';
 import { MarketDataService } from '@core/services/market-data.service';
 import { ScriptingApiError, ScriptingService } from '@core/services/scripting.service';
-import { CandleFeedService } from '../../datafeed/candle-feed.service';
+import { CandleFeedService, toBar } from '../../datafeed/candle-feed.service';
 import { FocusSession } from '../../workspace/modes/focus-session';
 import { ChartAnalysisPageComponent } from './chart-analysis-page.component';
 import { ChartSessionStore, type ChartSessionFeed } from './chart-session-store';
+import { browserCatchUpEnv, CATCH_UP_SETTLE_MS, ChartCatchUp } from './chart-catch-up';
+import { browserSchedulerEnv, ChartScheduler } from './chart-scheduler';
 
 // The page's symbol switch and its URL follower, run against just the state they touch (as the
 // page's dock and editor specs do). The feed's history request never answers: what is counted is
@@ -1831,6 +1834,279 @@ describe('C26 main candle selection', () => {
         expect(p.session.bars()).toBe(latest);
         push('EURUSD', 20, 200);
         expect(p.session.bars().at(-1)?.close).toBe(accepted ? 14 : 17);
+      },
+    );
+  });
+
+  describe('C39 scheduled 1m recovery after Focus Return', () => {
+    const minute = 60_000;
+    const start = Date.UTC(2026, 8, 14, 8);
+    const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+    function row(i: number, symbol = 'EURUSD'): CandleDto {
+      const price = 1 + i / 100_000;
+      return {
+        id: i + 1,
+        symbol,
+        timeframe: 'M1',
+        timestamp: new Date(start + i * minute).toISOString(),
+        open: price,
+        high: price + 0.002,
+        low: price - 0.001,
+        close: price + 0.001,
+        volume: i + 0.375,
+        spreadPoints: i % 5,
+        isClosed: true,
+      };
+    }
+    const answer = (data: CandleDto[], totalItemCount = data.length) => ({
+      status: true,
+      data: { data, pager: { totalItemCount } },
+    });
+
+    async function returned() {
+      const fixture = controlled();
+      const { p } = fixture;
+      prepareFocus(p);
+      p.resolution.set('1');
+      vi.useFakeTimers();
+      vi.setSystemTime(start + minute);
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+
+      // Only the transports are mocked. Each recovery page can be held
+      // across a visibility change, a second Return or a permission change.
+      const pages: Subject<unknown>[] = [];
+      const listCandles = vi.fn((_request: PagerRequest) => {
+        const page = new Subject<unknown>();
+        pages.push(page);
+        return page.asObservable();
+      });
+      const chartBars = vi.fn(({ symbol }: { symbol: string }) =>
+        of({ symbol, session: '0000-0000', timeZone: 'Etc/UTC', bars: [] }),
+      );
+      const injector = Injector.create({
+        providers: [
+          { provide: MarketDataService, useValue: { listCandles } },
+          { provide: ScriptingService, useValue: { chartBars } },
+          { provide: CandleFeedService, useClass: CandleFeedService },
+        ],
+      });
+      const feed = injector.get(CandleFeedService);
+      const minutes = vi.spyOn(feed, 'minuteBarsSince');
+      Object.assign(p, { feed, warmSessions: { all: () => [] } });
+      Object.assign(p['tradeLayers'], { loadPaper: vi.fn() });
+      const deps = p.session['deps'];
+      deps.feed = feed;
+      listCandles.mockReturnValueOnce(of(answer([row(0)])));
+      await p.reload();
+      expect(p.session.bars()).toEqual([toBar(row(0))]);
+      vi.setSystemTime(start + 5003 * minute);
+      const switchAndReturn = async () => {
+        const held = p.session.bars();
+        p.enterFocus();
+        p.symbol.set('USDJPY');
+        listCandles.mockReturnValueOnce(of(answer([row(5002, 'USDJPY')])));
+        await p.reload();
+        expect(p.session.barsFor()?.symbol).toBe('USDJPY');
+        const count = listCandles.mock.calls.length;
+        p.returnFromFocus();
+        expect(p.session.bars()).toBe(held);
+        expect(listCandles).toHaveBeenCalledTimes(count);
+      };
+      await switchAndReturn();
+      expect(listCandles).toHaveBeenCalledTimes(2);
+      expect(chartBars).toHaveBeenCalledTimes(2);
+      expect(minutes).not.toHaveBeenCalled();
+
+      // Match page construction order. The scheduler receives visibility
+      // first and can run an overdue job before the catch-up listener.
+      const tab = new EventTarget();
+      let hidden = false;
+      const visibility = {
+        hidden: () => hidden,
+        onVisibility(fn: () => void) {
+          tab.addEventListener('visibilitychange', fn);
+          return () => tab.removeEventListener('visibilitychange', fn);
+        },
+      };
+      const scheduler = new ChartScheduler({ ...browserSchedulerEnv(), ...visibility });
+      const hub = new ChartCatchUp(
+        { ...browserCatchUpEnv(), ...visibility },
+        (reasons) => p['runCatchUp'](reasons, vi.fn()),
+        () => p.session.cancelLiveRecovery(hidden ? undefined : 'reconnect'),
+      );
+      deps.recovery!.live = () => !hidden && !p.replayActive();
+      deps.recovery!.settling = () => hub.settling;
+      scheduler.every('forming-resync', minute, () => void p.session.syncFormingBars());
+      onTestFinished(() => {
+        scheduler.dispose();
+        hub.dispose();
+        p.session.cancelRecovery();
+        injector.destroy();
+      });
+      const hide = (value: boolean) => {
+        hidden = value;
+        tab.dispatchEvent(new Event('visibilitychange'));
+      };
+      return { ...fixture, minutes, listCandles, pages, hub, hide, switchAndReturn };
+    }
+
+    it.each(['show', 'show and both hubs', 'trading', 'scripting'] as const)(
+      'waits for one settled read when the minute poll coincides with %s',
+      async (wake) => {
+        const { p, hub, hide, minutes, pages, listCandles } = await returned();
+        const show = wake.startsWith('show');
+        if (show) {
+          hide(true);
+          await advance(2 * minute);
+          expect(minutes).not.toHaveBeenCalled();
+          hide(false);
+          if (wake === 'show and both hubs') {
+            hub.reconnected('trading');
+            hub.reconnected('scripting');
+          }
+        } else {
+          await advance(minute - 100);
+          hub.reconnected(wake === 'trading' ? 'trading' : 'scripting');
+        }
+        await advance(CATCH_UP_SETTLE_MS - 1);
+        expect(minutes).not.toHaveBeenCalled();
+        expect(listCandles).toHaveBeenCalledTimes(2);
+        await advance(1);
+        expect(minutes).toHaveBeenCalledExactlyOnceWith(
+          'EURUSD',
+          start + 1,
+          expect.any(AbortSignal),
+        );
+        pages[0].next(answer([row(5002), row(1), row(0)]));
+        await advance(minute);
+        expect(p.session.bars()).toEqual([0, 1, 5002].map((i) => toBar(row(i))));
+        expect(p.session.lastStoredBarTime).toBe(start + 5002 * minute);
+        expect(listCandles).toHaveBeenCalledTimes(3);
+      },
+    );
+
+    // One full page, then the boundary row again and two older minutes.
+    const firstPage = () =>
+      answer(
+        Array.from({ length: 5000 }, (_, i) => row(5002 - i)),
+        5003,
+      );
+    const lastPage = () => answer([row(3), row(2), row(1), row(0)]);
+    const denied = { status: false, responseCode: '-403-entitlement', message: 'No licence' };
+
+    it('retries from the held cursor if a settled continuation fails', async () => {
+      const { p, hide, minutes, pages } = await returned();
+      const held = p.session.bars();
+      hide(true);
+      await advance(minute);
+      hide(false);
+      await advance(CATCH_UP_SETTLE_MS);
+      expect(minutes).toHaveBeenCalledOnce();
+      pages[0].next(firstPage());
+      await advance(0);
+      pages[1].error({ status: 500 });
+      await advance(minute - CATCH_UP_SETTLE_MS - 1);
+      expect(p.error()).toBeNull();
+      expect(p.session.bars()).toBe(held);
+      expect(p.session.lastStoredBarTime).toBe(start);
+      expect(minutes).toHaveBeenCalledOnce();
+      await advance(1);
+      expect(minutes.mock.calls.map((args) => args[1])).toEqual([start + 1, start + 1]);
+      pages[2].next(firstPage());
+      await advance(0);
+      pages[3].next(lastPage());
+      await advance(minute);
+      expect(p.session.bars()).toHaveLength(5003);
+      expect(p.session.lastStoredBarTime).toBe(start + 5002 * minute);
+      expect(minutes).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['hide', 'reconnect', 'second Return'] as const)(
+      'retires an unfinished second page on %s and lets the replacement finish once',
+      async (why) => {
+        const { p, hide, hub, minutes, pages, switchAndReturn } = await returned();
+        const held = p.session.bars();
+        await advance(minute);
+        pages[0].next(firstPage());
+        await advance(0);
+        expect(pages[1].observed).toBe(true);
+        if (why === 'second Return') {
+          TestBed.tick();
+          await switchAndReturn();
+        } else if (why === 'hide') {
+          hide(true);
+          hub.reconnected('trading');
+          await advance(2 * minute);
+          hide(false);
+        } else hub.reconnected('scripting');
+        expect(pages[1].observed).toBe(false);
+        expect(minutes.mock.calls[0][2]?.aborted).toBe(true);
+        expect(minutes).toHaveBeenCalledOnce();
+        pages[1].next(denied);
+        await advance(why === 'second Return' ? minute : CATCH_UP_SETTLE_MS);
+        expect(p.error()).toBeNull();
+        expect(p.session.bars()).toBe(held);
+        expect(minutes.mock.calls.map((args) => args[1])).toEqual([start + 1, start + 1]);
+        pages[2].next(firstPage());
+        await advance(0);
+        pages[3].next(lastPage());
+        await advance(minute);
+        expect(p.session.bars()).toHaveLength(5003);
+        expect(p.session.lastStoredBarTime).toBe(start + 5002 * minute);
+        expect(pages).toHaveLength(4);
+      },
+    );
+
+    it('holds a delayed second page through a poll and keeps newer live prices', async () => {
+      const { p, minutes, pages, listCandles, account } = await returned();
+      const held = p.session.bars();
+      await advance(minute);
+      pages[0].next(firstPage());
+      await advance(0);
+      expect(pages[1].observed).toBe(true);
+      expect(listCandles.mock.calls.slice(2).map(([req]) => req.filter.to)).toEqual([
+        row(5004).timestamp,
+        row(3).timestamp,
+      ]);
+      account.set('7,8');
+      p['followCandleScope']();
+      await advance(minute + 500);
+      expect(minutes).toHaveBeenCalledOnce();
+      expect(p.session.bars()).toBe(held);
+      p.session.applyPrice(1.255, Date.now());
+      pages[1].next(lastPage());
+      await advance(minute);
+      const bars = p.session.bars();
+      expect(bars.slice(0, -1)).toEqual(Array.from({ length: 5003 }, (_, i) => toBar(row(i))));
+      expect(bars.at(-1)).toMatchObject({ time: start + 5005 * minute, close: 1.255 });
+      expect(p.session.lastStoredBarTime).toBe(start + 5002 * minute);
+      expect(minutes).toHaveBeenCalledOnce();
+      expect(pages).toHaveLength(2);
+    });
+
+    it.each(['entitlement', 'HTTP 403'])(
+      'blocks further polls and export after a current second-page %s refusal',
+      async (kind) => {
+        const { p, refusal, minutes, pages, hub } = await returned();
+        const held = p.session.bars();
+        await advance(minute);
+        pages[0].next(firstPage());
+        await advance(0);
+        if (kind === 'entitlement') pages[1].next(denied);
+        else pages[1].error({ status: 403 });
+        await advance(0);
+        expect(refusal()).toBe(kind === 'entitlement' ? denied.message : null);
+        expect(p.error()).toMatch(kind === 'entitlement' ? /No licence/ : /access/i);
+        expect(p['exportReader']()).toBe('');
+        expect(p['recoveryScope']()).toBeNull();
+        hub.reconnected('scripting');
+        await advance(minute);
+        expect(p.session.bars()).toBe(held);
+        expect(p.session.lastStoredBarTime).toBe(start);
+        expect(minutes).toHaveBeenCalledOnce();
+        expect(pages).toHaveLength(2);
       },
     );
   });
