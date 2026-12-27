@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { UrlSegment } from '@angular/router';
 
+import { noAccessParams, refusedRuleFor } from '@core/auth/can-access.guard';
 import { canSee, type AccessSubject } from '@core/auth/route-access';
 import { permissionsForLegacyRoles } from '@core/auth/legacy-role-permissions';
 import { Permission } from '@core/auth/permissions.generated';
@@ -9,7 +10,13 @@ import { PAGE_CATALOG } from '@shared/navigation/page-catalog';
 import { NAV_GROUPS } from '../../../layout/sidebar/nav-items';
 
 import { SD_ACTIVITY_METHOD } from './services/sd-activity.service';
-import { SD_BUILDER_ROUTES, SD_CAMPAIGN_ROUTES, idPathMatcher, isRecordId } from './sd.routes';
+import {
+  SD_BUILDER_ROUTES,
+  SD_CAMPAIGN_ROUTES,
+  SD_DISCOVER_ROUTES,
+  idPathMatcher,
+  isRecordId,
+} from './sd.routes';
 
 const who = (keys: readonly string[]): AccessSubject => ({
   hasPermission: (k) => keys.includes(k),
@@ -30,6 +37,23 @@ describe('strategy discovery access, routes and wiring', () => {
       expect(canSee(p, who(['sd.read'])), p).toBe(true);
       expect(canSee(p, who(['studio.read', 'intel.read'])), p).toBe(false);
     }
+  });
+
+  it('a prepared request needs intel.admin AND sd.campaign, and the refusal names the one that is missing', () => {
+    const page = '/research-studio/discover/prepared-request';
+    expect(canSee(page, who(['sd.read', 'intel.admin', 'sd.campaign']))).toBe(true);
+    for (const keys of [
+      ['sd.read'],
+      ['sd.read', 'intel.admin'],
+      ['sd.read', 'sd.campaign'],
+      ['intel.admin', 'sd.campaign'],
+    ])
+      expect(canSee(page, who(keys)), keys.join()).toBe(false);
+    const half = who(['sd.read', 'intel.admin']);
+    const refused = refusedRuleFor(page, half)!;
+    expect(noAccessParams(refused, half, page)['need']).toBe('sd.campaign');
+    const route = SD_DISCOVER_ROUTES[0].children!.find((c) => c.path === 'prepared-request')!;
+    expect(route.canActivate?.length).toBe(1);
   });
 
   it('the generated keys exist; Analyst reads, Admin holds every sd.* key', () => {

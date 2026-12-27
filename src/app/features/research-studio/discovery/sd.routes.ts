@@ -1,5 +1,6 @@
 import type { Route, Routes, UrlMatchResult, UrlSegment } from '@angular/router';
 
+import { canAccessPath } from '@core/auth/can-access.guard';
 import { REMOUNT_ON_PARAM_CHANGE } from '@core/routing/remount-on-param-change.strategy';
 
 /** A record id as the engine issues it: a positive integer within the safe range (the Studio's `isStudyId` rule). */
@@ -36,7 +37,8 @@ const shell = (children: Routes): Route => ({
 
 /**
  * Strategy discovery inside Research Studio (engine plan §5.19): `/research-studio/discover` (the four starting points,
- * the switches, the history budget and the compute allowance), `/research-studio/campaigns` (+ `:id` with tabs Brief,
+ * the switches, the history budget and the compute allowance; `/prepared-request` sends a prepared file and needs two more
+ * keys), `/research-studio/campaigns` (+ `:id` with tabs Brief,
  * Search, Families, Result, Forecast) and `/research-studio/builder/:designId` (+ `/compare/:otherId`). Route `sd.read`
  * only (standalone rules in `route-access.ts`); writes are gated in the pages.
  */
@@ -47,6 +49,13 @@ export const SD_DISCOVER_ROUTES: Routes = [
       data: { breadcrumb: 'Start' },
       loadComponent: () =>
         import('./pages/sd-start/sd-start.component').then((m) => m.SdStartPageComponent),
+    },
+    {
+      path: 'prepared-request',
+      data: { breadcrumb: 'Prepared request' },
+      canActivate: [canAccessPath('research-studio/discover/prepared-request')],
+      loadComponent: () =>
+        import('./pages/sd-prepared/sd-prepared.component').then((m) => m.SdPreparedPageComponent),
     },
   ]),
 ];

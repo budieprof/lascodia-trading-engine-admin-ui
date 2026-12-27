@@ -7,6 +7,8 @@ import { Permission as P, type PermissionKey } from './permissions.generated';
 export interface RouteRule {
   /** Hold at least ONE of these keys. Empty = any signed-in person. */
   readonly anyOf: readonly PermissionKey[];
+  /** Hold EVERY one of these keys as well (a page whose actions need several rights at once). */
+  readonly allOf?: readonly PermissionKey[];
   /** Only with `bffAuth` on: the page's API presupposes organisations / console sessions (W3). */
   readonly bffOnly?: boolean;
   /** Only for platform staff (`/bff/session` → `isPlatformStaff`). */
@@ -129,6 +131,8 @@ export const ROUTE_ACCESS = {
   // studio.read is NOT also asked for (standalone, as RI). Writes are gated in the pages: sd.build (designs, isolated
   // evaluations, replay package), sd.campaign (commission, pause, resume, cancel, fork), sd.admin (switches).
   'research-studio/discover': standalone(P.SdRead), // GET strategy-discovery/settings + campaigns
+  // Prepared request: sends a grant (intel.admin) or a campaign (sd.campaign) from a file, so it needs BOTH keys.
+  'research-studio/discover/prepared-request': { anyOf: [], allOf: [P.IntelAdmin, P.SdCampaign] },
   'research-studio/campaigns': standalone(P.SdRead), // GET strategy-discovery/campaigns[/{id}]
   'research-studio/builder': standalone(P.SdRead), // GET strategy-discovery/designs/{id} + catalogue
   // Alpha Research Laboratory (engine plan §5.9, D-AL2): every GET alpha-lab/* read needs lab.read only (standalone, as
@@ -375,6 +379,7 @@ export interface AccessSubject {
 export function satisfies(r: RouteRule, who: AccessSubject): boolean {
   if (r.bffOnly && !who.bff) return false;
   if (r.staffOnly && !who.platformStaff) return false;
+  if (r.allOf?.some((k) => !who.hasPermission(k))) return false;
   return r.anyOf.length === 0 || r.anyOf.some((k) => who.hasPermission(k));
 }
 

@@ -25,13 +25,17 @@ export function refusalReason(r: RouteRule, who: AccessSubject): NoAccessReason 
   return 'permission';
 }
 
-/** Query parameters of {@link NO_ACCESS_PATH}: the page asked for, the keys it needs (any one) and why. */
+/**
+ * Query parameters of {@link NO_ACCESS_PATH}: the page asked for, the keys it needs (any one) and why. For a page that
+ * needs several keys together, the first one the person does not hold.
+ */
 export function noAccessParams(
   r: RouteRule,
   who: AccessSubject,
   url: string,
 ): Record<string, string> {
-  return { from: url, need: r.anyOf.join(','), reason: refusalReason(r, who) };
+  const missing = r.allOf?.find((k) => !who.hasPermission(k));
+  return { from: url, need: missing ?? r.anyOf.join(','), reason: refusalReason(r, who) };
 }
 
 function guard(
