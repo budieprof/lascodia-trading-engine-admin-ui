@@ -45,11 +45,24 @@ function answer(symbol: string, bars: SessionBar[]) {
     })),
   };
 }
-function setup(symbol = spread, resolution = '120', readable = true, initial: Bar[] = [held]) {
+function setup(
+  symbol = spread,
+  resolution = '120',
+  readable = true,
+  initial: Bar[] = [held],
+  breakEnd = T + 3 * H,
+) {
   const access = { id: 'org1', account: '7', live: true, allowed: true };
   const a = [period(T, 12), period(T + 2 * H, 14), period(T + 4 * H, 18, true)];
   const b = [period(T, 3), period(T + 3 * H, 5, true)];
-  const session = (leg: string) => answer(leg, leg === 'EURUSD' ? a : b);
+  const session = (leg: string) => ({
+    ...answer(leg, leg === 'EURUSD' ? a : b),
+    // The second venue closes at 10:00 and resumes on its own grid.
+    closures:
+      leg === 'GBPUSD' && resolution === '120'
+        ? [{ fromMs: T + 2 * H, toMs: breakEnd, kind: 'Break', label: 'Intermission' }]
+        : [],
+  });
   const chartBars = vi.fn((r: ChartBarsRequest): unknown => of(session(r.symbol)));
   const listCandles = vi.fn((_r: PagerRequest): unknown =>
     of({ status: true, data: { data: [] } }),
@@ -93,6 +106,95 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('C39 session recovery for spreads and ratios', () => {
+  it.each([
+    ['45', 0.75],
+    ['120', 2],
+    ['180', 3],
+    ['240', 4],
+    ['360', 6],
+    ['480', 8],
+    ['720', 12],
+    ['1D', 24],
+    ['1W', 168],
+    ['1M', 720],
+  ] as const)(
+    'returns to the first open gap on %s after later pairs arrive',
+    async (resolution, hours) => {
+      const step = hours * H;
+      const { store, chartBars, feed } = setup(ratio, resolution);
+      const read = vi.spyOn(feed, 'sessionTail');
+      const row = (i: number, price: number) => ({
+        ...period(T + i * step, price),
+        closeTime: T + (i + 1) * step,
+      });
+      const left = Array.from({ length: 7 }, (_, i) => row(i, 19));
+      const right = [row(0, 3)];
+      chartBars.mockImplementation((r) =>
+        of(answer(r.symbol, r.symbol === 'EURUSD' ? left : right)),
+      );
+      vi.setSystemTime(T + 7 * step);
+      await store.syncFormingBars(true);
+      expect.soft(store.waitingForLeg()).toContain('GBPUSD');
+      expect.soft(store.bars().map((b) => b.time)).toEqual([T]);
+      right.push(...left.slice(2).map((_, i) => row(i + 2, 4)));
+      await store.syncFormingBars();
+      expect.soft(store.bars().at(-1)?.close).toBe(4);
+      expect.soft(store.waitingForLeg()).toContain('GBPUSD');
+      right.splice(1, 0, row(1, 9));
+      await store.syncFormingBars();
+      expect(read.mock.calls.slice(-2).map((c) => c[2])).toEqual([T + step, T + step]);
+      expect(chartBars.mock.calls.at(-1)![0].count).toBeGreaterThan(6);
+      expect(store.waitingForLeg()).toBeNull();
+      expect(store.bars().map((b) => b.close)).toEqual([5, 2, 4, 4, 4, 4, 4]);
+    },
+  );
+  it.each([false, true])('retries a provisional first 2h load, empty leg %s', async (empty) => {
+    const { store, chartBars, feed, a } = setup(ratio);
+    const right = empty ? [] : [period(T, 3)];
+    chartBars.mockImplementation((r) => of(answer(r.symbol, r.symbol === 'EURUSD' ? a : right)));
+    const first = await feed.getBars(
+      ratio,
+      '120',
+      0,
+      Date.now(),
+      1500,
+      new AbortController().signal,
+      () => true,
+    );
+    store.acceptBars(ratio, '120', first.bars);
+    store.resetFormingState(first.bars, '120', first.synthetic?.waiting);
+    expect.soft(store.waitingForLeg()).toContain('GBPUSD');
+    expect.soft(store.bars().length).toBe(empty ? 0 : 1);
+    expect.soft(first.synthetic?.lastB).toBeNull();
+    if (empty) right.push(period(T, 3));
+    right.push(period(T + 2 * H, 4), period(T + 4 * H, 4, true));
+    await store.syncFormingBars();
+    expect(store.waitingForLeg()).toBeNull();
+    expect(store.bars().map((b) => b.close)).toEqual([13 / 4, 3, 19 / 5]);
+  });
+
+  it('keeps waiting across a shorter answer and a pair missing both opening rows', async () => {
+    const { store, chartBars, a } = setup(ratio);
+    const right = [period(T, 3), period(T + 4 * H, 4, true)];
+    chartBars.mockImplementation((r) => of(answer(r.symbol, r.symbol === 'EURUSD' ? a : right)));
+    await store.syncFormingBars();
+    const heldBars = store.bars();
+    expect(store.waitingForLeg()).toContain('10:00');
+    a.splice(1, 1);
+    await store.syncFormingBars();
+    expect(store.bars()).toBe(heldBars);
+    expect(store.waitingForLeg()).toContain('10:00');
+    a.splice(1, 0, period(T + 2 * H, 14));
+    right.splice(1, 1, period(T + 2 * H, 4));
+    await store.syncFormingBars();
+    expect(store.bars()).toBe(heldBars);
+    expect(store.waitingForLeg()).toContain('10:00');
+    right.push(period(T + 4 * H, 4, true));
+    await store.syncFormingBars();
+    expect(store.waitingForLeg()).toBeNull();
+    expect(store.bars()[1].close).toBe(3);
+  });
+
   it('rebuilds a gap from the individual session tails with their own UTC boundaries', async () => {
     const { store, chartBars, listCandles } = setup();
     await store.syncFormingBars(true);
@@ -759,7 +861,7 @@ describe('C39 undefined ratios cannot survive as provisional candles', () => {
     expect(store.bars().at(-1)).toEqual(bar(T + 2 * H, 7));
   });
   it('discards an already displayed session period when its returned divisor spans zero', async () => {
-    const { store, a, b } = setup(ratio);
+    const { store, a, b } = setup(ratio, '120', true, [held], T + 4 * H);
     a[2] = period(T + 3 * H, 18, true);
     b[1] = period(T + 4 * H, 5, true);
     await store.syncFormingBars(true);

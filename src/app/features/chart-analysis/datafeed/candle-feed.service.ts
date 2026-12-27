@@ -491,10 +491,9 @@ export class CandleFeedService {
       this.getBars(spec.b, resolution, fromMs, toMs, countBack, signal, ...guard),
     ]);
     checkSelection(signal, selected);
-    const build =
-      live && !isSessionResolution(resolution)
-        ? checkedSyntheticBars(this, spec, resolution, a.bars, b.bars)
-        : syntheticBars(spec, a.bars, b.bars);
+    const build = live
+      ? checkedSyntheticBars(this, spec, resolution, a.bars, b.bars)
+      : syntheticBars(spec, a.bars, b.bars);
     this.syntheticBuilds.set(`${symbol.toUpperCase()}|${resolution}`, build);
     return {
       bars: build.bars,

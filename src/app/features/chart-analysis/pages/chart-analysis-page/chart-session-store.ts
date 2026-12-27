@@ -142,7 +142,7 @@ export class ChartSessionStore {
   private lastTickAt: number | null = null;
   /** Exclusive end of the newest closed M1 row recovered for these bars. */
   private minuteThrough = -Infinity;
-  private legCoverage?: LegCoverage;
+  private legCoverage?: { through: LegCoverage; latestOpens?: LegCoverage };
   private omittedFrom?: number;
   /** {@link ticksApplied} when the engine's newest bars were last laid over the chart's. */
   private tailMergedAt = 0;
@@ -326,10 +326,18 @@ export class ChartSessionStore {
 
   /** The join's last timestamp alone cannot detect a truncated answer on
    * the other market. Reject the pair before it can replace any prices. */
-  private acceptCoverage(next: LegCoverage): boolean {
+  private acceptCoverage(next: LegCoverage, latestOpens?: LegCoverage): boolean {
     const held = this.legCoverage;
-    if (held && (next[0] < held[0] || next[1] < held[1])) return false;
-    this.legCoverage = next;
+    if (held && (next[0] < held.through[0] || next[1] < held.through[1])) return false;
+    // The last closed bar can end exactly where a now absent forming
+    // bar had opened. Their coverage ties, but the latter had a price.
+    if (
+      held?.latestOpens &&
+      latestOpens &&
+      latestOpens.some((open, i) => open < held.latestOpens![i])
+    )
+      return false;
+    this.legCoverage = { through: next, latestOpens };
     return true;
   }
 
@@ -497,7 +505,10 @@ export class ChartSessionStore {
       resolution === this.resolution() &&
       sameSeries(this.barsFor(), { symbol, resolution });
     const held = this.bars();
-    if (held.length === 0 || !onScreen()) return;
+    const pending = this.missingLeg();
+    // A later complete pair does not seal a missing earlier period.
+    const since = pending?.time ?? held.at(-1)?.time;
+    if (since === undefined || !onScreen()) return;
 
     // Session tails are folded from closed minutes. After a gap a print
     // older than a full feed minute no longer has priority. Remember the
@@ -513,7 +524,6 @@ export class ChartSessionStore {
     const cancellation: [signal?: AbortSignal, current?: () => boolean] = signal
       ? [signal, current]
       : [];
-    const since = held[held.length - 1].time;
     let tail: SessionBar[] | null;
     let kept: Bar[] | undefined;
     let live: JoinedPrint | null | undefined;
@@ -526,7 +536,21 @@ export class ChartSessionStore {
         signal,
         current,
       );
-      if (!result || !current() || !onScreen() || !this.acceptCoverage(result.coverage)) return;
+      if (!result || !current() || !onScreen()) return;
+      if (!('bars' in result)) {
+        if (!pending) this.missingLeg.set(result.waiting);
+        return;
+      }
+      // A truncated pair that skips both bars cannot resolve the gap.
+      if (
+        pending &&
+        !result.omitted.has(since) &&
+        !result.bars.some((bar) => bar.time === since) &&
+        (result.waiting?.time ?? Infinity) > since
+      )
+        return;
+      if (!this.acceptCoverage(result.coverage, result.latestOpens)) return;
+      this.missingLeg.set(result.waiting ?? null);
       tail = result.bars;
       kept = this.withoutOmissions(result.omitted, tail);
       live = this.deps.recovery?.reconcileLegs?.(

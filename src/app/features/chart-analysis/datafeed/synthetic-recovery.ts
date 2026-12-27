@@ -29,28 +29,46 @@ function sessionThrough(bar: SessionBar): number {
  * instruments against the same selection and use the history join so a
  * closed market holds its last close on the other market's grid. */
 export async function syntheticSessionTail(
-  feed: Pick<CandleFeedService, 'sessionTail'>,
+  feed: Pick<CandleFeedService, 'sessionTail' | 'gridOf' | 'sessionOf'>,
   spec: SyntheticSpec,
   resolution: TvResolution,
   since: number,
   signal: AbortSignal,
   current: () => boolean,
-): Promise<({ bars: SessionBar[] } & RecoveredLegs) | null> {
+): Promise<
+  | ({ bars: SessionBar[]; waiting?: MissingLeg; latestOpens: LegCoverage } & RecoveredLegs)
+  | { waiting: MissingLeg }
+  | null
+> {
   const read = (leg: string) => feed.sessionTail(leg, resolution, since, signal, current);
   const [a, b] = await Promise.all([read(spec.a), read(spec.b)]);
   // Both reads must reach the held bar. Otherwise a missing predecessor
   // would silently lose every bar before the later leg's first result.
-  if (!current() || !a?.length || !b?.length || a[0].time > since || b[0].time > since) return null;
+  if (!current() || !a || !b) return null;
+  if (!a.length || !b.length) {
+    const first = (a.length ? a : b).find((bar) => bar.time >= since);
+    return first ? { waiting: { symbol: a.length ? spec.b : spec.a, time: first.time } } : null;
+  }
+  if (a[0].time > since || b[0].time > since) return null;
   const newest = Math.max(a[a.length - 1].time, b[b.length - 1].time);
   if (newest < since) return null;
   const omitted = new Set<number>();
-  const { bars } = syntheticBars(spec, a, b, (time) => omitted.add(time));
+  const { bars, waiting, lastA, lastB } = checkedSyntheticBars(
+    feed,
+    spec,
+    resolution,
+    a,
+    b,
+    (time) => omitted.add(time),
+  );
   const forming = [a.at(-1), b.at(-1)].some((last) => last?.forming && last.time === newest);
   return {
     omitted,
+    waiting,
     bars: bars.map((bar) => ({ ...bar, forming: forming && bar.time === newest })),
     coverage: [sessionThrough(a[a.length - 1]), sessionThrough(b[b.length - 1])],
-    prices: [a[a.length - 1].close, b[b.length - 1].close],
+    latestOpens: [a.at(-1)!.time, b.at(-1)!.time],
+    prices: [lastA, lastB],
   };
 }
 
@@ -87,7 +105,12 @@ export function checkedSyntheticBars(
     if (i < 0) return true;
     const { symbol, grid, calendar } = legs[i];
     const previous = row.legs[i];
-    if (previous.time === bucketStartFor(resolution, row.time, grid)) return true;
+    if (
+      previous.closeTime !== undefined
+        ? previous.closeTime > row.time
+        : previous.time === bucketStartFor(resolution, row.time, grid)
+    )
+      return true;
     if (calendar && !calendar.periodAt(row.time)) return true;
     waiting ??= { symbol, time: row.time };
     if (previous === (i === 0 ? a : b).at(-1)) behind[i] = true;
