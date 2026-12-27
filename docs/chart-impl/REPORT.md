@@ -1,6 +1,60 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 63 · current candidate `9c08ecfb`
+## Turn 64 · current candidate `fa4c8e6c`
+
+Seven code commits on `origin/wip/feat/chart-readability`. The chart still uses `chart-readability`. Editor and monitor previews share the source guard independently of chart flags. No flag default, order, storage or style changes.
+
+**Review status** · The [11:35 and 11:50 instructions](OPERATOR.md) supersede the earlier lookahead rule. **Keep `03cdc973` and `b6089c77` on hold** pending the operator’s review of `85862a7e`. The separate preview change `fa4c8e6c` applies cleanly to `85862a7e` in a local three-way merge check. Keep `4415804c`, `d7bb9342`, `27717b10`, `3bc42ae2` and `9c08ecfb` together after `6fd20ed1`. Its twelve-change group from 11:17 and the `b04df4a0` plus `b5835298` pairing still apply.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [C24 · Keep a replay step through a display change](READY-C24-pine-step-display.md) | `696423d59eb98c3548f4e6d51c3eec64e7396744` | 143/143 in 5 files |
+| [C24 · Bound Pine requests and imported scripts](READY-C24-pine-request-sources.md) | `85862a7eb87829342a6b36923c747aef67e99333` | 131/131 in 5 files |
+| [C24 · Release a pending Pine step on replay exit](READY-C24-exit-pine-step.md) | `2e861589d4669c9af90c31fd04bbef69a27fe5aa` | 169/169 in 6 files |
+| [C24 and C39 · Local Pine cleanup on Return](READY-C24-C39-focus-pine-return.md) | `bb94b07790ea4f35d868e1807440591bff20573b` | 539/539 in 7 files |
+| [C39 · Delayed feeds on visibility and hub reconnects](READY-C39-delayed-hub-return.md) | `9d096a9f9a198e7c4174b5be404a2a3bcb041277` | 409/409 in 4 files |
+| [C24 and C25 · Keep a single calculation across a replay plot](READY-C24-C25-replay-inputs.md) | `905e551affbefbda99fe316175ce414e24f93f47` | 159/159 in 5 files |
+| [C24 · Refuse unsafe Pine preview replay](READY-C24-pine-preview-source.md) | `fa4c8e6cbdec987fb7b2106e35a3af4c9737b5ed` | 148/148 in 4 files |
+
+### Turn 64 reverse proof
+
+Runs and Route refer to `chart-analysis-page.runs.spec.ts` and `chart-analysis-page.route.spec.ts`. Preview refers to `replay-session.spec.ts`. Counts in this table are from the failing runs unless marked as controls.
+
+| Commit | Spec and filter | Before the fix |
+| --- | --- | --- |
+| `696423d5` | Runs · `keeps a replay step and the latest display settings without a full run (%s)` | At `566fde1a`, 2/78 failed. Hiding or restyling the indicator during a valid step caused one extra full run. |
+| `85862a7e` | Runs · `chooses the Pine replay path for three steps with later history (%s)` | 7/81 failed on an archive of `b6089c77` with only test changes. Verified the production file byte for byte. Another symbol without lookahead, an import, a request after triple quotes with embedded quotes, a standalone security call, a comment and a string all started sessions. A lookahead name alone forced three full runs. |
+| `2e861589` | Runs · `releases the live script on exit without a late replay fallback (%s)` | At `85862a7e`, 5/93 failed. The visible script refreshed zero times before the old reply and up to twice afterward. The hidden script sent a run. Selected-trade playback also received a late request. |
+| `bb94b077` | Route · `retires temporary Pine work locally on Return (%s)` | At `2e861589`, 12/380 failed on symbol and interval changes. Pending work could rerun or send cleanup requests. After the initial fix 2/382 failed on warm reselection because the temporary session was still attached. |
+| `9d096a9f` | Route · `recovers the minute open on %s at %i ms with %i minutes of feed delay` | Six additional controls passed on the existing implementation. Both hubs separately at 30.000 and 59.900 s, together before and after visibility at 59.900 s. No production change. |
+| `905e551a` | Runs · `keeps a single set of inputs across the replay plot after an input failure (%s)` | At `9d096a9f`, 3/99 failed. A failed length change yielded ten 1s and two 14s in one plot, resetting kept obsolete inputs and a second failure advanced the old plot. |
+| `fa4c8e6c` | Preview · `refuses to start, play or step with %s` and `refuses a replay bookmark with %s before opening a session` | At `905e551a`, 14/30 failed. Each of seven cases sent start and step requests on both paths. The first guard also failed 1/34 in `releases a retired session only on the transport that opened it` when two providers issued the same ID. |
+
+### Turn 64 checks
+
+Each file counts once at its latest tested revision. The per-commit counts overlap. Keep all [turn 63 checks](#turn-63-checks) and prior filters.
+
+**697/697** targeted tests passed in 19 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. Both `tsc --noEmit` checks passed before each commit.
+
+- `src/app/features/chart-analysis/pages/chart-analysis-page/` · `chart-analysis-page.editor.spec.ts` 10, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 388, `chart-analysis-page.runs.spec.ts` 99, `chart-catch-up.spec.ts` 9, `chart-scheduler.spec.ts` 3, `chart-session-store.spec.ts` 9.
+- `src/app/features/chart-analysis/replay/cut/` · `chart-projections.spec.ts` 9.
+- `src/app/features/chart-analysis/replay/` · `replay-controller.c23.spec.ts` 10, `replay-isolation.spec.ts` 1, `replay-script-sessions.spec.ts` 7.
+- `src/app/features/chart-analysis/scripts/` · `live-bar.spec.ts` 27, `realtime-truth.spec.ts` 9, `script-display.spec.ts` 14, `script-settings.spec.ts` 14, `warm-sessions.spec.ts` 13.
+- `src/app/shared/pine-chart/api/` · `scripting-run.service.spec.ts` 8.
+- `src/app/shared/pine-chart/replay/` · `replay-session.spec.ts` 34.
+- `src/app/features/chart-analysis/workspace/modes/` · `focus-session.spec.ts` 3.
+
+**Measurements** · With 20 candles loaded, each of five ordinary Pine controls opened one session, took three steps and ran zero times in full. Each of eleven restricted cases opened zero sessions and ran in full through 11:00, 12:00 and 13:00 UTC with exactly 11, 12 and 13 bars. Display changes preserved the 12-bar result and added zero full runs. An input mismatch used one bounded calculation and zero steps. On exit the visible script refreshed once before the old reply and the hidden script stayed at zero. A late answer added zero runs through 30 simulated seconds.
+
+Across 14 Focus returns, ten simulated seconds added zero candle reads, full runs, opens, steps, stops, session ends or hub unsubscribes. An idle session can remain on the server until the next permitted cleanup. On a three-minute delayed feed, visibility and both hubs shared one settled read at 300 ms. One subsequent poll recovered the missing high, retained the newer close of 1.37 and ended polling for the next three minutes.
+
+The preview guard refused seven starts and seven bookmark opens with zero session calls and the specified message in state. An ordinary indicator stepped five bars. A separate mocked service check made one explicit full run. Both preview hosts now share the chart’s source test. `RESTRICT_REPLAY_SOURCES` stays true until U185. This also affects source-less chart lab fixtures.
+
+**Combined run** · Run `Pine replay controls in editor and monitor previews` and the script preview component cases. Check the exact status text from [the preview handoff](READY-C24-pine-preview-source.md) in both hosts, including a playing preview replaced by a script that imports a library. Verify zero replay calls and a usable full run. Compare ordinary and cross-symbol results against two different later histories. Exercise exit and re-entry, delayed Focus callbacks, a warm hub reconnect and teardown.
+
+**In progress and blocked** · The integrator owns the combined build, components, mocked browser runs, visual comparisons, accessibility and timing measurements. The three new cases in `src/app/shared/pine-chart/replay/pine-replay.component.spec.ts` are type-checked and pending that run. The inline template parsed with zero errors. Operator approval and combined evidence are outstanding. Require zero future data, non-allowlisted requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% historical recovery and external counts, unchanged price, UTC and Pine hashes and p95 frame/placement/inspector ≤20/3/100 ms. The last compiled page measurement before the recovery menu was 21,492 bytes against 28 kB. HEAP owns the recorded +617,716 bytes over 20 minutes against no monotonic growth. No new combined measurements or completion marker.
+
+## Turn 63 · included through `9c08ecfb`
 
 Eight commits are on `origin/wip/feat/chart-readability` under `chart-readability`. No changes to flag defaults, order paths, storage or styles.
 
