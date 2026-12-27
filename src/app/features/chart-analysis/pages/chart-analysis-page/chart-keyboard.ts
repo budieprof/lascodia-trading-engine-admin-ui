@@ -20,6 +20,12 @@ const DISPLAY_CONTROLS = [
   'app-data-quality-chip',
 ].join(', ');
 
+/** What answers its own Escape: focus inside one of these, or its opened trigger, leaves the key to it. */
+const POPUPS =
+  '[role="menu"], [role="dialog"], [role="alertdialog"], dialog, .tb-menu, .layout-menu, ' +
+  '.tb-split-menu, app-layout-conflict, app-undo-list, app-mark-inspector, app-trade-inspector';
+const OPEN_TRIGGER = '[aria-haspopup][aria-expanded="true"]';
+
 /** The chart page's members the keyboard reads and drives (all public on the page). */
 export type ChartKeyboardPage = Pick<
   ChartAnalysisPageComponent,
@@ -76,6 +82,18 @@ export class ChartKeyboard {
   constructor(private readonly deps: ChartKeyboardDeps) {}
 
   /**
+   * Escape on a plain button (the mode picker while it is closed, say) goes to the chart: it closes the page's open
+   * toolbar menu, else it clears the selection. Every other popup keeps its own Escape.
+   */
+  private escapeFromButton(target: Element, control: Element): boolean {
+    if (!target.closest('button') || target.closest(POPUPS)) return false;
+    const p = this.deps.page;
+    if (p.openMenu() !== null || p.layoutMenuOpen() || p.symbolMenuOpen()) return true;
+    const page = control.closest('app-chart-analysis-page') ?? control;
+    return !page.querySelector(OPEN_TRIGGER);
+  }
+
+  /**
    * Keyboard shortcuts, matching TradingView's where they exist.
    *
    * Bound on the host rather than on `document` so typing in the symbol search
@@ -88,7 +106,12 @@ export class ChartKeyboard {
     if (d.stepPane && target instanceof Element) {
       const control = target.closest(DISPLAY_CONTROLS);
       // The details and toolbar belong to the pane. F6 still steps to the next chart.
-      if (control && !(ev.key === 'F6' && control.matches(PANE_CONTROLS))) return;
+      if (
+        control &&
+        !(ev.key === 'F6' && control.matches(PANE_CONTROLS)) &&
+        !(ev.key === 'Escape' && this.escapeFromButton(target, control))
+      )
+        return;
     }
     // Ctrl/Cmd+Shift+M: maximise ⇄ restore the Pine Editor / Tester dock — before the editable check, so it also
     // works while typing in the editor (CodeMirror binds nothing to it).

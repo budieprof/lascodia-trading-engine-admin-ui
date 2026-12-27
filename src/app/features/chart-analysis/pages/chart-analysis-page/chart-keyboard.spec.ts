@@ -266,6 +266,72 @@ describe('chart page — keys inside the chart grid', () => {
     expect(openIntervalBox).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['app-mode-picker', '<button aria-haspopup="menu" aria-expanded="false">No mode</button>'],
+    ['app-workspace-strip', '<button aria-haspopup="dialog">Administration</button>'],
+    ['app-exposure-strip', '<button aria-expanded="true">Collapse exposure</button>'],
+    ['app-data-quality-chip', '<button aria-haspopup="dialog" aria-expanded="false">1</button>'],
+  ])(
+    'Escape on a plain button of %s clears the selection; the other keys stay with the button',
+    (name, html) => {
+      const page = document.createElement('app-chart-analysis-page');
+      page.innerHTML = '<' + name + '>' + html + '</' + name + '>';
+      const button = page.querySelector('button')!;
+      const host = {
+        cancelDrawing: vi.fn(() => false),
+        finishDrawing: vi.fn(() => true),
+        nudgeSelectedDrawing: vi.fn(() => true),
+        pasteDrawing: vi.fn(),
+      };
+      const { kb, p } = keyed({}, () => host as never, { stepPane: stepper() });
+      p.drawings.hasClipboard = true;
+      for (const k of ['Delete', 'Backspace', 'Enter', 'ArrowLeft']) kb.onKeydown(key(k, button));
+      for (const k of ['c', 'v', 'z', 'y']) kb.onKeydown(key(k, button, { ctrlKey: true }));
+      expect(p.drawings.removeSelectedUnlocked).not.toHaveBeenCalled();
+      expect(host.nudgeSelectedDrawing).not.toHaveBeenCalled();
+      expect(p.drawings.copy).not.toHaveBeenCalled();
+      expect(host.pasteDrawing).not.toHaveBeenCalled();
+      expect(p.chartUndo.undo).not.toHaveBeenCalled();
+      expect(p.chartUndo.redo).not.toHaveBeenCalled();
+      expect(p.drawings.selectedId()).toBe('drawing:1');
+
+      const ev = key('Escape', button);
+      kb.onKeydown(ev);
+      expect(ev.defaultPrevented).toBe(true);
+      expect(p.drawings.selectedId()).toBeNull();
+    },
+  );
+
+  it('an open menu, popover or dialog keeps the first Escape; the selection stays', () => {
+    const page = document.createElement('app-chart-analysis-page');
+    page.innerHTML = `
+      <app-mode-picker>
+        <button id="trigger" aria-haspopup="menu" aria-expanded="true">No mode</button>
+        <div role="menu"><button id="item">Focus on this chart</button></div>
+      </app-mode-picker>
+      <app-exposure-strip><button id="other">Collapse exposure</button></app-exposure-strip>
+      <app-layout-conflict><button id="conflict">Keep both</button></app-layout-conflict>
+      <app-trade-inspector><button id="inspector">Close</button></app-trade-inspector>
+    `;
+    const button = (id: string) => page.querySelector<HTMLElement>('#' + id)!;
+    const { kb, p } = keyed({}, undefined, { stepPane: stepper() });
+    for (const id of ['trigger', 'item', 'other', 'conflict', 'inspector']) {
+      const ev = key('Escape', button(id));
+      kb.onKeydown(ev);
+      // Not consumed: the popup's own listener closes it.
+      expect(ev.defaultPrevented, id).toBe(false);
+      expect(p.drawings.selectedId(), id).toBe('drawing:1');
+    }
+    // Closed again: the next Escape is the chart's, and the page's own toolbar menu closes first.
+    button('trigger').setAttribute('aria-expanded', 'false');
+    p.openMenu.set('style');
+    kb.onKeydown(key('Escape', button('trigger')));
+    expect(p.openMenu()).toBeNull();
+    expect(p.drawings.selectedId()).toBe('drawing:1');
+    kb.onKeydown(key('Escape', button('trigger')));
+    expect(p.drawings.selectedId()).toBeNull();
+  });
+
   it('allows scrolling and F6 in linked pane controls without nudging or deleting a drawing', () => {
     const root = document.createElement('div');
     root.innerHTML = `
