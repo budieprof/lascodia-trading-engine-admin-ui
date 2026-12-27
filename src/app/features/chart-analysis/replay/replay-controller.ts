@@ -431,7 +431,11 @@ export class ReplayController {
   }
 
   /** Move to `to` — the paper trades see what it revealed (forward) or forget what it undid (back). */
-  moveTo(to: ReplayCursor): void {
+  moveTo(to: ReplayCursor): string | void {
+    // Only movement of the recorded clock can reveal prices to the
+    // paper book in tick mode. A bar jump would leave that clock still.
+    if (this.deps.readability && this.tickMode())
+      return 'Step one tick at a time, or turn off Ticks to move by bars.';
     const bars = this.deps.bars();
     const from = this.cursor();
     const next = clampCursor(to, bars.length);

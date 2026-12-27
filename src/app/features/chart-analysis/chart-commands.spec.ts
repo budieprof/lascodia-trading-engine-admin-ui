@@ -137,7 +137,9 @@ function makeHost(over: Partial<ChartCommandHost> = {}) {
     exitReplay: () => {
       replayState = { ...replayState, active: false, playing: false };
     },
-    stepReplay: (d) => moves.push(`step:${d}`),
+    stepReplay: (d) => {
+      moves.push(`step:${d}`);
+    },
     toggleReplayPlay: () => {
       replayState = { ...replayState, playing: !replayState.playing };
     },
@@ -592,6 +594,14 @@ describe('workspace, replay and chrome', () => {
       await run('chart.replay', { action: 'start' });
       expect((await run('chart.replay', { action: 'step', bars: 5 })).message).toMatch(/forward 5/);
       expect((await run('chart.replay', { action: 'step', bars: -2 })).message).toMatch(/back 2/);
+    });
+
+    it('reports a refused tick step instead of claiming a successful bar move', async () => {
+      await run('chart.replay', { action: 'start' });
+      host.stepReplay = () => 'Step one tick at a time.';
+      const result = await run('chart.replay', { action: 'step', bars: 3 });
+      expect(result.ok).toBe(false);
+      expect(result.message).toBe('Step one tick at a time.');
     });
 
     it('refuses a zero step', async () => {

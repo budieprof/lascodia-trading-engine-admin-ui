@@ -346,7 +346,7 @@ export class ChartTimeNavigator {
     this.deps.replay.liveViewport.remember(host?.visibleRangeMs?.());
   }
 
-  stepReplay(delta: number): void {
+  stepReplay(delta: number): string | void {
     const { replay } = this.deps;
     const dir = delta < 0 ? -1 : 1;
     const n = Math.max(1, Math.abs(Math.trunc(delta)) || 1);
@@ -356,7 +356,7 @@ export class ChartTimeNavigator {
     }
     // Many at once (the assistant): whole bars.
     const c = replay.cursor();
-    replay.moveTo({ index: c.index + dir * n, sub: null });
+    return replay.moveTo({ index: c.index + dir * n, sub: null });
   }
 
   toggleReplayPlay(): void {

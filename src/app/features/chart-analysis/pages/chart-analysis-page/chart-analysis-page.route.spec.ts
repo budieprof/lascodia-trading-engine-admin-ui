@@ -3584,6 +3584,28 @@ describe('C26 main candle selection', () => {
       expect(port.replayHeadMs()).toBeNull();
     });
 
+    it('refuses multi-bar assistant steps without filling an open tick trade from a future bar', async () => {
+      const { p, replay, history, fetchIntrabar } = await inFirst('tick');
+      expect(replay.place('buy', 1, null, 100)).toBeNull();
+      const trade = { ...replay.trades()[0] };
+      expect(trade.closedAt).toBeUndefined();
+      const before = replay.cut();
+      const clock = replay.tickHead();
+      const reason = p.timeNav.stepReplay(2);
+      expect.soft(replay.trades()).toEqual([trade]);
+      expect.soft(replay.openRows()).toHaveLength(1);
+      expect.soft(reason).toMatch(/one tick/i);
+      expect.soft(p.timeNav.stepReplay(-2)).toMatch(/one tick/i);
+      expect(replay.cut()).toEqual(before);
+      expect(replay.tickHead()).toBe(clock);
+      expect(replay.trades()).toEqual([trade]);
+      expect(fetchIntrabar).not.toHaveBeenCalled();
+      expect(history).toHaveBeenCalledTimes(2);
+      p.timeNav.stepReplay(1);
+      expect(replay.tickHead()).toBe(head + 2);
+      expect(replay.trades()[0].closedAt).toBe(head + 2);
+    });
+
     it('keeps the ordinary minimum of one closed bar outside tick mode', async () => {
       const { replay, original } = await inFirst('empty');
       replay.exit();

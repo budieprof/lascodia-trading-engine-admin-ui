@@ -89,7 +89,7 @@ export interface ChartCommandHost {
   replay(): { active: boolean; index: number; total: number; playing: boolean; speed: number };
   startReplay(): void;
   exitReplay(): void;
-  stepReplay(delta: number): void;
+  stepReplay(delta: number): string | void;
   toggleReplayPlay(): void;
   setReplaySpeed(x: number): void;
   setReplayIndex(i: number): void;
@@ -1104,7 +1104,8 @@ export function chartCommands(host: ChartCommandHost): UiCommand[] {
         if (action === 'step') {
           const n = Math.round(Number(a['bars'] ?? 1));
           if (!Number.isFinite(n) || n === 0) return fail('bars must be a non-zero whole number.');
-          host.stepReplay(n);
+          const refusal = host.stepReplay(n);
+          if (refusal) return fail(refusal);
           return ok(`Stepped ${n > 0 ? 'forward' : 'back'} ${Math.abs(n)} bar(s).`);
         }
         if (action === 'play' || action === 'pause') {
