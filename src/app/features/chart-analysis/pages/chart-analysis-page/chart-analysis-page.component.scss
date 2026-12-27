@@ -115,10 +115,14 @@ $pane-gap: 4px;
   // the chart area is once again the only thing deciding the height.
   position: relative;
   flex: 1 1 auto;
-  // Large text or many exposure messages must not squeeze the prices away: the page scrolls instead. The dock leaves
-  // the same 200px.
-  min-height: 200px;
+  min-height: 0;
   overflow: hidden;
+}
+
+// Large text or many exposure messages must not squeeze the prices away: the page scrolls instead. 240px is the least
+// that leaves every order line's label a place. An open dock sizes itself against the chart, so it is left out.
+.chart-page:not(:has(> .bottom-panel:not(.folded))) > .chart-body {
+  min-height: 240px;
 }
 
 .chart-area {
@@ -468,10 +472,6 @@ $pane-gap: 4px;
 @media (max-width: 900px) {
   .chart-page.dock-side {
     display: flex;
-
-    > .chart-body {
-      min-height: 200px;
-    }
 
     > .bottom-panel {
       height: min(var(--dock-h, 340px), calc(100% - 200px));

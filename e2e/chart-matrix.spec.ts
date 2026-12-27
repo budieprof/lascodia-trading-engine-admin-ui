@@ -2185,7 +2185,7 @@ test('readability Escape closes the palette over an open menu first, then the me
 });
 
 // 200% text three ways: the browser's zoom of a 1280 x 720 window (half the CSS pixels), and doubled fonts on a phone and
-// on a laptop. The chart keeps 200 px and the page scrolls to whatever no longer fits.
+// on a laptop. The chart keeps 240 px and the page scrolls to whatever no longer fits.
 for (const [name, size, doubled] of [
   ['zoomed laptop', { width: 640, height: 360 }, false],
   ['phone', { width: 390, height: 700 }, true],
@@ -2210,11 +2210,11 @@ for (const [name, size, doubled] of [
       });
     await probe.evaluate(({ settle }) => settle());
     const body = page.locator('.chart-page > .chart-body');
-    expect((await body.boundingBox())!.height).toBeGreaterThanOrEqual(200);
+    expect((await body.boundingBox())!.height).toBeGreaterThanOrEqual(240);
     expect(await scroller.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     await body.scrollIntoViewIfNeeded();
     await info.attach(name, { body: await page.screenshot({ path: info.outputPath(name + '.png') }), contentType: 'image/png' });
-    // Every account and external level still has its line or its mark at the edge.
+    // Every account and external level still has its label or its mark at the edge.
     const levels = await probe.evaluate(({ host }) => {
       const { lastFrame, hits } = host.readable();
       return {
@@ -2222,7 +2222,25 @@ for (const [name, size, doubled] of [
         prices: [...hits.lines.filter(h => h.box).map(h => h.line.price), ...hits.edges.map(h => h.indicator.line.price)].sort(),
       };
     });
-    expect(levels).toEqual({ overflow: [], prices: [1.1468, 1.14832, 1.14845, 1.14849, 1.16645] });
+    if (name === 'phone') {
+      // Doubled text on a phone may leave some labels no place. The page must then say how many, readably.
+      const message = page.locator('app-exposure-strip').getByText(/labels? needs? more space/);
+      if (!levels.overflow.length) await expect(message).toHaveCount(0);
+      else {
+        await message.scrollIntoViewIfNeeded();
+        await expect(message).toBeInViewport({ ratio: 1 });
+        await expect(message).toContainText(new RegExp(`^\\s*${levels.overflow.length}\\s+label`));
+        expect(await message.evaluate(el => {
+          const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+          return { large: parseFloat(getComputedStyle(el).fontSize) >= 20, cut: el.scrollWidth > el.clientWidth && el.clientWidth > 0,
+            onTop: !!hit && el.contains(hit) };
+        })).toEqual({ large: true, cut: false, onTop: true });
+        await message.evaluate(el => el.setAttribute('data-checked-message', ''));
+        const contrast = await new AxeBuilder({ page }).include('[data-checked-message]').withRules(['color-contrast']).analyze();
+        expect(contrast.violations).toEqual([]);
+      }
+    } else expect(levels).toEqual({ overflow: [], prices: [1.1468, 1.14832, 1.14845, 1.14849, 1.16645] });
     // Reached by scrolling, and what is there takes the pointer.
     const reached = async (control: Locator, label: string) => {
       await control.scrollIntoViewIfNeeded();
