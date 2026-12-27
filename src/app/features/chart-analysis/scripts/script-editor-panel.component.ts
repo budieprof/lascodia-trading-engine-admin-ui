@@ -974,13 +974,17 @@ export class ScriptEditorPanelComponent {
 
   // A refusal still concerns the same reader even when a different
   // script is now open. Stop before a conflict can start another GET.
-  private reportRetiredSave(owner: AbortSignal | undefined, name: string, e: unknown): boolean {
+  private reportRetiredSave(
+    owner: AbortSignal | undefined,
+    name: string,
+    err: ScriptingApiError | 'conflict',
+  ): boolean {
     if (this.ownsBuffer(owner)) return false;
     if (this.access?.()) {
-      const err = toScriptingError(e, 'Saving the script failed.');
-      const reason = err.isConflict
-        ? 'The saved script changed. Reopen it to compare your draft.'
-        : err.message;
+      const reason =
+        err === 'conflict' || err.isConflict
+          ? 'The saved script changed. Reopen it to compare your draft.'
+          : err.message;
       this.notify.error(`Could not save “${name}”. ${reason}`);
     }
     return true;
@@ -1005,8 +1009,8 @@ export class ScriptEditorPanelComponent {
       this.origin.set(null);
       this.afterSave(s, `Saved “${s.name}” to My scripts.`);
     } catch (e) {
-      if (this.reportRetiredSave(owner, name, e)) return;
-      this.fail(toScriptingError(e, 'Saving the script failed.'));
+      const err = toScriptingError(e, 'Saving the script failed.');
+      if (!this.reportRetiredSave(owner, name, err)) this.fail(err);
     }
   }
 
@@ -1040,8 +1044,8 @@ export class ScriptEditorPanelComponent {
         s.latestVersion ? `Saved “${s.name}” (v${s.latestVersion}).` : `Saved “${s.name}”.`,
       );
     } catch (e) {
-      if (this.reportRetiredSave(owner, target.name, e)) return;
       const err = toScriptingError(e, 'Saving the script failed.');
+      if (this.reportRetiredSave(owner, target.name, err)) return;
       if (err.isConflict && overRevision === undefined) await this.resolveConflict(target, name);
       else this.fail(err);
     }
@@ -1058,11 +1062,11 @@ export class ScriptEditorPanelComponent {
     try {
       theirs = current ?? (await firstValueFrom(this.scripts.latest(target.id)));
     } catch (e) {
-      if (!this.ownsBuffer(owner)) return;
+      if (this.reportRetiredSave(owner, target.name, 'conflict')) return;
       this.fail(toScriptingError(e, 'The saved script changed and could not be read to compare.'));
       return;
     }
-    if (!this.ownsBuffer(owner)) return;
+    if (this.reportRetiredSave(owner, target.name, 'conflict')) return;
     const r = await this.ask({
       title: `“${theirs.name}” changed since you opened it`,
       message:
@@ -1110,7 +1114,7 @@ export class ScriptEditorPanelComponent {
     this.result.set(null);
     this.savedNote.set(note);
     this.saved.emit(s.id);
-    if (this.historyOpen()) void this.loadHistory();
+    if (this.historyOpen() && this.canWrite()) void this.loadHistory();
   }
 
   private bindTo(s: SavedChartScript): void {

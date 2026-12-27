@@ -147,6 +147,63 @@ describe('ScriptEditorPanelComponent', () => {
 
   const version = { id: 2, versionNumber: 2, createdAt: '2026-11-01T00:00:00Z', action: 'Saved' };
 
+  it.each(['detail', 'refusal', 'reader', 'reader refusal'])(
+    'reports the first conflict if its comparison read finishes after a switch (%s)',
+    async (stage) => {
+      let owned = true;
+      scripts['editorAccess'] = () => () => owned;
+      const { cmp, select, second } = mounted(false, false);
+      const detail = new Subject<SavedChartScript>();
+      scripts['saveScript'].mockReturnValueOnce(
+        throwError(() => new ScriptingApiError('changed', '-409')),
+      );
+      scripts['latest'].mockReturnValueOnce(detail);
+      cmp.onEdit('first unsaved text');
+      fixture.detectChanges();
+      const save = cmp.save();
+      await vi.waitFor(() => expect(detail.observed).toBe(true));
+      select(second);
+      cmp.onEdit('later text');
+      if (stage.startsWith('reader')) owned = false;
+      if (stage.includes('refusal')) detail.error(new Error('unavailable'));
+      else detail.next({ ...SAVED, revision: 'r2', source: 'saved elsewhere' });
+      await save;
+      expect(scripts['saveScript']).toHaveBeenCalledOnce();
+      expect(scripts['latest']).toHaveBeenCalledExactlyOnceWith(SAVED.id);
+      expect(dialogs.ask).not.toHaveBeenCalled();
+      expect(cmp.source()).toBe('later text');
+      expect(cmp.bound()).toEqual(second);
+      expect(cmp.error()).toBeNull();
+      expect(readDraft(draftKey('chart', SAVED.id))?.source).toBe('first unsaved text');
+      if (owned) {
+        expect(notice.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(SAVED.name));
+        expect(notice.error.mock.calls[0][0]).toContain('changed');
+      } else expect(notice.error).not.toHaveBeenCalled();
+    },
+  );
+
+  it('reports a successful restore to a continuing viewer without another request', async () => {
+    const { cmp } = mounted();
+    const reply = new Subject<SavedChartScript>();
+    cmp.canWrite = signal(true);
+    scripts['version'].mockReturnValue(of({ pineSource: 'restored' }));
+    scripts['restore'].mockReturnValue(reply);
+    dialogs.ask.mockResolvedValueOnce({ choice: 'restore', text: '' });
+    await cmp.toggleHistory();
+    const pending = cmp.viewVersion(version);
+    await vi.waitFor(() => expect(reply.observed).toBe(true));
+    cmp.canWrite.set(false);
+    reply.next({ ...SAVED, source: 'restored', latestVersion: 4 });
+    await pending;
+    expect(cmp.source()).toBe('restored');
+    expect(cmp.savedNote()).toContain('Restored v2');
+    expect(cmp.error()).toBeNull();
+    expect(notice.error).not.toHaveBeenCalled();
+    expect(scripts['restore']).toHaveBeenCalledOnce();
+    expect(scripts['versions']).toHaveBeenCalledOnce();
+    expect(scripts['version']).toHaveBeenCalledOnce();
+  });
+
   it.each(['refusal', 'conflict', 'create', 'other reader', 'lost viewer grant'])(
     'reports the first save after a switch only to its own reader (%s)',
     async (stage) => {

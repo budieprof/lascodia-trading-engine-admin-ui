@@ -814,6 +814,38 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
   });
   afterEach(() => select(null));
 
+  it.each(['viewer', 'refusal', 'person', 'organisation', 'cold'])(
+    'delivers a sent restore only to the original viewer after operator loss (%s)',
+    async (stage) => {
+      const permissions = signal<string[]>([Permission.AccessViewer, Permission.AccessOperator]);
+      const reply = new Subject<ChartIndicatorScriptDto>();
+      const sent = vi.fn(() => reply);
+      const { svc } = make({ restoreChartScriptVersion: () => defer(sent) }, identity, permissions);
+      const restore = svc.restore('7', 2, 'r1');
+      if (stage === 'cold') permissions.set([Permission.AccessViewer]);
+      const answer = firstValueFrom(restore);
+      permissions.set([Permission.AccessViewer]);
+      if (stage === 'person') select({ ...first, userKey: 'u15' });
+      if (stage === 'organisation') select(other);
+      if (stage === 'refusal') reply.error(new Error('restore refused'));
+      else reply.next(dto(7, 'First', 'plot(open)'));
+      expect(sent).toHaveBeenCalledTimes(stage === 'cold' ? 0 : 1);
+      if (stage === 'viewer') {
+        await expect(answer).resolves.toMatchObject({ id: '7', source: 'plot(open)' });
+        expect(svc.savedScripts()).toMatchObject([{ id: '7', source: 'plot(open)' }]);
+      } else {
+        await expect(answer).rejects.toThrow(
+          stage === 'cold'
+            ? 'access.operator'
+            : stage === 'refusal'
+              ? 'restore refused'
+              : 'reader changed',
+        );
+        expect(svc.savedScripts()).toEqual([]);
+      }
+    },
+  );
+
   it('refreshes the returned reader’s library without migrating or writing a script', async () => {
     const createChartScript = vi.fn(() => of(dto(9, 'New')));
     const listChartScripts = vi.fn(() => of([dto(7, 'After return')]));

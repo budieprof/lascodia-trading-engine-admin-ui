@@ -282,6 +282,7 @@ export class ChartScriptService {
     request: Observable<T>,
     reader = this.reader(),
     write = false,
+    replyReader?: ScriptReader,
   ): Observable<T> {
     if (reader === undefined) return request;
     return defer(() => {
@@ -291,7 +292,8 @@ export class ChartScriptService {
         this.checkReader(reader);
       };
       check();
-      return request.pipe(tap({ next: check, error: check }));
+      const onReply = replyReader === undefined ? check : () => this.checkReader(replyReader);
+      return request.pipe(tap({ next: onReply, error: onReply }));
     });
   }
 
@@ -733,6 +735,9 @@ export class ChartScriptService {
       this.scripting.restoreChartScriptVersion(Number(id), versionId, expectedRevision),
       this.writer(),
       true,
+      // A sent restore has a final outcome for the original viewer.
+      // Reporting it never authorizes a retry or a second write.
+      this.reader(),
     ).pipe(
       map(fromDto),
       tap((s) => this.remember(s)),
