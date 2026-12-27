@@ -1323,3 +1323,74 @@ by Reload.
 
 Order: items 46 to 48 in one commit, then the step 5 note, draft tests and
 list of affected tests. No step 5 code before the review of both.
+
+## Review of items 46 to 48 and the step 5 design (27 December 2026)
+
+Reviewed by reading: f86d4d72, 847b439f, 0b5ed41b, b014e33f, the local draft
+tmp/chart83-step5-tests.patch and the saved logs. No tests were run for it.
+
+**Accepted: f86d4d72.** Items 46, 47 and 48 are closed. 50 of the 51 new cases
+were red on 64126c92; the other-reader case is a control. No existing
+assertion or read count changed. It ships only with the attachment set.
+
+**Step 5: go.** The note, the draft tests and the list of affected tests are
+accepted with the three points below. Correct the note and the draft in the
+step 5 commit.
+
+1. **Tick position.** Do not compare the tick cut. A Pine request in replay
+   ends at the close of the last closed candle and has no live bar, so the
+   tick position cannot change its result. Comparing it could calculate again
+   on Return after ordinary tick playback. Match live or replay state and the
+   closed head, as `until` does today. This replaces "including the
+   information cut" in SCRIPT-ATTACHMENTS.md for result reuse only; what the
+   chart may show in replay does not change.
+   Test: `rewound tick` becomes a control with 0 calculations and the
+   identical result. Add a rewind across a candle close: 1 calculation to the
+   earlier head, and the later result is never shown.
+2. **History window.** A shorter window alone is no reason to calculate at
+   Return. Reuse the result and let watchScriptHistory extend it once, as
+   today. Return and that watcher together start at most one calculation.
+   Test: older history loaded, Focus, another symbol, Return before the
+   extension has run.
+3. **Undo of a replaced strategy.** Its row is no longer in the list, so
+   something must still remember a save that could not be read. A missing
+   entry does not show whether a save was announced. Required: never read and
+   no save announced, 0 extra reads and 1 calculation, as today. A save
+   announced while candles were unavailable, 1 read first, then 1 calculation
+   of the newest text. A reconnect counts as a possible save.
+   Test these three cases with Undo, also after a Focus Return.
+
+**Existing tests:** the three setup edits are approved (runs 1648, route 5010,
+secondary 945). Every assertion, count, watcher, timer and session check stays.
+Report any further change before editing.
+
+**Before the code:** run the corrected draft on f86d4d72 and record which cases
+are red. `open`, `new save` and `changed twice` should be red. `removed`,
+`reader`, `layout`, `echo`, `same tick` and `rewound tick` are controls. If the
+result differs, explain it in the report before going on.
+
+One commit for step 5, new commits only. Leave the order quote (`liveQuote`),
+ticket, ladder and order lines untouched. Report for review afterwards.
+
+### Collected for one later commit, not blocking step 5
+
+49. Undo of inputs can erase Redo for editor copies and engine strategies.
+Older than the attachment steps. restoreUndoable stores the inputs at once only
+for saved scripts. For the others the baseline is taken before the calculation
+lands, so the landing looks like a new edit, becomes a step and clears Redo. If
+the step also changed the display, the display is not restored.
+Required: inputs and display of the step are on the row at once, for all
+scripts. The landing creates no step.
+Tests: editor copy and engine strategy, inputs alone and inputs with display:
+Undo, let the calculation land after the microtask, wait 500 ms, then Redo.
+
+50. Undo of inputs while candles reload and an ordinary save is being read.
+joinSavedRead does nothing without navigationReader or with waitingPine, but
+restoreUndoScript has already stopped the calculation. If the read then returns
+the same text, no calculation starts and the old result stays.
+Required: the row waits for a verified read, and accepted candles start one
+calculation with the inputs of the step.
+Tests: Undo and Redo during a Reload of the same series, read answered before
+and after the candles, with the same and with changed text.
+
+Order: step 5, its review, then items 49 and 50 in one commit.
