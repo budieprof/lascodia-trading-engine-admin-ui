@@ -664,3 +664,22 @@ Independent review, by reading. **Accepted:** `8d4f9586`, `69dfd71e`, `05f36fa1`
 Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
 
 Order: the turn 66 items 1 to 5, each with its extension above, then 2 and 3 here, then the next chart item of the plan.
+
+## 2026-12-27 13:46 · review of turn 68 (binding for the next turn; do not interrupt the running turn)
+
+Independent review, by reading. **Accepted:** `2fb81610`, `a4726cf4`, `24645021`, `8dbcbf72`, `863e3d3c`, `83cde651`, `c95b9d18`, `15e2960c`, `b0dc74d7`, in this order after `4e891cc1`. Turn 66 items 2 to 5 and the turn 67 items are closed. New commits only; one commit per item.
+
+1. **First, and alone in its commit: update the reader at an organisation switch.** `2fb81610` compares the storage identity, but `switchTenant()` in `auth.service.ts` changes the session without updating it.
+   - Rule: update the storage identity as soon as the switch succeeds, before announcing it or leaving the page. A failed switch changes nothing.
+   - Test with the real `AuthService`: a dirty layout whose timer fires between the switch and the reload sends no update and no create, and the draft is still there when the person returns to the first organisation. The test must fail without the change.
+   - This commit ships early, together with `2fb81610`. It must apply on `fa4c8e6c` plus `2fb81610` without any later commit; say so in its READY file.
+
+2. **Check the other chart saves for the same fault.** `drawing-store.service.ts` and `chart-prefs.service.ts` also save on timers and when the page closes.
+   - First write tests that a pending drawing, deletion or preference is never sent or stored under a new reader. Fix only what fails; if nothing fails, keep the tests and record it.
+
+3. **Restart a save that was blocked for a moment.** If the session is briefly unreadable when the save timer fires, `save()` returns without a new timer, while the status says "Saving…".
+   - Rule: when the same reader is back, schedule the save again. Test that it is sent once.
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
+
+Order: 1, 2, 3, then the next chart item of the plan.
