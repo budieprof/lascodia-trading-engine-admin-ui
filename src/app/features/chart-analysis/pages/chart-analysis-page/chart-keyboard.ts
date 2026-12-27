@@ -26,6 +26,22 @@ const POPUPS =
   '.tb-split-menu, app-layout-conflict, app-undo-list, app-mark-inspector, app-trade-inspector';
 const OPEN_TRIGGER = '[aria-haspopup][aria-expanded="true"]';
 
+/** Controls whose plain buttons leave copy, paste, undo and redo to the chart. */
+const SHORTCUT_CONTROLS =
+  'app-mode-picker, app-workspace-strip, app-exposure-strip, app-data-quality-chip';
+
+/** Copy, paste, undo or redo on such a button: asked for by name, so focus there does not take them away. */
+function shortcutFromButton(ev: KeyboardEvent, target: Element): boolean {
+  return (
+    (ev.metaKey || ev.ctrlKey) &&
+    !ev.altKey &&
+    ['c', 'v', 'z', 'y'].includes(ev.key.toLowerCase()) &&
+    !!target.closest('button') &&
+    !!target.closest(SHORTCUT_CONTROLS) &&
+    !target.closest(POPUPS + ', ' + OPEN_TRIGGER)
+  );
+}
+
 /** The chart page's members the keyboard reads and drives (all public on the page). */
 export type ChartKeyboardPage = Pick<
   ChartAnalysisPageComponent,
@@ -109,7 +125,8 @@ export class ChartKeyboard {
       if (
         control &&
         !(ev.key === 'F6' && control.matches(PANE_CONTROLS)) &&
-        !(ev.key === 'Escape' && this.escapeFromButton(target, control))
+        !(ev.key === 'Escape' && this.escapeFromButton(target, control)) &&
+        !shortcutFromButton(ev, target)
       )
         return;
     }

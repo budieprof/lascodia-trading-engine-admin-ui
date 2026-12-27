@@ -253,14 +253,19 @@ describe('chart page — keys inside the chart grid', () => {
         kb.onKeydown(ev);
         expect(ev.defaultPrevented, button.textContent + ' ' + k).toBe(false);
       }
+      p.chartUndo.undo.mockClear();
       kb.onKeydown(key('z', button, { ctrlKey: true }));
+      // A plain button leaves undo to the chart; menus, dialogs and lists keep it.
+      const plain = !!button.closest(
+        'app-mode-picker, app-workspace-strip, app-exposure-strip, app-data-quality-chip',
+      );
+      expect(p.chartUndo.undo, button.textContent ?? '').toHaveBeenCalledTimes(plain ? 1 : 0);
       kb.onKeydown(key('m', button, { ctrlKey: true, shiftKey: true }));
       expect(p.magnet(), button.textContent ?? '').toBe(false);
     }
     expect(p.drawings.removeSelectedUnlocked).not.toHaveBeenCalled();
     expect(host.nudgeSelectedDrawing).not.toHaveBeenCalled();
     expect(host.finishDrawing).not.toHaveBeenCalled();
-    expect(p.chartUndo.undo).not.toHaveBeenCalled();
     expect(p.setDockMode).not.toHaveBeenCalled();
     expect(p.openStudiesDialog).not.toHaveBeenCalled();
     expect(openIntervalBox).not.toHaveBeenCalled();
@@ -272,7 +277,7 @@ describe('chart page — keys inside the chart grid', () => {
     ['app-exposure-strip', '<button aria-expanded="true">Collapse exposure</button>'],
     ['app-data-quality-chip', '<button aria-haspopup="dialog" aria-expanded="false">1</button>'],
   ])(
-    'Escape on a plain button of %s clears the selection; the other keys stay with the button',
+    'on a plain button of %s copy, paste, undo, redo and Escape reach the chart; keys that edit the selection do not',
     (name, html) => {
       const page = document.createElement('app-chart-analysis-page');
       page.innerHTML = '<' + name + '>' + html + '</' + name + '>';
@@ -289,10 +294,10 @@ describe('chart page — keys inside the chart grid', () => {
       for (const k of ['c', 'v', 'z', 'y']) kb.onKeydown(key(k, button, { ctrlKey: true }));
       expect(p.drawings.removeSelectedUnlocked).not.toHaveBeenCalled();
       expect(host.nudgeSelectedDrawing).not.toHaveBeenCalled();
-      expect(p.drawings.copy).not.toHaveBeenCalled();
-      expect(host.pasteDrawing).not.toHaveBeenCalled();
-      expect(p.chartUndo.undo).not.toHaveBeenCalled();
-      expect(p.chartUndo.redo).not.toHaveBeenCalled();
+      expect(p.drawings.copy.mock.calls).toEqual([['drawing:1']]);
+      expect(host.pasteDrawing).toHaveBeenCalledOnce();
+      expect(p.chartUndo.undo).toHaveBeenCalledOnce();
+      expect(p.chartUndo.redo).toHaveBeenCalledOnce();
       expect(p.drawings.selectedId()).toBe('drawing:1');
 
       const ev = key('Escape', button);
@@ -322,6 +327,17 @@ describe('chart page — keys inside the chart grid', () => {
       expect(ev.defaultPrevented, id).toBe(false);
       expect(p.drawings.selectedId(), id).toBe('drawing:1');
     }
+    // An open popup and its trigger keep the shortcuts too.
+    p.drawings.hasClipboard = true;
+    for (const id of ['trigger', 'item', 'conflict', 'inspector'])
+      for (const k of ['c', 'v', 'z', 'y']) {
+        const ev = key(k, button(id), { ctrlKey: true });
+        kb.onKeydown(ev);
+        expect(ev.defaultPrevented, id + ' ' + k).toBe(false);
+      }
+    expect(p.chartUndo.undo).not.toHaveBeenCalled();
+    expect(p.chartUndo.redo).not.toHaveBeenCalled();
+    expect(p.drawings.copy).not.toHaveBeenCalled();
     // Closed again: the next Escape is the chart's, and the page's own toolbar menu closes first.
     button('trigger').setAttribute('aria-expanded', 'false');
     p.openMenu.set('style');
