@@ -469,6 +469,35 @@ describe('readable price pane', () => {
     layer.destroy();
   });
 
+  it('refuses a repriced or removed fit chip during keyboard preview and touch', () => {
+    const target: PriceOverlay = {
+      ...account,
+      overlayId: 'tp',
+      kind: 'target',
+      price: entry + 0.4,
+    };
+    const { layer, key, touch, fitOrders } = setup([target]);
+    key('BracketLeft');
+    expect(layer.announcement()).toContain('ACCT TP');
+    expect(key('Escape')).toBe(false);
+    expect(layer.announcement()).toBe('');
+    key('BracketLeft');
+    expect(layer.announcement()).toContain('ACCT TP');
+    layer.update(data, [{ ...target, price: entry }], 1);
+    expect(layer.announcement()).toBe('');
+    key('Enter');
+    touch('pointerdown', 820, 9);
+    touch('pointerup', 820, 9);
+    expect(fitOrders).not.toHaveBeenCalled();
+    layer.update(data, [target], 1);
+    touch('pointerdown', 820, 9);
+    layer.update(data, [], 1);
+    layer.update(data, [target], 1);
+    touch('pointerup', 820, 9);
+    expect(fitOrders).not.toHaveBeenCalled();
+    layer.destroy();
+  });
+
   it('delays hover, drops a departed context and keeps the temporary orders fit out of preferences', () => {
     vi.useFakeTimers();
     const { layer, pointer, key, fitOrders } = setup([

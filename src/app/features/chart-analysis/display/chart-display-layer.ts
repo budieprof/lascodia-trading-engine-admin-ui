@@ -95,6 +95,7 @@ export class ChartDisplayLayer {
   private hoverTimer?: ReturnType<typeof setTimeout>;
   private hoverId = '';
   private keyboardId = '';
+  private edgePreview?: EdgeIndicator;
   private navigation?: ReturnType<typeof navigationTargets>;
   private navigationRange = '';
   private press?:
@@ -391,7 +392,12 @@ export class ChartDisplayLayer {
       }
       this.consume(ev);
       this.cancelHover();
-      this.press = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, hit };
+      this.press = {
+        id: ev.pointerId,
+        x: ev.clientX,
+        y: ev.clientY,
+        hit: this.currentHit(hit) ? hit : null,
+      };
       this.host.container.setPointerCapture?.(ev.pointerId);
       return;
     }
@@ -491,7 +497,7 @@ export class ChartDisplayLayer {
         (t) => t.id === this.keyboardId,
       );
       if (target) this.open(target.region, true);
-    } else if (ev.key === 'Escape' && this.inspection()) {
+    } else if (ev.key === 'Escape' && (this.inspection() || this.edgePreview)) {
       this.consume(ev);
       this.close();
     }
@@ -529,11 +535,19 @@ export class ChartDisplayLayer {
     };
   }
 
+  private currentEdge({ line }: EdgeIndicator): boolean {
+    return this.liveLine(line.overlayId)?.price === line.price;
+  }
+
+  private currentHit(hit: DisplayHitRegion): boolean {
+    if (hit.type === 'edge') return this.currentEdge(hit.indicator);
+    return hit.type !== 'exposure' || !!this.liveLine(hit.line.overlayId);
+  }
+
   private refreshExposure(): void {
-    if (this.press && 'hit' in this.press) {
-      const hit = this.press.hit;
-      if (hit?.type === 'exposure' && !this.liveLine(hit.line.overlayId)) this.press.hit = null;
-    }
+    if (this.press && 'hit' in this.press && this.press.hit && !this.currentHit(this.press.hit))
+      this.press.hit = null;
+    if (this.edgePreview && !this.currentEdge(this.edgePreview)) this.close(false);
     const current = this.inspection();
     if (!current?.exposureId) return;
     const line = this.liveLine(current.exposureId);
@@ -549,6 +563,8 @@ export class ChartDisplayLayer {
 
   private open(hit: DisplayHitRegion, pinned: boolean): void {
     if (hit.type === 'edge') {
+      if (!this.currentEdge(hit.indicator)) return;
+      this.edgePreview = hit.indicator;
       this.inspection.set(null);
       this.frame.setFocus({});
       this.invalidate();
@@ -655,6 +671,7 @@ export class ChartDisplayLayer {
       [],
     );
     if (!box) return;
+    this.edgePreview = undefined;
     if (pinned && !this.inspection()?.pinned) this.host.container.focus({ preventScroll: true });
     this.inspection.set({
       page,
@@ -718,7 +735,8 @@ export class ChartDisplayLayer {
     this.hoverId = '';
     this.keyboardId = '';
     this.navigation = undefined;
-    if (this.inspection()?.exposureId) this.announcement.set('');
+    if (this.edgePreview || this.inspection()?.exposureId) this.announcement.set('');
+    this.edgePreview = undefined;
     if (this.inspection()) {
       this.inspection.set(null);
       this.frame.setFocus({});
