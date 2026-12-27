@@ -9,7 +9,7 @@ import {
   readDraft,
   writeDraft,
 } from '@features/scripting/shared/draft-store';
-import { firstValueFrom, of, throwError, Subject } from 'rxjs';
+import { defer, firstValueFrom, of, throwError, Subject } from 'rxjs';
 
 import { ScriptingApiError, ScriptingService } from '@core/services/scripting.service';
 import { StrategiesService } from '@core/services/strategies.service';
@@ -661,6 +661,55 @@ describe('ChartScriptService — overrides made for an earlier version of the sc
     expect(r.title).toBe('with overrides');
     expect(r.error).toBeNull();
   });
+
+  it.each(['refusal', 'defaults', 'late result', 'cold', 'same reader'])(
+    'keeps each step of input recovery with the original reader (%s)',
+    async (stage) => {
+      const first = { userKey: 'u12', tenantId: 2 };
+      const identity = signal(first);
+      appStorage.setIdentity(first);
+      try {
+        const initial = new Subject<ReturnType<typeof result>>();
+        const defaults = new Subject<ReturnType<typeof result>>();
+        const sentRequests: ScriptRunRequest[] = [];
+        const run = vi.fn((req: ScriptRunRequest) =>
+          defer(() => {
+            sentRequests.push(req);
+            return [initial, defaults][sentRequests.length - 1] ?? of(result('pruned'));
+          }),
+        );
+        const { svc } = make({ run }, identity);
+        const inputs = { 'Display::Colour candles': false, 'Signals::Sensitivity': 2 };
+        const request = svc.runOnChart(ITEM, 'EURUSD', '60', inputs);
+        const change = () => {
+          identity.set({ ...first, tenantId: 3 });
+          appStorage.setIdentity(identity());
+        };
+        if (stage === 'cold') change();
+        const reply = firstValueFrom(request);
+        if (stage === 'refusal' || stage === 'late result') change();
+        if (stage === 'late result') initial.next(result('private'));
+        else initial.error(new ScriptingApiError('Invalid input', '-11', null, 200));
+        if (stage === 'defaults') change();
+        defaults.next(result('default'));
+        if (stage === 'same reader') {
+          expect((await reply).title).toBe('pruned');
+          expect(sentRequests.map((r) => r.inputs)).toEqual([
+            inputs,
+            undefined,
+            { 'Signals::Sensitivity': 2 },
+          ]);
+        } else {
+          expect
+            .soft(sentRequests)
+            .toHaveLength(stage === 'cold' ? 0 : stage === 'defaults' ? 2 : 1);
+          await expect(reply).rejects.toThrow('reader changed');
+        }
+      } finally {
+        appStorage.setIdentity(null);
+      }
+    },
+  );
 
   it('with nothing left that fits, the run on the defaults is the result', async () => {
     const run = vi.fn((req: ScriptRunRequest) => (req.inputs ? refused() : of(result('defaults'))));

@@ -439,6 +439,9 @@ export class ChartScriptService {
   ): Observable<ChartScriptResult> {
     const chartType = opts.chartType ?? 'standard';
     const toMs = opts.toMs ?? null;
+    // A validation refusal can trigger two more requests inside this
+    // service, before the chart gets a chance to discard the old run.
+    const reader = this.reader();
     const run = (overrides: ScriptInputValues | undefined): Observable<ChartScriptResult> => {
       const req: ScriptRunRequest = {
         symbol,
@@ -475,7 +478,9 @@ export class ChartScriptService {
         !opts.profile
       )
         req.keepWarm = true;
-      return this.scripting.run(req).pipe(map((res) => toChartScriptResult(res)));
+      return this.forReader(this.scripting.run(req), reader).pipe(
+        map((res) => toChartScriptResult(res)),
+      );
     };
     if (!inputs || !Object.keys(inputs).length) return run(undefined);
     return run(inputs).pipe(
