@@ -1,6 +1,33 @@
 # Chart integration handoff · 27 December 2026
 
-## 05:47 item 1 · shared calendar · current candidate `11d043af`
+## 05:47 items 2–5 · current candidate `21ad7244`
+
+Review through `21ad724438c7ac80cde645000190d887800938ed` on `origin/wip/feat/chart-readability`. Item 1 was handed over separately at `11d043af`. Items 2–5 use the existing `chart-readability` guard. No flag defaults, orders, styles or thresholds changed.
+
+2. `85a957fe` · Keep the first missing leg provisional even with no pair yet. On `fdcdbf84`, 3/59 failed in `chart-synthetic-recovery.spec.ts` including `keeps the first %s load provisional until the open leg arrives on the timer` for M1 and H1. At 11:00:03 the 10:00 ratio stays absent. At 11:00:05 it closes at 4 with the late leg. **259/259** passed in eight files.
+3. `abaabf5e` · Start each session read at the earliest provisional UTC instant. On `85a957fe`, 12/71 failed in the same file including `returns to the first open gap on %s after later pairs arrive` on all ten session intervals and two first-load cases. An additional check caught a lost forming row at equal end times. Fixtures carrying a closed venue now state its actual break, with the original price assertions unchanged. **244/244** passed in six files.
+4. `c1a1a309` · Check actual trading time through the next bar or venue close. On `abaabf5e`, 3/76 failed in the same file including `waits for %s trading entirely inside the other hour on first load and resync` for 09:30–09:45 and 09:59–10:00 plus the 2h opening. The exact right boundary and an entirely closed period still permit a carry. **195/195** passed in six files.
+5. `21ad7244` · Watch and release both real instruments. On `c1a1a309`, 5/11 failed in `datafeed/market-status.spec.ts` including `identifies the closed leg independently of fresh activity on the other one`. A missing or expired calendar now says unknown. The page tests cover both synthetic kinds, ordinary symbols and flag off. **198/198** passed in seven files.
+
+**398/398 distinct targeted cases** across items 2–5 using the latest run of each file during the four changes. Each ran separately with `LASCODIA_HEAVY_HELD=1 npm test -- <file>`. Both app and spec `tsc --noEmit` checks passed before each commit. Paths under `src/app/features/chart-analysis/` follow.
+
+- `pages/chart-analysis-page/` · `chart-synthetic-recovery.spec.ts` 76, `chart-analysis-page.route.spec.ts` 36, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.quote-age.spec.ts` 4, `chart-candle-recovery.spec.ts` 52, `chart-session-store.spec.ts` 9.
+- `datafeed/` · `candle-feed.spec.ts` 49, `candle-reader.spec.ts` 21, `session-bars.spec.ts` 32, `session-calendar.spec.ts` 20, `aggregate.spec.ts` 10, `market-status.spec.ts` 12, `quality/data-quality.spec.ts` 30, `feed-age.spec.ts` 10.
+- `compare/synthetic.spec.ts` 7.
+
+Risks at this revision include longer reads for a quiet open leg, legitimate gaps while a price is unavailable and two real session-state GET watchers per synthetic. The integrator should verify both flag states, no new display writes, the late 10:00 price, venue boundaries and the unknown and closed labels in the combined mocked browser gate.
+
+### Linked pane script requests · separate review
+
+Pushed `38118caa0ce4493edba6007583cd995a2b2adf21` on `origin/wip/feat/chart-readability`. Under `chart-readability`, cancel a linked pane’s script subscription with its pane, reader or script. Ignore a retired reply, keep matching work across ticks, prevent a denied or unready pane from drawing even a shared layer and restore completed work through Focus. No flag defaults, Pine calculations or order paths changed.
+
+On `f0fa9df3`, 10/35 failed in `chart-linked-charts.spec.ts` including `releases the old %s request even if the same pane and key come straight back` (symbol, interval, remove and add, retry), `cancels the previous source and clears its result on a saved script change` and `cancels both sides of Focus, preserves the completed layer and never starts a run on Return`.
+
+**123/123** passed in single-file default unit runs under `src/app/features/chart-analysis/`. In `pages/chart-analysis-page/`, `chart-linked-charts.spec.ts` 35, `chart-analysis-page.split.spec.ts` 10, `secondary-candle-reader.spec.ts` 3, `chart-analysis-page.route.spec.ts` 31 and `chart-analysis-page.compare.spec.ts` 18. Also `compare/split-panel-recovery.spec.ts` 22 and `workspace/chart-panels.spec.ts` 4. Both app and spec type checks passed.
+
+This covers the linked request lifecycle. Matching a completed main-chart result to the exact pane script and rejecting delayed ranges from a retired host remain separate checks. The integrator should verify display-only Focus and Return produce zero new script submissions and unchanged plot values in the combined gate.
+
+## 05:47 item 1 · shared calendar · included candidate `11d043af`
 
 Pushed `11d043aff5324f57259227a3327c15555dfa0e3b` to `origin/wip/feat/chart-readability`. Take `11d043af` on its own for the seven secondary chart changes. The preceding `38118caa` concerns linked Pine runs and can be reviewed separately.
 
