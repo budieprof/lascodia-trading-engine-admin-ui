@@ -464,7 +464,7 @@ test('readability C40 previews the exact file and clipboard bytes without changi
   await menu('Export chart data (CSV)');
   const file = dialog.getByRole('region', { name: 'CSV file contents' });
   const initial = (await file.textContent())!;
-  expect(initial).toContain('time (UTC),open,high,low,close,volume,row,symbol,interval,style,source,chart time zone,replay,cutoff');
+  expect(initial).toContain('time (UTC),open,high,low,close,volume,row,symbol,interval,style,source,chart time zone,replay,"cutoff (UTC, exclusive)"');
   expect(initial).toContain(',bar,EURUSD,1h,');
   expect(initial).toContain(',UTC,Off,Live · no cutoff');
   expect(initial).not.toMatch(/fill lots|fill price|Pine plot|Risk boxes|Plan A|StopLoss|TakeProfit/);
@@ -563,7 +563,8 @@ for (const enabled of [true, false]) {
       enabled, syntheticFeed: true, acknowledgeLayout: true, state: { ...DENSE_LAYOUT, scripts: [] },
     });
     await page.goto('/chart-analysis');
-    await expect(page.locator('app-chart-host')).toBeVisible({ timeout: 20000 });
+    // The host element itself has no box: all it holds is positioned absolutely.
+    await expect(page.locator('app-chart-host .chart-host')).toBeVisible({ timeout: 20000 });
     const probe = await instrumentChart(page);
     await expect.poll(() => probe.evaluate(({ host }) => host.price.data().length)).toBe(400);
     await expect.poll(() => probe.evaluate(({ chartPage }) =>
@@ -720,6 +721,8 @@ test('readability C39 reconciles repeated fills and intercepts a withdrawn histo
   const row = dialog.getByRole('article').filter({ hasText: 'Focus #7001' });
   await expect(row).toContainText('0.73 lots');
   await row.getByRole('button', { name: 'Focus #7001', exact: true }).click();
+  // The list shrinks to the focused trade a frame later.
+  await expect(dialog.getByRole('button', { name: 'Open trade inspector' })).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Open trade inspector' }).click();
   const dock = page.getByTestId('trade-inspector-dock');
   await expect.poll(() => probe.evaluate(({ chartPage }) =>
@@ -1698,7 +1701,8 @@ for (const enabled of [true, false]) {
     await expect.poll(() => probe.evaluate(({ chartPage }) =>
       (chartPage as unknown as ChartAnalysisPageComponent).bars().length,
     )).toBe(400);
-    await expect.poll(() => mock.pushQuote(1.14858)).toBe(true);
+    // A minute old: a quote older than the last one is ignored, and the next one is 16.5 s old.
+    await expect.poll(() => mock.pushQuote(1.14858, 60_000)).toBe(true);
     const guard = await watchDisplayRequests(page);
     const chip = page.getByTestId('data-quality-chip');
     const details = page.getByTestId('data-quality-details');
@@ -3131,10 +3135,13 @@ for (const enabled of [true, false]) {
       const bounds = document.querySelector('app-chart-host .chart-host')!.getBoundingClientRect();
       const scale = host.chart.timeScale();
       const bars = host.scriptResults()[0].result.run!.bars;
+      const marks = (host as unknown as { readable(): { hit(x: number, y: number): unknown } | null }).readable();
       for (const b of bars) {
         const x = scale.timeToCoordinate(b.t / 1000 as UTCTimestamp);
         const y = host.price.priceToCoordinate(b.h);
-        if (x != null && y != null && x > scale.width() * 0.45 && x < scale.width() * 0.65 && y > 125 && y < bounds.height - 80)
+        if (x != null && y != null && x > scale.width() * 0.45 && x < scale.width() * 0.65 && y > 125 && y < bounds.height - 80 &&
+            // Not under a trade label: a click there opens the label's details.
+            !marks?.hit(bounds.x + host.chart.priceScale('left').width() + x, bounds.y + y))
           return {x: bounds.x + host.chart.priceScale('left').width() + x, y: bounds.y + y};
       }
       return null;
