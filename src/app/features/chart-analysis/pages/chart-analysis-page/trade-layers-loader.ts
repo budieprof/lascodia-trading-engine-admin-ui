@@ -1,9 +1,9 @@
 import { computed, linkedSignal, signal, type DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, forkJoin, Subscription, throwError } from 'rxjs';
+import { catchError, forkJoin, Subscription, tap, throwError } from 'rxjs';
 import { onlyCurrent, RequestSequencer } from '../../datafeed/quality/request-sequencer';
 import type { ReadState } from '../../display/exposure/exposure-model';
-import type { OrderDto } from '@core/api/api.types';
+import { ApiError, type OrderDto } from '@core/api/api.types';
 import type { PositionsService } from '@core/services/positions.service';
 import type { OrdersService } from '@core/services/orders.service';
 import type { TradeSignalsService } from '@core/services/trade-signals.service';
@@ -235,13 +235,22 @@ export class TradeLayersLoader {
     track(
       forkJoin(
         WORKING_ORDER_STATUSES.map((status) =>
-          d.orders.list({
-            currentPage: 1,
-            itemCountPerPage: WORKING_ORDERS_PAGE,
-            filter: { search: symbol, status, tradingAccountIds: ids },
-            sortBy: 'id',
-            sortDirection: 'desc',
-          }),
+          d.orders
+            .list({
+              currentPage: 1,
+              itemCountPerPage: WORKING_ORDERS_PAGE,
+              filter: { search: symbol, status, tradingAccountIds: ids },
+              sortBy: 'id',
+              sortDirection: 'desc',
+            })
+            .pipe(
+              // A refusal for one status withdraws the entire book now. Waiting
+              // for forkJoin lets a slow sibling delay or mask the denial.
+              tap((res) => {
+                if (res?.responseCode === '-403')
+                  throw new ApiError(res.responseCode, 'Order read denied', res);
+              }),
+            ),
         ),
       )
         .pipe(onlyCurrent(reads, orders))
@@ -249,7 +258,7 @@ export class TradeLayersLoader {
           next: (responses) => {
             if (!this.current(key)) return;
             if (responses.some((r) => !r?.status || !Array.isArray(r.data?.data)))
-              return failedOrders(responses.some((r) => r?.responseCode === '-403'));
+              return failedOrders(false);
             const all = new Map<number, OrderDto>();
             let capped = false;
             for (const res of responses) {
@@ -262,7 +271,7 @@ export class TradeLayersLoader {
             this.ordersReadSeq.update((n) => n + 1);
             this.orderFeed.set({ kind: 'ready', rows, capped });
           },
-          error: (err) => failedOrders(err?.status === 403),
+          error: (err) => failedOrders(err?.status === 403 || err?.code === '-403'),
         }),
     );
     const closedFailed = (denied: boolean) => {
