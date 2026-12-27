@@ -2869,7 +2869,7 @@ export class ChartAnalysisPageComponent {
   /** US04: what the synthetic was built from (the legs held as of each bar), for its chip. */
   readonly syntheticNote = signal<string | null>(null);
   /** US04: the synthetic's live price from its legs' ticks. */
-  private readonly syntheticTicks = new SyntheticTicks();
+  private syntheticTicks = new SyntheticTicks();
 
   /** US04: open a compare dialog's ratio / spread as the main chart's symbol. */
   openSynthetic(spec: SyntheticSpec): void {
@@ -3234,7 +3234,6 @@ export class ChartAnalysisPageComponent {
         this.symbol();
         this.liveSourceId.set(null);
         this.latestPrint = undefined;
-        this.legPrints = undefined;
         this.quoteDelay.set(null);
       });
     // A live price belongs to one symbol: a switch waits for the new symbol's first tick.
@@ -4166,11 +4165,35 @@ export class ChartAnalysisPageComponent {
   }
 
   private selectCandleReader(): void {
-    this.feed.selectReader(this.readerIdentity(), this.accountScope.accountIdsKey());
+    if (this.feed.selectReader(this.readerIdentity(), this.accountScope.accountIdsKey())) {
+      // Switching accounts does not re-read an already loaded series. Its
+      // next live join must wait for a fresh print on each leg.
+      this.syntheticTicks = new SyntheticTicks();
+      this.syntheticTicks.reset(parseSynthetic(this.symbol()));
+      this.legPrints = undefined;
+    }
+  }
+
+  private holdSyntheticTicks(): () => void {
+    const ticks = this.syntheticTicks;
+    const resume = ticks.holdForFocus();
+    const prints = this.legPrints && new Map(this.legPrints);
+    return () => {
+      // Reader changes replace the tracker, even on a switch back to A.
+      if (this.syntheticTicks !== ticks || !this.recoveryScope()) {
+        this.syntheticTicks.reset(parseSynthetic(this.symbol()));
+        this.legPrints = undefined;
+        return;
+      }
+      resume();
+      this.legPrints = prints;
+    };
   }
 
   private revokeCandleAccess(entitlement: string | null = null): void {
     this.feed.selectReader(null);
+    this.syntheticTicks = new SyntheticTicks();
+    this.legPrints = undefined;
     this.candleAccessVersion++;
     this.exportReader.set('');
     this.candleRefusal.set(entitlement);
@@ -4215,6 +4238,8 @@ export class ChartAnalysisPageComponent {
     if (!tick?.symbol) return;
     const syntheticLeg = this.synthetic() && this.syntheticTicks.isLeg(tick.symbol);
     if (!syntheticLeg && tick.symbol.toUpperCase() !== this.symbol().toUpperCase()) return;
+    // Selection signals may have changed before the cancellation effect runs.
+    if (syntheticLeg && this.candleRequests && !this.recoveryScope()) return;
     // Compare the engine's UTC instants before the broker clock fallback can
     // make an old quote look current. The order quote still sees the push.
     const now = this.serverClock.now();
@@ -5898,6 +5923,7 @@ export class ChartAnalysisPageComponent {
     const modeId = this.activeMode()?.id ?? null;
     const resumeCandles = this.session.holdForFocus(),
       restoreReader = this.holdCandleReader(),
+      restoreTicks = this.holdSyntheticTicks(),
       runs = this.scriptRuns(),
       note = this.syntheticNote();
     const resumeEvents = this.eventsState.holdForFocus(),
@@ -5960,10 +5986,7 @@ export class ChartAnalysisPageComponent {
         this.scriptRuns.set(runs);
         resumeCandles();
         restoreReader();
-        const syn = parseSynthetic(point.symbol);
-        const build = syn ? this.feed.syntheticBuildOf(point.symbol, resolution) : null;
-        this.syntheticTicks.reset(syn, build?.lastA ?? null, build?.lastB ?? null);
-        this.legPrints = undefined;
+        restoreTicks();
         this.syntheticNote.set(note);
         this.drawings.setScope(point.symbol, resolution);
         resumeBook();
