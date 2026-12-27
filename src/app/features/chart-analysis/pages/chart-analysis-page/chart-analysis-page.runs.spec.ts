@@ -1954,6 +1954,104 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     expect(p.pinePauseRows()).toEqual([]);
   });
 
+  function returnWithStrategy() {
+    const fixture = recoveringSavedScript('main', false, true);
+    const { p, requests, runOnChart } = fixture;
+    requests[0].next(item('mine:9', 'strategy', 'original'));
+    requests[0].complete();
+    TestBed.tick();
+    focusWithScripts(p);
+    TestBed.runInInjectionContext(() => p.watchScriptSeries());
+    TestBed.tick();
+    const chosen = {
+      ...item('mine:10', 'strategy', 'chosen'),
+      strategyProperties: { initialCapital: 4578, pyramiding: 2 },
+    };
+    const values = { len: 21 };
+    const display = { precision: 2 };
+    p.runScript(chosen, values);
+    p.scriptRuns.update((rows: ChartScriptRun[]) => rows.map((r) => ({ ...r, display })));
+    TestBed.tick();
+    runOnChart.mockClear();
+    p.returnFromFocus();
+    expect(runOnChart).not.toHaveBeenCalled();
+    expect(p.workspaceScripts()).toMatchObject([{ key: chosen.key, values, display }]);
+    return { ...fixture, chosen, values, display };
+  }
+
+  it.each([
+    'before paint',
+    'during run',
+    'after error',
+    'failed second',
+    'undo before paint',
+    'undo during run',
+    'undo after error',
+    'undo after save',
+    'undo original',
+    'remove',
+  ])('keeps a later strategy when the returning replacement has no result yet (%s)', (stage) => {
+    const { p, runOnChart, requests, chosen, values, display } = returnWithStrategy();
+    const firstRun = new Subject<ChartScriptResult>();
+    if (!stage.includes('before paint')) {
+      runOnChart.mockReturnValueOnce(
+        stage.includes('after error') ? of(compileError(chosen)) : firstRun,
+      );
+      TestBed.tick();
+      TestBed.tick();
+      expect(runOnChart.mock.calls.map(([it]) => it.key)).toEqual([chosen.key]);
+      expect(p.scriptRuns()).toEqual([]);
+    }
+    const next = item('mine:11', 'strategy', 'last');
+    if (stage === 'remove') p.removeScriptFromChart(chosen.key);
+    else if (stage === 'undo original') p.undoReplace();
+    else {
+      if (stage === 'failed second') runOnChart.mockReturnValueOnce(of(compileError(next)));
+      p.runScript(next, { len: 8 });
+      if (stage === 'undo after save') p.onChartScriptChanged({ chartScriptId: 10 });
+      if (stage.startsWith('undo')) p.undoReplace();
+    }
+    TestBed.tick();
+    TestBed.tick();
+    firstRun.next(ok(chosen, ' late'));
+    firstRun.complete();
+    TestBed.tick();
+    if (stage === 'undo after save') {
+      expect(requests).toHaveLength(2);
+      requests[1].next({ ...chosen, pineSource: 'newest' });
+      requests[1].complete();
+      TestBed.tick();
+    }
+    if (stage === 'remove') {
+      expect(p.workspaceScripts()).toEqual([]);
+      expect(p.scriptRuns()).toEqual([]);
+      return;
+    }
+    const restored = stage === 'failed second' || stage.startsWith('undo');
+    const key = stage === 'undo original' ? 'mine:9' : restored ? chosen.key : next.key;
+    expect(keys(p)).toEqual([key]);
+    expect(p.workspaceScripts().map((s: { key: string }) => s.key)).toEqual([key]);
+    expect(p.scriptRuns()[0].symbol).toBe('EURUSD');
+    if (key === chosen.key) {
+      expect(p.scriptRuns()[0]).toMatchObject({
+        item: {
+          key,
+          pineSource: stage === 'undo after save' ? 'newest' : 'chosen',
+          strategyProperties: chosen.strategyProperties,
+        },
+        values,
+        display,
+      });
+      expect(p.workspaceScripts()).toMatchObject([{ key, values, display }]);
+    }
+    if (!restored) {
+      expect(p.pendingScripts().has(chosen.key)).toBe(false);
+      expect(p.scriptFailures().has(chosen.key)).toBe(false);
+      expect(p.replacedNotice()?.previous.item.key).toBe(chosen.key);
+    }
+    expect(p.pinePauseRows()).toEqual([]);
+  });
+
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
     const withheld = p.scriptRuns()[0];

@@ -6021,6 +6021,7 @@ export class ChartAnalysisPageComponent {
       },
       frontDock: (which) => page.frontDock(which),
       offerUndoReplace: (previous, replacement) => page.offerUndoReplace(previous, replacement),
+      replaceRestoringStrategy: (replacement) => page.replaceRestoringStrategy(replacement),
       trackFocusReplacement: this.readability
         ? (previous, replacement) => page.trackFocusReplacement(previous, replacement)
         : undefined,
@@ -6637,8 +6638,40 @@ export class ChartAnalysisPageComponent {
     replacementKey: string;
   } | null>(null);
 
-  private offerUndoReplace(previous: ChartScriptRun, replacement: ChartScriptRun): void {
-    const name = (r: ChartScriptRun) => r.result.title || r.item.name;
+  // A strategy returning from another series already owns its layout
+  // slot before its first result exists. placeRun can only see results.
+  private returningStrategy?: WeakMap<WorkspaceScript, { reader: string; item: ChartScriptItem }>;
+
+  private replaceRestoringStrategy(replacement: ChartScriptRun): void {
+    const reader = replacement.reader;
+    if (!reader || reader !== this.readerIdentity()) return;
+    for (const w of this.restoringScripts()) {
+      if (w.kind !== 'strategy' || w.key === replacement.item.key) continue;
+      const pending = this.pendingScripts().get(w.key);
+      const prior = pending ?? this.returningStrategy?.get(w);
+      if (!prior || prior.reader !== reader) continue;
+      this.offerUndoReplace(
+        {
+          reader,
+          item: prior.item,
+          values: pending?.values ?? w.values ?? {},
+          display: w.display,
+        },
+        replacement,
+      );
+      this.removeScript(w.key);
+      return;
+    }
+  }
+
+  private offerUndoReplace(
+    previous: Pick<ChartScriptRun, 'reader' | 'item' | 'values' | 'display'> & {
+      result?: ChartScriptResult;
+    },
+    replacement: ChartScriptRun,
+  ): void {
+    const name = (r: { item: ChartScriptItem; result?: ChartScriptResult }) =>
+      r.result?.title || r.item.name;
     this.replacedNotice.set({
       message: `Replaced ${name(previous)} with ${name(replacement)}: one strategy at a time on the chart`,
       previous: {
@@ -7829,6 +7862,8 @@ export class ChartAnalysisPageComponent {
     // symbol must never become the original chart's plots or report.
     const w = workspaceScriptOf({ item, values: row.values, display: row.display });
     this.holdStrategyProperties(w, item, reader);
+    if (item.kind === 'strategy')
+      (this.returningStrategy ??= new WeakMap()).set(w, { reader, item });
     this.restoringScripts.update((rows) => [...rows.filter((s) => s.key !== w.key), w]);
     const pending = held?.latest === null ? this.pendingSavedSource(row.item) : undefined;
     return () => {

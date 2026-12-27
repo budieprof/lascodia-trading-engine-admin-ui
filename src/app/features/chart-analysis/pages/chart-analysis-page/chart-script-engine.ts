@@ -162,6 +162,7 @@ export interface ScriptEngineHost {
   frontDock(which: 'editor' | 'tester'): void;
   /** Another strategy took this one's place: the "replaced … Undo" notice. */
   offerUndoReplace(previous: ChartScriptRun, replacement: ChartScriptRun): void;
+  replaceRestoringStrategy?(replacement: ChartScriptRun): void;
   trackFocusReplacement?(previous: ChartScriptRun, replacement: ChartScriptRun): void;
 }
 
@@ -767,6 +768,7 @@ export class ChartScriptEngine {
         // Added by the operator over another strategy: say so, with the way back.
         const previous = placed.replaced[0];
         if (previous) this.host.offerUndoReplace(previous, entry);
+        else if (this.host.readability) this.host.replaceRestoringStrategy?.(entry);
       }
     }
   }
