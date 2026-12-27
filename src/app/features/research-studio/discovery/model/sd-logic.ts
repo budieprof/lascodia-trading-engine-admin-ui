@@ -710,6 +710,14 @@ export function spaceDocument(s: DesignSpace): Record<string, unknown> {
 /** The engine's longest isolated development window (`SdBuilder.MaxDevelopmentWindowDays`). */
 export const MAX_WINDOW_DAYS = 3660;
 
+/** Shown beside every control that runs a comparison. */
+export const COMPARE_COST =
+  'Comparing runs both designs. Each design not yet tested on these dates is recorded as one more look at price history, which makes later tests on that history stricter.';
+
+/** Shown beside the replay-package download, which runs the design too. */
+export const REPLAY_COST =
+  'The download runs the design. If it was not yet tested on those dates, that is recorded as one more look at price history, which makes later tests on that history stricter.';
+
 /** A window from two `YYYY-MM-DD` inputs (UTC midnights) → ISO strings, or the problem (mirrors `SdBuilder.WindowProblem`). */
 export function windowFromDates(
   from: string,
@@ -731,6 +739,32 @@ export function windowFromDates(
 export function utcDay(iso: string | null | undefined): string {
   const t = iso ? Date.parse(iso) : NaN;
   return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : '';
+}
+
+/** A window as link parameters: days when it runs from midnight to midnight, else its exact times (rounding would be another look). */
+export function windowQuery(
+  w: { fromUtc: string; toUtc: string } | null | undefined,
+): Record<string, string> {
+  if (!w) return {};
+  const from = utcDay(w.fromUtc);
+  const to = utcDay(w.toUtc);
+  const days =
+    Date.parse(w.fromUtc) === Date.parse(`${from}T00:00:00Z`) &&
+    Date.parse(w.toUtc) === Date.parse(`${to}T00:00:00Z`);
+  return days ? { from, to } : { from: w.fromUtc, to: w.toUtc };
+}
+
+/** The exact window of a link whose times are not midnights; null = the link names days, or nothing readable. */
+export function exactWindow(
+  from: string | null,
+  to: string | null,
+): { fromUtc: string; toUtc: string } | null {
+  const a = Date.parse(from ?? '');
+  const b = Date.parse(to ?? '');
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  if (a % 86_400_000 === 0 && b % 86_400_000 === 0) return null;
+  if (b <= a || (b - a) / 86_400_000 > MAX_WINDOW_DAYS) return null;
+  return { fromUtc: new Date(a).toISOString(), toUtc: new Date(b).toISOString() };
 }
 
 // ═══════════════════════════════ builder ═══════════════════════════════

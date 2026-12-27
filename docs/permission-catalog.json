@@ -90,6 +90,33 @@
     "deprecated": false
   },
   {
+    "key": "lab.admin",
+    "category": "Alpha Research Laboratory",
+    "description": "Alpha research laboratory operations: change the organisation's laboratory switches and its laboratory pause. It grants no mandate, budget, data right, risk limit or protocol step.",
+    "scopeable": false,
+    "stepUp": false,
+    "twoPerson": false,
+    "deprecated": false
+  },
+  {
+    "key": "lab.investigate",
+    "category": "Alpha Research Laboratory",
+    "description": "Open, cancel and run laboratory investigations, failure attributions and calibrations within an existing research mandate, and alternative-exit replays of a closed trade the caller can read, on development history only. Every evaluation is a recorded trial. It grants no mandate, budget, data right or protocol step and records no outcome by hand.",
+    "scopeable": false,
+    "stepUp": false,
+    "twoPerson": false,
+    "deprecated": false
+  },
+  {
+    "key": "lab.read",
+    "category": "Alpha Research Laboratory",
+    "description": "Read the organisation's alpha research laboratory: investigations, every laboratory trial (a failed evaluation is a trial; a refused one records nothing), failure attributions with their coalition values, shares, order ranges, interaction residual and first loss point, calibration curves, synthetic set specifications (never their answer keys) and alternative-exit replays. Linked SX-5, PI, SX-6 and SD sections, and an exit replay's trade, still need their own read permission.",
+    "scopeable": false,
+    "stepUp": false,
+    "twoPerson": false,
+    "deprecated": false
+  },
+  {
     "key": "audit.read",
     "category": "Audit",
     "description": "Read, export and verify the audit log (sign-ins, access changes, configuration and trading controls).",
@@ -893,7 +920,7 @@
   {
     "key": "intel.register",
     "category": "Research Intelligence",
-    "description": "Register research trials before running them and declare their exposure of market history (external agents such as the Codex driver and the Python client). Unregistered runs are recorded as unregistered exposure and cannot back a finding.",
+    "description": "Register research trials before running them, record the design of a test (a person; frozen at once, spends nothing) and declare their exposure of market history (external agents such as the Codex driver and the Python client). Unregistered runs are recorded as unregistered exposure and cannot back a finding.",
     "scopeable": false,
     "stepUp": false,
     "twoPerson": false,
@@ -1100,7 +1127,7 @@
   {
     "key": "sd.build",
     "category": "Strategy Discovery",
-    "description": "Create and edit strategy discovery rule designs (every edit is a new revision with its lock verdicts), compile them, run isolated development evaluations on development folds only, import Pine scripts into the rule model (nothing is silently dropped) and export or replay replay packages. Nothing here confirms, hands off or activates a strategy.",
+    "description": "Create and edit strategy discovery rule designs (every edit is a new revision with its lock verdicts), compile them, run isolated development evaluations on development folds only, compare the trades of two designs (both are run and count as trials), import Pine scripts into the rule model (nothing is silently dropped) and export or replay replay packages. Nothing here confirms, hands off or activates a strategy.",
     "scopeable": false,
     "stepUp": false,
     "twoPerson": false,
@@ -1118,7 +1145,7 @@
   {
     "key": "sd.read",
     "category": "Strategy Discovery",
-    "description": "Read the organisation's strategy discovery: the rule-block catalogue, rule designs with their exact generated Pine, inputs, locks and problems, trade comparisons, campaigns with their attempts (rejected ones included), behavioural families, shortlists and reports, the organisation's discovery switches, and the confirmation and handoff protocol records (read-only).",
+    "description": "Read the organisation's strategy discovery: the rule-block catalogue, rule designs with their exact generated Pine, inputs, locks and problems, campaigns with their attempts (rejected ones included), behavioural families, shortlists and reports, the organisation's discovery switches, and the confirmation and handoff protocol records (read-only).",
     "scopeable": false,
     "stepUp": false,
     "twoPerson": false,
@@ -1228,33 +1255,6 @@
     "category": "Trading accounts",
     "description": "View trading accounts.",
     "scopeable": true,
-    "stepUp": false,
-    "twoPerson": false,
-    "deprecated": false
-  },
-  {
-    "key": "lab.admin",
-    "category": "Alpha Research Laboratory",
-    "description": "Alpha research laboratory operations: change the organisation's laboratory switches and its laboratory pause. It grants no mandate, budget, data right, risk limit or protocol step.",
-    "scopeable": false,
-    "stepUp": false,
-    "twoPerson": false,
-    "deprecated": false
-  },
-  {
-    "key": "lab.investigate",
-    "category": "Alpha Research Laboratory",
-    "description": "Open, cancel and run laboratory investigations, failure attributions and calibrations within an existing research mandate, on development history only. Every evaluation is a recorded trial. It grants no mandate, budget, data right or protocol step and records no outcome by hand.",
-    "scopeable": false,
-    "stepUp": false,
-    "twoPerson": false,
-    "deprecated": false
-  },
-  {
-    "key": "lab.read",
-    "category": "Alpha Research Laboratory",
-    "description": "Read the organisation's alpha research laboratory: investigations, every laboratory trial (a refused evaluation records nothing, so it is never a trial), failure attributions with their coalition values, shares, order ranges, interaction residual and first loss point, calibration curves and synthetic set specifications (never their answer keys). Linked SX-5, PI, SX-6 and SD sections still need their own read permission.",
-    "scopeable": false,
     "stepUp": false,
     "twoPerson": false,
     "deprecated": false

@@ -65,6 +65,7 @@ describe('SdResultTabComponent', () => {
     expect(s.q('sd-export-copy')).not.toBeNull();
     // Download needs sd.build; Copy does not.
     expect((s.q('sd-export-download') as HTMLButtonElement).disabled).toBe(true);
+    expect(s.q('sd-export-cost')).toBeNull();
   });
 
   it('confirmation and handoff records are read and shown', async () => {
@@ -95,6 +96,7 @@ describe('SdResultTabComponent', () => {
     expect(s.q('sd-result-handoff')!.textContent).toContain('strategy #1300');
     expect(s.q('sd-result-capture')).toBeNull();
     expect((s.q('sd-export-download') as HTMLButtonElement).disabled).toBe(false);
+    expect(s.q('sd-export-cost')!.textContent).toContain('one more look at price history');
   });
 
   it('InsufficientEvidence (sd-evidence/1): a neutral Defer, the missing evidence listed from the engine record, never a pass', async () => {

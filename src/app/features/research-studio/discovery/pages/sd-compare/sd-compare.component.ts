@@ -5,6 +5,7 @@ import {
   computed,
   inject,
   signal,
+  type WritableSignal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -16,6 +17,7 @@ import {
   RkSectionComponent,
   RkSkeletonComponent,
   RkStateComponent,
+  utcStamp,
   type RkCrumb,
   type RkKpi,
 } from '@shared/components/research-kit';
@@ -29,20 +31,26 @@ import {
 
 import { SdTradesComponent } from '../../components/sd-trades/sd-trades.component';
 import {
+  COMPARE_COST,
   KIND_LABELS,
   designDifference,
+  exactWindow,
   parseSideBySide,
+  utcDay,
   windowFromDates,
+  windowQuery,
   type BlockDifference,
 } from '../../model/sd-logic';
 import { SdApiService } from '../../services/sd-api.service';
+import { SdContextService } from '../../services/sd-context.service';
 import type { TradeComparison } from '../../types/sd.types';
 
 /**
  * Compare (`/research-studio/builder/:designId/compare/:otherId`, FR-SD10): the rule difference block by block, signal
  * identity and fill identity apart, the first changed decision and side-by-side trades. The other design is the baseline
  * (usually the parent); this design is the change. The comparison RUNS both stored sources on a development window the
- * person chooses (`?from=YYYY-MM-DD&to=YYYY-MM-DD`, UTC; required by the engine) — nothing runs until one is given.
+ * person chooses (`?from=YYYY-MM-DD&to=YYYY-MM-DD`, UTC; required by the engine). It uses up looks at price history, so it
+ * runs only when the person presses Compare: not on load, not on Refresh. It needs sd.build.
  */
 @Component({
   selector: 'app-sd-compare',
@@ -75,7 +83,11 @@ import type { TradeComparison } from '../../types/sd.types';
       testId="sd-compare"
     >
       <ng-container rkActions>
-        <app-refresh-button [refreshing]="cmp().status === 'loading'" (refresh)="load()" />
+        <app-refresh-button
+          label="Refresh rule difference"
+          [refreshing]="diffState().status === 'loading'"
+          (refresh)="loadDiff()"
+        />
       </ng-container>
       <p rkLede class="lede">
         Which rule changed, which decision changed first, and whether the trades differ because the
@@ -101,7 +113,7 @@ import type { TradeComparison } from '../../types/sd.types';
             }
           </ul>
         } @else {
-          <rk-state [panel]="diffState()" (retry)="load()" />
+          <rk-state [panel]="diffState()" (retry)="loadDiff()" />
         }
         <p class="side">
           <a [routerLink]="['/research-studio/builder', a()]">Open design #{{ a() }}</a> ·
@@ -121,7 +133,7 @@ import type { TradeComparison } from '../../types/sd.types';
               class="input"
               type="date"
               [ngModel]="from()"
-              (ngModelChange)="from.set($event)"
+              (ngModelChange)="edit(from, $event)"
               data-testid="sd-cmp-from"
           /></label>
           <label class="small"
@@ -130,37 +142,76 @@ import type { TradeComparison } from '../../types/sd.types';
               class="input"
               type="date"
               [ngModel]="to()"
-              (ngModelChange)="to.set($event)"
+              (ngModelChange)="edit(to, $event)"
               data-testid="sd-cmp-to"
           /></label>
           <button
             type="button"
             class="btn btn-sm btn-primary"
-            [disabled]="!!windowProblem() || cmp().status === 'loading'"
+            [disabled]="!ctx.canBuild() || !!windowProblem() || cmp().status === 'loading'"
             data-testid="sd-cmp-run"
             (click)="applyWindow()"
           >
             Compare
           </button>
         </div>
-        @if ((from() || to()) && windowProblem(); as p) {
+        @if (ctx.canBuild()) {
+          <p class="side" data-testid="sd-cmp-cost">{{ cost }}</p>
+        } @else {
+          <p class="side" data-testid="sd-cmp-no-permission">
+            You can read the rule difference. Comparing the trades runs both designs, so it needs
+            the permission <code>sd.build</code>.
+          </p>
+        }
+        @if (exact(); as x) {
+          <p class="side" data-testid="sd-cmp-exact">
+            The link names exact times: {{ stamp(x.fromUtc) }} → {{ stamp(x.toUtc) }}. If you change
+            a date, whole days are used.
+          </p>
+        }
+        @if (ctx.canBuild() && (from() || to()) && windowProblem(); as p) {
           <p class="side tone-warn" data-testid="sd-cmp-problem">{{ p }}</p>
         }
-        @if (cmp().status === 'idle') {
+        @if (!ctx.canBuild()) {
+          <!-- nothing to run -->
+        } @else if (cmp().status === 'idle') {
           <rk-state
             status="empty"
-            emptyText="Choose a development window (UTC, at most 3,660 days) and press Compare."
+            title="Not compared yet"
+            [emptyText]="
+              windowProblem()
+                ? 'Choose a development window (UTC, at most 3,660 days) and press Compare.'
+                : 'Press Compare to run both designs on this window.'
+            "
           />
         } @else if (cmp().status === 'loading') {
           <rk-skeleton shape="table" [count]="6" label="Comparing trades…" />
         } @else if (cmp().data; as c) {
+          @if (ranOn(); as ran) {
+            <p class="side" data-testid="sd-cmp-ran">
+              This result is for {{ stamp(ran.fromUtc) }} → {{ stamp(ran.toUtc) }}.
+              @if (datesChanged()) {
+                The dates above have changed since; press Compare to run them.
+              }
+            </p>
+          }
           <app-sd-trades
             [comparison]="c"
             [leftLabel]="'Design #' + a()"
             [rightLabel]="'Design #' + b()"
           />
         } @else {
-          <rk-state [panel]="cmp()" (retry)="load()" />
+          <rk-state [panel]="cmp()" [why]="cost" [showRetry]="false">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="!!windowProblem()"
+              data-testid="sd-cmp-again"
+              (click)="applyWindow()"
+            >
+              Compare again
+            </button>
+          </rk-state>
         }
       </rk-section>
     </rk-page-shell>
@@ -170,13 +221,24 @@ export class SdComparePageComponent implements OnInit {
   private readonly api = inject(SdApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  readonly ctx = inject(SdContextService);
+  readonly cost = COMPARE_COST;
 
   readonly a = signal(0);
   readonly b = signal(0);
   readonly cmp = signal<PanelState<TradeComparison>>(IDLE);
   readonly from = signal('');
   readonly to = signal('');
-  readonly window = computed(() => windowFromDates(this.from(), this.to()));
+  /** The exact times a link gave; an edited date drops them. */
+  readonly exact = signal<{ fromUtc: string; toUtc: string } | null>(null);
+  readonly window = computed(() => this.exact() ?? windowFromDates(this.from(), this.to()));
+  /** The window the shown result ran on. */
+  readonly ranOn = signal<{ fromUtc: string; toUtc: string } | null>(null);
+  readonly datesChanged = computed(() => {
+    const ran = this.ranOn();
+    const w = this.window();
+    return !!ran && ('problem' in w || w.fromUtc !== ran.fromUtc || w.toUtc !== ran.toUtc);
+  });
   readonly windowProblem = computed(() => {
     const w = this.window();
     return 'problem' in w ? w.problem : null;
@@ -235,31 +297,31 @@ export class SdComparePageComponent implements OnInit {
     this.a.set(Number(p.get('designId')));
     this.b.set(Number(p.get('otherId')));
     const q = this.route.snapshot.queryParamMap;
-    this.from.set(q.get('from') ?? '');
-    this.to.set(q.get('to') ?? '');
-    this.load();
+    this.from.set(utcDay(q.get('from')));
+    this.to.set(utcDay(q.get('to')));
+    this.exact.set(exactWindow(q.get('from'), q.get('to')));
+    this.loadDiff();
+  }
+
+  edit(date: WritableSignal<string>, value: string): void {
+    this.exact.set(null);
+    date.set(value);
+  }
+  stamp(iso: string): string {
+    return utcStamp(iso);
   }
 
   /** Puts the window in the address (a shareable link) and runs the comparison. */
   applyWindow(): void {
-    if (this.windowProblem()) return;
+    const w = this.window();
+    if (!this.ctx.canBuild() || 'problem' in w || this.cmp().status === 'loading') return;
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { from: this.from(), to: this.to() },
+      queryParams: windowQuery(w),
       replaceUrl: true,
     });
-    this.loadComparison();
-  }
-
-  load(): void {
-    if (!this.windowProblem()) this.loadComparison();
-    this.loadDiff();
-  }
-
-  private loadComparison(): void {
-    const w = this.window();
-    if ('problem' in w) return;
     this.cmp.set(LOADING);
+    this.ranOn.set(w);
     this.api.compare(this.a(), this.b(), w).subscribe({
       next: (r) => {
         this.cmp.set(envelopeState(r, 'The engine refused the comparison.', () => false));
@@ -269,7 +331,8 @@ export class SdComparePageComponent implements OnInit {
     });
   }
 
-  private loadDiff(): void {
+  /** Reads the two stored designs; it runs nothing. */
+  loadDiff(): void {
     this.diffState.set(LOADING);
     forkJoin([this.api.design(this.a()), this.api.design(this.b())]).subscribe({
       next: ([x, y]) => {

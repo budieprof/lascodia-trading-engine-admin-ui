@@ -46,7 +46,9 @@ import {
   stageIndex,
   stopReason,
   whyUnavailable,
+  exactWindow,
   windowFromDates,
+  windowQuery,
   withBlock,
   withLock,
   type CommissionForm,
@@ -251,6 +253,20 @@ describe('commission preflight — an ambiguous request stops before it is sent'
     expect(windowFromDates('2024-01-01', '2025-01-01')).toEqual({
       fromUtc: '2024-01-01T00:00:00.000Z',
       toUtc: '2025-01-01T00:00:00.000Z',
+    });
+  });
+  it('a link carries days for whole days and exact times otherwise, and reads them back', () => {
+    const days = { fromUtc: '2024-01-01T00:00:00Z', toUtc: '2025-01-01T00:00:00Z' };
+    const hours = { fromUtc: '2024-01-01T07:00:00Z', toUtc: '2025-01-01T22:00:00Z' };
+    expect(windowQuery(days)).toEqual({ from: '2024-01-01', to: '2025-01-01' });
+    expect(windowQuery(hours)).toEqual({ from: hours.fromUtc, to: hours.toUtc });
+    expect(windowQuery(null)).toEqual({});
+    expect(exactWindow('2024-01-01', '2025-01-01')).toBeNull();
+    expect(exactWindow(null, 'soon')).toBeNull();
+    expect(exactWindow(hours.toUtc, hours.fromUtc)).toBeNull();
+    expect(exactWindow(hours.fromUtc, hours.toUtc)).toEqual({
+      fromUtc: '2024-01-01T07:00:00.000Z',
+      toUtc: '2025-01-01T22:00:00.000Z',
     });
   });
 });

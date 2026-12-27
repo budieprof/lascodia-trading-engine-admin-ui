@@ -4,6 +4,7 @@ import { type Observable, map } from 'rxjs';
 
 import { ApiService, SUPPRESS_ERROR_TOAST } from '@core/api/api.service';
 import type { PagedData, ResponseData } from '@core/api/api.types';
+import { NO_RETRY } from '@core/api/retry.interceptor';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import {
   StudioDownloadRefusal,
@@ -122,7 +123,10 @@ export class SdApiService {
     return this.api.post(`${SD_BASE}/designs/${designId}/evaluate`, window, SILENT);
   }
 
-  /** Both stored sources run on the window (development data only); `fromUtc` / `toUtc` are required. */
+  /**
+   * Both stored sources run on the window (development data only); `fromUtc` / `toUtc` are required. Each run is a look at
+   * price history, so the request is sent once and never repeated by itself.
+   */
   compare(
     designId: number,
     otherDesignId: number,
@@ -131,13 +135,13 @@ export class SdApiService {
     return this.api.get(
       `${SD_BASE}/designs/${designId}/compare/${otherDesignId}` +
         sdQuery({ fromUtc: window.fromUtc, toUtc: window.toUtc }),
-      SILENT,
+      { ...SILENT, noRetry: true },
     );
   }
 
   /**
    * `GET designs/{id}/replay-package` (sd.build): the `sd-replay/1` zip; the manifest digest is its `X-Manifest-SHA256`
-   * header (there is no separate manifest route). A JSON body is the engine's refusal.
+   * header (there is no separate manifest route). A JSON body is the engine's refusal. It runs the design, so it is sent once.
    */
   replayPackage(designId: number): Observable<DownloadedFile> {
     return this.http
@@ -145,7 +149,7 @@ export class SdApiService {
         withCredentials: true,
         observe: 'response',
         responseType: 'blob',
-        context: new HttpContext().set(SUPPRESS_ERROR_TOAST, true),
+        context: new HttpContext().set(SUPPRESS_ERROR_TOAST, true).set(NO_RETRY, true),
       })
       .pipe(
         map((res) => {

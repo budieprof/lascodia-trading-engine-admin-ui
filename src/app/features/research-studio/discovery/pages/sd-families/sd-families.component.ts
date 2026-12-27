@@ -30,18 +30,20 @@ import {
 
 import { SdTradesComponent } from '../../components/sd-trades/sd-trades.component';
 import {
+  COMPARE_COST,
   KIND_LABELS,
   attemptState,
   designDifference,
   familyState,
   familyTree,
   methodLabel,
-  utcDay,
+  windowQuery,
   type BlockDifference,
 } from '../../model/sd-logic';
 import { SdActivityService } from '../../services/sd-activity.service';
 import { SdApiService } from '../../services/sd-api.service';
 import { SdCampaignContext } from '../../services/sd-campaign-context';
+import { SdContextService } from '../../services/sd-context.service';
 import type {
   DiscoveryFamilyDetail,
   DiscoveryFamilyDto,
@@ -51,7 +53,8 @@ import type {
 /**
  * Families (vision §3.3, plan §5.19 `rk-split-view`): the behavioural family tree — failed branches (rejected, pruned)
  * kept and searchable —; a family opens its parents, its members, the rule difference from its parent, the closest
- * existing strategy and side-by-side trades against the parent.
+ * existing strategy and, when the person asks for them, side-by-side trades against the parent (it uses up looks at price
+ * history, so it never runs by itself; it needs sd.build).
  */
 @Component({
   selector: 'app-sd-families',
@@ -242,11 +245,29 @@ import type {
           }
 
           <h4 class="lbl" style="margin-top: 10px">Side-by-side trades with the parent</h4>
-          @if (compareWindow(); as w) {
-            <p class="side" data-testid="sd-fd-window">
-              Both stored sources run on the representative's development window
-              {{ stamp(w.fromUtc) }} → {{ stamp(w.toUtc) }} (development data only).
-            </p>
+          @if (compareTarget(); as target) {
+            @if (ctx.canBuild()) {
+              <p class="side" data-testid="sd-fd-window">
+                Both stored sources run on the representative's development window
+                {{ fullStamp(target.window.fromUtc) }} →
+                {{ fullStamp(target.window.toUtc) }} (development data only). {{ cost }}
+              </p>
+              @if (!trades()?.data && trades()?.status !== 'loading') {
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  data-testid="sd-fd-compare"
+                  (click)="compareTrades()"
+                >
+                  {{ trades() ? 'Compare again' : 'Compare trades' }}
+                </button>
+              }
+            } @else {
+              <p class="side" data-testid="sd-fd-no-permission">
+                Comparing the trades runs both designs, so it needs the permission
+                <code>sd.build</code>.
+              </p>
+            }
           }
           @if (trades(); as t) {
             @if (t.data; as cmp) {
@@ -268,9 +289,9 @@ import type {
                 >
               </p>
             } @else if (t.status !== 'idle') {
-              <rk-state [panel]="t" [compact]="true" />
+              <rk-state [panel]="t" [compact]="true" [showRetry]="false" />
             }
-          } @else {
+          } @else if (!compareTarget()) {
             <p class="side">{{ tradesNote() }}</p>
           }
 
@@ -325,6 +346,8 @@ import type {
 })
 export class SdFamiliesTabComponent implements OnInit {
   readonly c = inject(SdCampaignContext);
+  readonly ctx = inject(SdContextService);
+  readonly cost = COMPARE_COST;
   private readonly api = inject(SdApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -341,10 +364,14 @@ export class SdFamiliesTabComponent implements OnInit {
   readonly diffNote = signal('No parent design to compare with.');
   readonly trades = signal<PanelState<TradeComparison> | null>(null);
   readonly tradesNote = signal('No parent design to compare with.');
-  readonly compareWindow = signal<{ fromUtc: string; toUtc: string } | null>(null);
+  /** What a comparison would run: the representative's design against its parent's, on this window. */
+  readonly compareTarget = signal<{
+    design: number;
+    parent: number;
+    window: { fromUtc: string; toUtc: string };
+  } | null>(null);
   readonly compareQuery = computed(() => {
-    const w = this.compareWindow();
-    return w ? { from: utcDay(w.fromUtc), to: utcDay(w.toUtc) } : {};
+    return windowQuery(this.compareTarget()?.window);
   });
 
   readonly visible = computed(() => {
@@ -406,20 +433,20 @@ export class SdFamiliesTabComponent implements OnInit {
     this.detail.set(LOADING);
     this.diff.set(null);
     this.trades.set(null);
-    this.compareWindow.set(null);
+    this.compareTarget.set(null);
     this.tradesNote.set('No parent design to compare with.');
     this.api.family(id).subscribe({
       next: (r) => {
         const s = envelopeState(r, 'The engine refused the family.', () => false);
         this.detail.set(s);
-        if (s.data) this.loadComparison(s.data);
+        if (s.data) this.loadDifference(s.data);
       },
       error: (e) => this.detail.set(failureState(e, 'The family could not be read.')),
     });
   }
 
-  /** Rule difference and trades: the representative's design against its first parent's design. */
-  private loadComparison(d: DiscoveryFamilyDetail): void {
+  /** Rule difference: the representative's design against its first parent's design. It runs nothing. */
+  private loadDifference(d: DiscoveryFamilyDetail): void {
     const rep = d.members.find((m) => m.id === d.family.representativeAttemptId);
     const repDesign = d.family.representativeDesignId ?? rep?.designId ?? null;
     const parentDesign = d.parents.find((p) => p.designId)?.designId ?? null;
@@ -439,7 +466,7 @@ export class SdFamiliesTabComponent implements OnInit {
       },
       error: () => this.diffNote.set('A design could not be read; the difference is not shown.'),
     });
-    // The comparison runs both designs on a window: the representative's own development folds (sd-dev/1).
+    // A comparison would run both designs on a window: the representative's own development folds (sd-dev/1).
     const window = rep?.development?.window ?? null;
     if (!window) {
       this.tradesNote.set(
@@ -447,12 +474,20 @@ export class SdFamiliesTabComponent implements OnInit {
       );
       return;
     }
-    this.compareWindow.set(window);
+    this.compareTarget.set({ design: repDesign, parent: parentDesign, window });
+  }
+
+  /** Runs both designs, only when the person asks. An answer for a family that is no longer open is dropped. */
+  compareTrades(): void {
+    const t = this.compareTarget();
+    if (!t || !this.ctx.canBuild() || this.trades()?.status === 'loading') return;
     this.trades.set(LOADING);
-    this.api.compare(repDesign, parentDesign, window).subscribe({
-      next: (r) =>
-        this.trades.set(envelopeState(r, 'The engine refused the comparison.', () => false)),
-      error: (e) => this.trades.set(failureState(e, 'The comparison could not be read.')),
+    const show = (state: PanelState<TradeComparison>) => {
+      if (this.compareTarget() === t) this.trades.set(state);
+    };
+    this.api.compare(t.design, t.parent, t.window).subscribe({
+      next: (r) => show(envelopeState(r, 'The engine refused the comparison.', () => false)),
+      error: (e) => show(failureState(e, 'The comparison could not be read.')),
     });
   }
 
@@ -470,6 +505,9 @@ export class SdFamiliesTabComponent implements OnInit {
   }
   n(v: number, d: number): string {
     return num(v, d);
+  }
+  fullStamp(iso: string): string {
+    return utcStamp(iso);
   }
   stamp(iso: string): string {
     return utcStamp(iso, false);

@@ -1,8 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  type TestRequest,
+} from '@angular/common/http/testing';
+import type { Observable } from 'rxjs';
 
+import { retryInterceptor } from '@core/api/retry.interceptor';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 import { ok } from '@features/portfolio-intelligence/testing/pi-fixtures';
@@ -206,4 +212,58 @@ describe('SdApiService — the routes the engine serves', () => {
     expect(name).toBe('sd-design-31-replay.zip');
     expect(digest).toBe('m4n1f3st');
   });
+});
+
+describe('SdApiService — a GET that runs designs is sent once', () => {
+  let api: SdApiService;
+  let http: HttpTestingController;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([retryInterceptor])),
+        provideHttpClientTesting(),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+      ],
+    });
+    api = TestBed.inject(SdApiService);
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  const fail = { status: 503, statusText: 'Service Unavailable' };
+  const failures: [string, (r: TestRequest) => void][] = [
+    ['503', (r) => r.flush(r.request.responseType === 'blob' ? new Blob(['down']) : 'down', fail)],
+    ['network error', (r) => r.error(new ProgressEvent('error'))],
+  ];
+  const calls: [string, string, number, () => Observable<unknown>][] = [
+    [
+      'compare',
+      '/compare/30',
+      1,
+      () => api.compare(31, 30, { fromUtc: '2024-01-01T00:00:00Z', toUtc: '2025-01-01T00:00:00Z' }),
+    ],
+    ['replay package', '/replay-package', 1, () => api.replayPackage(31)],
+    // The control: the interceptor is in place and repeats an ordinary read twice.
+    ['design', '/designs/31', 3, () => api.design(31)],
+  ];
+  for (const [failure, answer] of failures)
+    for (const [name, path, requests, call] of calls)
+      it(`${name} after a ${failure}: ${requests} request(s)`, () => {
+        let errors = 0;
+        call().subscribe({ error: () => errors++ });
+        let sent = 0;
+        for (let round = 0; round < 5; round++) {
+          for (const r of http.match((q) => q.url.includes(path))) {
+            sent++;
+            answer(r);
+          }
+          vi.advanceTimersByTime(10_000);
+        }
+        expect(sent).toBe(requests);
+        expect(errors).toBe(1);
+      });
 });
