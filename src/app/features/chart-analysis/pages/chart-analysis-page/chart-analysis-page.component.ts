@@ -6315,6 +6315,7 @@ export class ChartAnalysisPageComponent {
           this.candleRequests?.select(this.candleScope());
           this.abortAllRuns('Returned from Focus.');
         }
+        const interrupted = this.loading();
         const allowed = restoreReader();
         if (allowed && resumeCandles()) {
           this.candleRefusal.set(null);
@@ -6338,6 +6339,9 @@ export class ChartAnalysisPageComponent {
           this.scriptRuns.set([]);
           this.syntheticNote.set(null);
         }
+        // Return replaces the load. Its cancelled callback no longer owns
+        // the host's left-edge latch, and no new page will release it.
+        if (interrupted) this.host()?.historyLoaded();
         restoreTicks();
         if (switched) {
           this.drawings.setScope(point.symbol, resolution);

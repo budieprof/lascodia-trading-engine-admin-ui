@@ -1753,6 +1753,123 @@ describe('C26 main candle selection', () => {
     },
   );
 
+  describe.each(['symbol', 'interval'])('C39 scroll-back across a Focus %s switch', (change) => {
+    const start = Date.UTC(2026, 8, 18);
+    const candle = (hour: number, width = 2) => ({
+      ...bars[0],
+      time: start + hour * 3_600_000,
+      closeTime: start + (hour + width) * 3_600_000,
+    });
+    const original = [2, 4, 6, 8, 10].map((hour) => candle(hour));
+    const temporary =
+      change === 'symbol'
+        ? [-2, 0, 2, 4, 6, 8].map((hour) => candle(hour))
+        : [0, 4, 8].map((hour) => candle(hour, 4));
+
+    async function focused() {
+      const fixture = controlled();
+      const { p, pending, feed } = fixture;
+      prepareFocus(p);
+      const host = {
+        ...p['host']()!,
+        historyLoaded: vi.fn(),
+        setVisibleRange: vi.fn(),
+        cancelPick: vi.fn(),
+      };
+      Object.assign(p, { host: () => host });
+      p.resolution.set('120');
+      const first = p.reload();
+      pending[0].resolve({ bars: original });
+      await first;
+      p.enterFocus();
+      const switchSeries = async () => {
+        if (change === 'symbol') p.symbol.set('USDJPY');
+        else p.resolution.set('240');
+        const other = p.reload();
+        pending.at(-1)!.resolve({ bars: temporary });
+        await other;
+        expect(p.session.bars()).toBe(temporary);
+        host.historyLoaded.mockClear();
+      };
+      const lastRequest = () =>
+        feed.getBars.mock.calls.at(-1) as unknown as [
+          string,
+          string,
+          number,
+          number,
+          number,
+          AbortSignal,
+          () => boolean,
+        ];
+      return { ...fixture, host, switchSeries, lastRequest };
+    }
+
+    it.each(['same', 'different'])(
+      'releases the host on Return during a temporary history page (%s reader)',
+      async (reader) => {
+        const { p, feed, pending, host, identity, switchSeries, lastRequest } = await focused();
+        await switchSeries();
+        const old = p.loadOlder();
+        const [, , , , , signal, current] = lastRequest();
+        expect(current()).toBe(true);
+        expect(p.loading()).toBe(true);
+        if (reader === 'different') identity.set('org2');
+        p.returnFromFocus();
+        expect(signal.aborted).toBe(true);
+        expect(current()).toBe(false);
+        expect(p.loading()).toBe(false);
+        expect(host.historyLoaded).toHaveBeenCalledOnce();
+        expect(feed.getBars).toHaveBeenCalledTimes(3);
+        pending[2].resolve({ bars: [candle(-8)] });
+        await old;
+        expect(host.historyLoaded).toHaveBeenCalledOnce();
+        expect(p.session.dataKey()).toBe('EURUSD|120');
+        expect(p.session.historyComplete()).toBe(false);
+        if (reader === 'different') {
+          expect(p.session.bars()).toEqual([]);
+          expect(p['recoveryScope']()).toBeNull();
+          expect(p.error()).toContain('Candle access changed');
+          await p.loadOlder();
+          expect(feed.getBars).toHaveBeenCalledTimes(3);
+        } else {
+          expect(p.session.bars()).toBe(original);
+          const next = p.loadOlder();
+          expect(lastRequest().slice(0, 4)).toEqual(['EURUSD', '120', 0, original[0].time - 1]);
+          pending[3].resolve({ bars: [candle(0)] });
+          await next;
+          expect(p.session.bars()).toEqual([candle(0), ...original]);
+          expect(host.historyLoaded).toHaveBeenCalledTimes(2);
+        }
+      },
+    );
+
+    it('retires a pending original page even when it answers during the next scroll after Return', async () => {
+      const { p, feed, pending, host, switchSeries, lastRequest } = await focused();
+      const old = p.loadOlder();
+      const [, , , , , signal, current] = lastRequest();
+      await switchSeries();
+      expect(signal.aborted).toBe(true);
+      p.returnFromFocus();
+      expect(feed.getBars).toHaveBeenCalledTimes(3);
+      expect(current()).toBe(false);
+      expect(p.session.bars()).toBe(original);
+      expect(p.loading()).toBe(false);
+      host.historyLoaded.mockClear();
+      const next = p.loadOlder();
+      expect(lastRequest()[3]).toBe(original[0].time - 1);
+      pending[1].resolve({ bars: [] });
+      await old;
+      expect(p.session.historyComplete()).toBe(false);
+      expect(p.loading()).toBe(true);
+      expect(host.historyLoaded).not.toHaveBeenCalled();
+      pending[3].resolve({ bars: [candle(0)] });
+      await next;
+      expect(host.historyLoaded).toHaveBeenCalledOnce();
+      expect(p.loading()).toBe(false);
+      expect(p.session.bars()).toEqual([candle(0), ...original]);
+    });
+  });
+
   describe('C39 main session opening on Return', () => {
     async function away(resolution: '120' | '240' = '240', delayedMinutes = 0, open = false) {
       const fixture = controlled();
