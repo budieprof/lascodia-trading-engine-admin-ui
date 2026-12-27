@@ -618,6 +618,41 @@ describe('ScriptRenderer — tables, bar colours and future drawings', () => {
     expect(s.futureBars(times, 12)).toBeCloseTo(16 + px / 12);
   });
 
+  it.each([true, false])(
+    'invalidates both panes of a replaced run before repaint only with readability enabled (%s)',
+    (enabled) => {
+      const { host, sync, layers } = rig();
+      host.readable = () => enabled;
+      const key = 'mine:1';
+      const result = paneScript();
+      sync({ key, result });
+      const renderer = layers.get(key)!;
+      const pane = renderer.scriptPaneIndex();
+      expect(pane).toBeGreaterThan(0);
+      const hit = { x: 10, y: 10, w: 20, h: 20, tooltip: 'Old trade #7', trades: [7] };
+      const painted = renderer as unknown as {
+        mainLayers: { hits: (typeof hit)[] };
+        pane: { layers: { hits: (typeof hit)[] } };
+      };
+      painted.mainLayers.hits = [hit];
+      painted.pane.layers.hits = [hit];
+      sync({ key, result });
+      expect(renderer.hitAt(0, 15, 15)).toBe(hit);
+      expect(renderer.hitAt(pane, 15, 15)).toBe(hit);
+      const next = { ...result };
+      const saved = JSON.stringify(next);
+      sync({ key, result: next });
+      expect(layers.get(key)).toBe(renderer);
+      expect(renderer.hitAt(0, 15, 15)).toBe(enabled ? null : hit);
+      expect(renderer.hitAt(pane, 15, 15)).toBe(enabled ? null : hit);
+      const fresh = { ...hit, tooltip: 'Fresh trade #7' };
+      painted.mainLayers.hits = [fresh];
+      expect(renderer.hitAt(0, 15, 15)).toBe(fresh);
+      expect(JSON.stringify(next)).toBe(saved);
+      layers.dispose();
+    },
+  );
+
   it('answers the tooltip regions its primitives recorded, per pane, and none while hidden (PC-10)', () => {
     const { times } = decorated();
     const { s, result } = drawn(times);

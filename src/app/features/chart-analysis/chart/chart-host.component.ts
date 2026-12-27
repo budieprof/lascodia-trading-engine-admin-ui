@@ -4470,6 +4470,7 @@ export class ChartHostComponent implements OnDestroy {
       chart: () => this.chart,
       price: () => this.price,
       fitMode: () => this.displayData()?.fit ?? null,
+      readable: () => !!this.displayData(),
       shiftMs: (ms) => this.timezoneShiftMs(ms),
       hostTimes: () => {
         const plotted = this.plotted;
@@ -4657,6 +4658,7 @@ export class ChartHostComponent implements OnDestroy {
     // background: a change of either restyles them all.
     const style = `${this.precision()}|${this.theme.theme()}`;
     const fade = this.fadedScripts();
+    if (this.displayData()) this.scriptTip.set(null);
     this.scriptLayers.sync(layers, fade ? style + '|' + JSON.stringify(fade) : style);
     this.scriptsVersion.update((v) => v + 1);
     this.syncScriptAxes();
@@ -4852,9 +4854,15 @@ export class ChartHostComponent implements OnDestroy {
     }
     const layer = this.readable();
     if (layer) {
+      const data = this.displayData();
+      if (
+        !data?.tester ||
+        this.scriptLayers.get(found.key)?.current?.strategy !== data.tester.strategy
+      )
+        return;
       const time =
         param.logical == null ? undefined : this.plottedUtc[Math.round(param.logical)]?.time;
-      layer.inspectTester(found.key, found.hit.trades, time);
+      layer.inspectTester(found.key, found.hit.trades, time, data);
     } else this.scriptTradeClick.emit({ key: found.key, trades: found.hit.trades });
   }
 

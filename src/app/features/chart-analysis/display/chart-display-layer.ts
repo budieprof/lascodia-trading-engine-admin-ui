@@ -676,7 +676,13 @@ export class ChartDisplayLayer {
     );
   }
 
-  inspectTester(scriptKey: string, numbers: readonly number[], bar: number | undefined): void {
+  inspectTester(
+    scriptKey: string,
+    numbers: readonly number[],
+    bar: number | undefined,
+    data: ChartDisplayData = this.data,
+  ): void {
+    if (data !== this.data || this.cutMs !== this.host.cut()) return;
     const source = this.data.tester;
     if (!source || source.key !== scriptKey) return;
     const tester = testerSelection(source, numbers, bar, this.host.cut());
