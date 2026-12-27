@@ -89,6 +89,32 @@ describe('exposure summary', () => {
     expect(failed.external).toBe(1);
   });
 
+  it.each([
+    { asOfMs: DENSE_NOW - 61_000, isStale: false },
+    { asOfMs: DENSE_NOW, isStale: true },
+    { asOfMs: 0, isStale: false },
+    { asOfMs: DENSE_NOW + 1000, isStale: false },
+  ])('never reports an empty stale or undated snapshot as flat (%j)', (stamp) => {
+    const externalExposure = { ...stamp, grossLots: 0, positions: [] };
+    const result = summary({ accounts: { kind: 'ready', rows: [{ id: 71, externalExposure }] } });
+    expect(result.stale).toBe(true);
+    expect(result.external).toBeUndefined();
+    expect(result.elsewhere).toBeUndefined();
+    expect([...result.messages, ...result.compact].join(' ')).not.toMatch(/EXT 0|0 external/);
+    expect(result.warnings.join(' ')).toContain('stale');
+    const fresh = summary({
+      accounts: {
+        kind: 'ready',
+        rows: [
+          { id: 71, externalExposure: { ...externalExposure, asOfMs: DENSE_NOW, isStale: false } },
+        ],
+      },
+    });
+    expect(fresh).toMatchObject({ external: 0, elsewhere: 0, stale: false });
+    expect(fresh.messages).toContain('EXT 0 on EURUSD');
+    expect(fresh.compact).toContain('EXT 0');
+  });
+
   it('counts hidden positions and orders without changing exposure or inventing an external stop', () => {
     const result = summary({
       positions: { kind: 'ready', rows: [{ ...DENSE_POSITION, stopLoss: null }] },

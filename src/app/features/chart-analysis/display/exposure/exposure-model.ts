@@ -132,7 +132,6 @@ export function exposureSummary(input: ExposureInputs): ExposureSummary {
   let stale = false;
   let ageMs = 0;
   let unknownAge = false;
-  let retained = false;
   let elsewhere = 0;
   const noStop = positions?.filter((row) => row.stopLoss == null || !(row.stopLoss > 0)).length;
   const positionCount =
@@ -193,7 +192,6 @@ export function exposureSummary(input: ExposureInputs): ExposureSummary {
       validSnapshots++;
       const ignored = account?.ignoredSnapshot;
       if (ignored) {
-        retained = true;
         const delay = input.nowMs - ignored.asOfMs;
         const age =
           Number.isFinite(delay) && ignored.asOfMs > 0 && delay >= 0
@@ -256,18 +254,21 @@ export function exposureSummary(input: ExposureInputs): ExposureSummary {
       }
     }
   }
+  // Only a complete, current answer can establish zero. Keep all positive
+  // counts visible even when the broker has stopped updating its snapshot.
+  const complete =
+    !stale &&
+    validSnapshots > 0 &&
+    validSnapshots === ids.size &&
+    input.accounts.kind === 'ready' &&
+    !input.accounts.capped;
   if (validSnapshots) {
     const ageText = 'External snapshot ' + Math.floor(ageMs / 1000) + ' s old';
     if (!unknownAge) {
       if (!stale) compact.push('Snapshot ' + Math.floor(ageMs / 1000) + ' s old');
       (stale ? warnings : messages).push(ageText + (stale ? ' · stale' : ''));
     } else if (stale) warnings.push('External data stale');
-    const partial =
-      retained ||
-      validSnapshots !== ids.size ||
-      input.accounts.kind !== 'ready' ||
-      input.accounts.capped;
-    if (entries.length || !partial) {
+    if (entries.length || complete) {
       compact.push('EXT ' + entries.length);
       messages.push(
         'EXT ' +
@@ -279,7 +280,7 @@ export function exposureSummary(input: ExposureInputs): ExposureSummary {
           ),
       );
     }
-    if (elsewhere || !partial) {
+    if (elsewhere || complete) {
       messages.push(elsewhere + ' external on other symbols');
       compact.push(elsewhere + ' external elsewhere');
     }
@@ -294,12 +295,6 @@ export function exposureSummary(input: ExposureInputs): ExposureSummary {
     );
   if (hiddenOrders)
     warnings.push(hiddenOrders + (hiddenOrders === 1 ? ' order' : ' orders') + ' hidden on chart');
-  const complete =
-    !retained &&
-    validSnapshots > 0 &&
-    validSnapshots === ids.size &&
-    input.accounts.kind === 'ready' &&
-    !input.accounts.capped;
   return {
     positions: positionCount,
     pending: orderCount,
