@@ -3146,7 +3146,14 @@ export class ChartAnalysisPageComponent {
     if (!limited && (!this.readability || !panels.some((p) => p.scripts.length))) return panels;
     const reader = this.readability ? this.readerIdentity() : undefined;
     return panels.map((panel) => {
-      const scripts = panelScriptRows(panel.scripts, reader, (item) => this.scriptDenial(item));
+      const scripts = panelScriptRows(panel.scripts, reader, (item, script) => {
+        const reason = this.scriptDenial(item);
+        if (reason || !this.linked?.needsSavedRefresh?.(item)) return reason;
+        return (
+          (script.ranTo !== null ? script.error : this.scriptFailures().get(item.key)?.message) ??
+          'Paused · waiting for the saved script.'
+        );
+      });
       if (!limited && scripts === panel.scripts) return panel;
       return {
         ...panel,
@@ -4037,13 +4044,14 @@ export class ChartAnalysisPageComponent {
             if (
               !this.scriptDenial(s.item) &&
               s.ranTo !== last &&
-              !sharedRun(
-                main,
-                s,
-                p.symbol,
-                p.resolution,
-                this.readability ? this.split.currentReader() : undefined,
-              )
+              ((this.readability && this.linked.needsSavedRefresh(s.item)) ||
+                !sharedRun(
+                  main,
+                  s,
+                  p.symbol,
+                  p.resolution,
+                  this.readability ? this.split.currentReader() : undefined,
+                ))
             )
               this.linked.runPanelScript(p.id, s.item.key);
         }

@@ -333,6 +333,29 @@ describe('C39 · linked Pine runs', () => {
     expect(script().result?.title).toBe('resumed');
   });
 
+  it('does not release a sibling pane with the same catalogue item when one pane recovers', () => {
+    const denial = signal<string | null>('Paused · needs access.viewer');
+    const { linked, split, panel, script, latest, requests, runOnChart } = runs(true, denial);
+    split.panels.set([
+      panel(),
+      { ...panel(), id: 'b', symbol: 'EURUSD', scripts: [{ ...script() }] },
+    ]);
+    linked.pauseDeniedScripts();
+    denial.set(null);
+    linked.runPanelScript('a', key);
+    requests[0].next(result('first'));
+    expect(linked.needsSavedRefresh(split.panels()[1].scripts[0].item)).toBe(true);
+    linked.runPanelScript('b', key);
+    expect(latest).toHaveBeenCalledTimes(2);
+    expect(runOnChart).toHaveBeenCalledTimes(2);
+    requests[1].next(result('second'));
+    expect(split.panels().map((p) => p.scripts[0].item.pineSource)).toEqual([
+      'plot(open)',
+      'plot(open)',
+    ]);
+    expect(split.panels().map((p) => p.scripts[0].result?.title)).toEqual(['first', 'second']);
+  });
+
   it('reads a linked saved script again after a missed push before running it', () => {
     const denial = signal<string | null>('Paused · needs access.viewer');
     const { linked, run, latest, runOnChart, requests, script } = runs(true, denial);

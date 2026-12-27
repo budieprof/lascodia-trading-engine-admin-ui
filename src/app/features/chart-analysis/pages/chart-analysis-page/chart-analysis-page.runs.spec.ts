@@ -788,6 +788,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     const panels = signal([panel()]);
     const linked = new ChartLinkedCharts({
       comparePanels: panels,
+      scriptRuns: p.scriptRuns,
       readScope: readable ? reader : undefined,
       scriptDenial: readable ? (it: ChartScriptItem) => p.scriptDenial(it) : undefined,
       chartScripts: p.chartScripts,
@@ -823,7 +824,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     return { p, panels, panel, reader, read, send, requests, runOnChart, permissions };
   }
 
-  function recoveringSavedScript(where: 'main' | 'layout' | 'linked' | 'both') {
+  function recoveringSavedScript(where: 'main' | 'layout' | 'linked' | 'both' | 'shared') {
     ensureTestBed();
     onTestFinished(() => {
       TestBed.resetTestingModule();
@@ -849,9 +850,13 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     const mine = item('mine:9');
     const values = { len: 14 };
     const display = { precision: 3 };
-    const hasPanel = where === 'linked' || where === 'both';
+    const hasPanel = where === 'linked' || where === 'both' || where === 'shared';
     if (!hasPanel) panels.set([]);
-    else panels()[0].scripts[0].values = { len: 8 };
+    else if (where === 'shared') {
+      panels()[0].symbol = 'EURUSD';
+      panels()[0].scripts[0].values = { ...values };
+      p.replayLimited = () => false;
+    } else panels()[0].scripts[0].values = { len: 8 };
     permissions.set([]);
     if (where === 'layout' || where === 'linked') p.scriptRuns.set([]);
     else p.scriptRuns.set([{ ...onChart(mine, values), reader: reader(), display }]);
@@ -872,6 +877,69 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     };
     return { ...fixture, trigger, values, display };
   }
+
+  it.each(['changed', 'identical', 'push', 'removed', 'new inputs', 'refused', 'running'])(
+    'shares only a fresh main result after the saved-script grant returns (%s)',
+    (stage) => {
+      const { p, requests, panels, send, trigger, runOnChart, values } =
+        recoveringSavedScript('shared');
+      const layers = () => p.linked.panelLayerMap().get('p');
+      const visible = () => p.projectPanels()[0].scripts[0];
+      const hidden = () => {
+        expect.soft(layers()).toEqual([]);
+        expect.soft(visible().item.pineSource).toBeUndefined();
+        expect.soft(visible().values).toEqual({});
+      };
+      hidden();
+      expect(requests).toHaveLength(1);
+      if (stage === 'push') {
+        trigger('push');
+        expect(requests[0].observed).toBe(false);
+        expect(requests).toHaveLength(2);
+      }
+      if (stage === 'refused') {
+        requests[0].error(new ScriptingApiError('Missing', '-14'));
+        TestBed.tick();
+        hidden();
+        expect(requests).toHaveLength(1);
+        expect(runOnChart).not.toHaveBeenCalled();
+        return;
+      }
+      if (stage === 'removed') p.removeScriptFromChart('mine:9');
+      if (stage === 'new inputs') {
+        panels.update(([panel]) => [
+          { ...panel, scripts: [{ ...panel.scripts[0], values: { len: 8 } }] },
+        ]);
+      }
+      TestBed.tick();
+      const separate = stage === 'removed' || stage === 'new inputs';
+      if (separate) expect(requests).toHaveLength(2);
+      const text = stage === 'identical' ? '// mine:9' : 'plot(low)';
+      const result = new Subject<ChartScriptResult>();
+      if (stage === 'running') runOnChart.mockReturnValueOnce(result);
+      send(stage === 'push' ? 1 : 0, text);
+      if (separate) send(1, text);
+      TestBed.tick();
+      if (stage === 'running') {
+        hidden();
+        result.next(ok(item('mine:9', 'indicator', text)));
+        result.complete();
+        TestBed.tick();
+      }
+      expect(requests).toHaveLength(stage === 'push' || separate ? 2 : 1);
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+        stage === 'new inputs' ? [text, text] : [text],
+      );
+      expect(visible()).toMatchObject({
+        item: { pineSource: text },
+        error: null,
+        values: stage === 'new inputs' ? { len: 8 } : values,
+      });
+      expect(layers()).toHaveLength(1);
+      if (separate) expect(layers()[0].result).toBe(visible().result);
+      else expect(layers()[0].result).toBe(p.scriptRuns()[0].result);
+    },
+  );
 
   describe.each(['main', 'layout'] as const)('recovering a paused %s row', (where) => {
     it.each(['failure', 'outage', 'empty', 'invalid', 'deleted', 'unshared', 'regrant'])(

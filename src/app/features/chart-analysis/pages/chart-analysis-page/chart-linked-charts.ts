@@ -21,6 +21,7 @@ import {
   ownsPanelScript,
   panelLayers,
   panelStudyChoices,
+  sharedRun,
   withStudy,
   withoutStudy,
   type MainRun,
@@ -545,6 +546,9 @@ export class ChartLinkedCharts {
   }
 
   private readonly refreshOnResume = new WeakSet<ChartScriptItem>();
+  // A matching result from before the grant cannot vouch for a saved
+  // source. Keep only its identity, never a copy of its plots or text.
+  private readonly beforeGrant = new WeakSet<MainRun['result']>();
 
   needsSavedRefresh(item: ChartScriptItem): boolean {
     return this.refreshOnResume.has(item);
@@ -553,6 +557,7 @@ export class ChartLinkedCharts {
   pauseDeniedScripts(): void {
     const denied = this.deps.scriptDenial;
     if (!denied) return;
+    const main = this.deps.scriptRuns();
     for (const run of this.panelRuns.values())
       if (denied(run.script.item)) run.subscription.unsubscribe();
     this.deps.comparePanels.update((panels) => {
@@ -561,12 +566,28 @@ export class ChartLinkedCharts {
         let touched = false;
         const scripts = panel.scripts.map((script) => {
           const reason = denied(script.item);
-          if (reason && savedIdOfKey(script.item.key) !== null)
-            this.refreshOnResume.add(script.item);
-          if (!reason || (script.error === reason && !script.result && script.ranTo === null))
+          if (!reason) return script;
+          let item = script.item;
+          if (savedIdOfKey(item.key) !== null) {
+            for (const run of main)
+              if (run.item.key === item.key && run.reader === script.reader)
+                this.beforeGrant.add(run.result);
+            // The catalogue can give several panes the same object. A
+            // successful read should release only this pane's pause.
+            if (!this.refreshOnResume.has(item)) {
+              item = { ...item };
+              this.refreshOnResume.add(item);
+            }
+          }
+          if (
+            item === script.item &&
+            script.error === reason &&
+            !script.result &&
+            script.ranTo === null
+          )
             return script;
           touched = changed = true;
-          return { ...script, error: reason, result: null, ranTo: null };
+          return { ...script, item, error: reason, result: null, ranTo: null };
         });
         return touched ? { ...panel, scripts } : panel;
       });
@@ -601,6 +622,38 @@ export class ChartLinkedCharts {
     );
   }
 
+  /** After a missed push the old text can differ. Recheck every other
+   * sharing condition with the main chart's updated saved definition. */
+  private recoverFromMain(panel: ComparePanel, script: PanelScript, reader: string): boolean {
+    const run = this.deps
+      .scriptRuns()
+      .find((r) => r.reader === reader && r.item.key === script.item.key);
+    if (!run?.item.pineSource) return false;
+    const item =
+      refreshedItem(script.item, {
+        name: run.item.name ?? script.item.name,
+        pineSource: run.item.pineSource,
+        kind: run.item.kind,
+      }) ?? script.item;
+    if (!sharedRun([run], { item, values: script.values }, panel.symbol, panel.resolution, reader))
+      return false;
+    if (this.beforeGrant.has(run.result)) return true;
+    this.refreshOnResume.delete(script.item);
+    this.deps.comparePanels.update((panels) =>
+      panels.map((p) =>
+        p === panel
+          ? {
+              ...p,
+              scripts: p.scripts.map((s) =>
+                s === script ? { ...s, item, error: null, result: null, ranTo: null } : s,
+              ),
+            }
+          : p,
+      ),
+    );
+    return true;
+  }
+
   /**
    * Run one of another chart's scripts on its series, to now. A run the main chart already has (same script, inputs
    * and series) is drawn from there instead — a second chart never doubles the engine's work for it.
@@ -626,6 +679,12 @@ export class ChartLinkedCharts {
         return;
       previous.subscription.unsubscribe();
     }
+    if (
+      reader &&
+      this.needsSavedRefresh(script.item) &&
+      this.recoverFromMain(panel, script, reader)
+    )
+      return;
     // The slot can be reused immediately. Only this script instance owns
     // its answer, even if the panel has already returned to the same series.
     const subscription = new Subscription();
@@ -730,7 +789,9 @@ export class ChartLinkedCharts {
             p.symbol,
             p.resolution,
             this.deps.readScope?.(),
-            this.deps.scriptDenial,
+            (item) =>
+              this.deps.scriptDenial?.(item) ??
+              (this.needsSavedRefresh(item) ? 'Paused · waiting for the saved script.' : null),
           )
         : this.noLayers;
       const prev = this.panelLayerCache.get(p.id);

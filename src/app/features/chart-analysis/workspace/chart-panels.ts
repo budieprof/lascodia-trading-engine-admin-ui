@@ -36,13 +36,13 @@ export function ownsPanelScript(
 export function panelScriptRows(
   scripts: PanelScript[],
   reader?: string,
-  denial?: (item: ChartScriptItem) => string | null,
+  denial?: (item: ChartScriptItem, script: PanelScript) => string | null,
 ): PanelScript[] {
   if (reader === undefined) return scripts;
   let rows: PanelScript[] | undefined;
   for (const [index, s] of scripts.entries()) {
     const reason = ownsPanelScript(s, reader)
-      ? denial?.(s.item)
+      ? denial?.(s.item, s)
       : 'The chart reader changed. Open a layout for this reader.';
     if (!reason) continue;
     const { key, source, kind } = s.item;
