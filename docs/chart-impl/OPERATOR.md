@@ -479,3 +479,21 @@ Two smaller gaps, for new commits. Neither holds the commits above.
    - Test on 1m, failing without the fix: Return after three minutes on another symbol, a new price arrives, then the routine poll: it asks from the confirmed cursor + 1, the missing minutes are filled in, and the newer live price stays the close of the current minute. Control: a second routine poll sends no request.
 
 Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
+
+## 2026-12-27 09:53 · review of 8eabd6b1..686af3c0 (binding for the next turn; do not interrupt the running turn)
+
+Independent review, by reading. Paths are under `src/app/features/chart-analysis/`; line numbers at `686af3c0` unless stated.
+
+**Accepted:** `8eabd6b1`, `a267357a` (only together with `5594dc41`), `5594dc41`, `17464d0e`, `5a97bd36`. The 09:15 items 1 and 2 are closed. **Not accepted yet: `d0399b9d`**, because of item 1 below. New commits only; do not rewrite history.
+
+1. **Required, do this first: a date jump or replay start can end without doing anything and without a message.** `chart-time-navigator.ts` (lines 85-86 and 186-187) and `captureHistoryScope` in `chart-session-store.ts` (line 329 at `d0399b9d`) check the recovery scope, which is empty while an error is shown or before the first candles are accepted.
+   - Rule: a jump or replay start ends only when the main load, the signed-in reader or the read permission changes. An error message, a missing first load or an account-list update must not end it.
+   - Tests, failing without the fix: (a) a refresh fails with a 500, the old candles stay, the user picks a date or a replay start inside them: the chart moves there; (b) a date picked before the first candles arrive is kept and applied when they arrive; (c) the account list fills while a jump loads a page: the jump goes on and, if it runs out of history, shows the oldest bars with the warning. The existing reader-loss and Return tests stay as they are.
+
+2. **Pine results and the spread note can be older than the restored chart.** `chart-analysis-page.component.ts`, about lines 6273-6275: `runs` and `note` are saved only on entering Focus, while candles and replay position are saved again at each load. In replay: enter Focus, step forward, switch symbol, Return: the chart is at the new position, Pine ends at the old one and `a267357a` suppresses the rerun.
+   - Rule: save both in the same capture callback as the candles. Return still sends no Pine request. Test that sequence, and one where replay is started or stepped back inside Focus.
+
+3. **Tick replay can show part of the future after an interval switch.** `holdForFocus` in `replay/replay-controller.ts`, line 613, works out the last closed bar after the page has already changed the interval. On 1h, jump to 10:40 in tick replay while the recording is loading or has failed; in Focus switch to 15m, let it load, Return: the 10:00 bar is shown complete, up to 11:00.
+   - Rule: use the held chart's own interval. Test it with no recording loaded, failing without the fix.
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
