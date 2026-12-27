@@ -1,6 +1,27 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 49 · current candidate `cbd123a7`
+## Turn 50 · current candidate `39f6ae8c`
+
+Pushed `39f6ae8cf35f509cda3f60b770693ad81e3c067e` to `origin/wip/feat/chart-readability`. Review [C39 pending legs](READY-C39-pending-legs.md) behind `chart-readability`. Retain the prior filters. The 07:26 review accepted the rate limit, shared session and main history changes. It holds `cbd123a7` for the real-instrument session fix assigned to turn 51.
+
+| Item | Commit | Route test and reverse proof |
+| --- | --- | --- |
+| Pending pair | `39f6ae8c` | `recovers independent %s prints on %s when both arrive before the first page` and `keeps the first leg across the %s seed until the other leg ticks`. All nine failed on `80fa7563`. M1 stopped one minute early. The 1h and 2h spreads closed at 6 instead of 9 and the ratios at 2.5 instead of 4. A push after the seed produced 10/3 instead of 4. |
+| Previous pair | `39f6ae8c` | `does not join a pending leg with the previous pair or publish a quote from history`. The previous ratio wrote 2.4 into the quote on `80fa7563`. This was the tenth failure in 58 tests. |
+| Hub timing and freshness | `39f6ae8c` | `holds both legs if the page beats reconnect settlement on 2h: %s` and `discards an unusable pending price (%s)`. The first draft closed at 6 or 7 instead of 9 around the settle delay. A leg older than 60 seconds when the reads landed produced 22.5 instead of 2.5. |
+| Per-leg cutoffs | `39f6ae8c` | `refuses a repeated closed-minute price on either side of the M1 seed` and `keeps an explicitly delayed fresh leg at its actual UTC minute`. Before the cutoff and delay fixes a repeated price published 10 and the delayed spread lost the push, closing at 6 instead of 8. |
+| Quiet responses | `39f6ae8c` | `keeps two fresh pushes on %s when neither market returns new closed minutes`. Both cases stayed at 8 instead of 9 before applying two current pushes after page acceptance (2/82 failed). |
+| M1 range | `39f6ae8c` | `replaces an M1 opening made with a covered pending leg when the opposite leg ticks during recovery` left an open of 12 instead of 3. The single-price correction still failed both cases of `recomputes the whole tick-only M1 range when %s survives the first join` (2/84). The final fixture gives OHLC 4/5/2/(10÷3) with either side moving. |
+
+**499/499** targeted tests passed in 16 files, including 36 new route cases. Ran `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` serially. Paths are relative to `src/app/features/chart-analysis/`. All six changed TypeScript files parsed. Both `tsc --noEmit` checks passed for `tsconfig.app.json` and `tsconfig.spec.json` before the code commit.
+
+- `pages/chart-analysis-page/` · `chart-analysis-page.route.spec.ts` 84, `chart-analysis-page.live.spec.ts` 30, `chart-session-store.spec.ts` 9, `chart-candle-recovery.spec.ts` 67, `chart-synthetic-recovery.spec.ts` 93, `chart-secondary-recovery.spec.ts` 78, `chart-catch-up.spec.ts` 8, `chart-analysis-page.compare.spec.ts` 20.
+- `compare/` · `synthetic.spec.ts` 7.
+- `datafeed/` · `feed-age.spec.ts` 10, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `session-bars.spec.ts` 32, `aggregate.spec.ts` 10, `candle-reader.spec.ts` 21, `candle-recovery-pages.spec.ts` 16.
+
+At the combined gate verify actual subscription and reconnect timing on both sides of the 300 ms delay, hidden and replay cancellation, reader changes and 403s, quiet markets, delayed venues, M1 wick corrections, and flag off with the mocked engine. A pending price never goes through order quote updates. There are no new feed endpoints or timers. The chart keeps only the last price and UTC stamp of each selected leg, plus one minute of OHLC per leg on M1. A session opening still needs a known period. Older rows depend on history.
+
+## Turn 49 · included candidate `cbd123a7`
 
 Pushed `110ec0a704b4d05548d988879d2747e5ab5407bc` and `cbd123a7fd777e0997ced410bc5823618113fd4a` to `origin/wip/feat/chart-readability` after both 07:00 fixes below. Retain those checks and the prior filters. **455/455 distinct tests in 16 files**, including 49 new cases across all four commits. Nine changed TypeScript files parsed. Both `tsc --noEmit` configs passed before each code commit.
 
