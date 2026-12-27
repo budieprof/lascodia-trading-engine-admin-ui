@@ -102,12 +102,21 @@ export interface SeriesOptions {
       font-weight: 600;
     }
     .market-status.open {
-      color: #26a69a;
+      color: var(--profit, #187030);
     }
     .market-status.closed {
       color: var(--text-muted, #787b86);
     }
     .market-status.stale {
+      color: var(--warning, #8f5300);
+    }
+    /* These two have a contrast of 3 and less on the light pane. */
+    :host-context(.dark) .market-status.open,
+    :host-context([data-theme='dark']) .market-status.open {
+      color: #26a69a;
+    }
+    :host-context(.dark) .market-status.stale,
+    :host-context([data-theme='dark']) .market-status.stale {
       color: #ffa726;
     }
     .countdown {
