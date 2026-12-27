@@ -254,3 +254,15 @@ G. **Browser test for the older-copies menu**: open, choose, restore and delete 
 Your worktree has uncommitted changes in `workspace-sync.service.ts` and its spec: finish or fold them into the matching commit above.
 
 The earlier rules still hold: no builds or browser runs, single unit spec files run directly, no re-recorded pictures. Hand over in REPORT: the final SHA, one line per item with its commit and test name, and the reverse proof. The release waits for this.
+
+## 2026-12-27 04:23 · review of 10b7d10d..ea3b44f3: accepted, except two faults to fix first (binding)
+
+An independent reviewer read all non-test code in the 81 commits. They will go into the console build after next. Before any new feature, fix these two, one commit each, with a test that fails without the fix.
+
+1. **Wrong spread price on a two-symbol chart (`fb5614d8`, still so at `bbeed31d`).** In `chart-analysis-page.component.ts`, `applyTick` keeps one `latestPrint` for both legs and returns on "late" before `syntheticTicks.price` runs. If leg B's prints are stamped a little behind leg A's, they are dropped and the spread uses an old B price. Keep the latest print per leg, and place the combined price at the later of the two times (the session store also refuses a time older than its last tick). Test: A at now-100, then B at now-300; B's price must be used. The present test sends the same leg twice.
+2. **The export preview expires within seconds while paper fills are visible (`e0126705`, `fe4679db`).** The paper trades are re-read every few seconds as a new array, so `chartDisplay` becomes a new object. `exportScope` runs before the chart has repainted, `paintedRecords` returns [], and the session becomes null and stays null. Keep the session while the repaint is pending and compare again after it. `confirm()` must still refuse until the fills match. Test with the real chart layer and a second, identical paper answer. All nine export commits wait for this.
+
+Also:
+- **Leave `chart-keyboard.ts` alone.** The console integrator rewrites `a3af0c31`: as written, it also blocks copy, paste, undo, redo, F6 and Escape from ordinary toolbar buttons. Do not build on it.
+- Hand over in REPORT: the two commits, their test names and the reverse proof. Then continue with your current item.
+- The earlier rules still hold: no builds or browser runs, single unit spec files run directly, one at a time, no re-recorded pictures.
