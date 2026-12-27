@@ -2,7 +2,14 @@ import { FIT_CHOICES } from '../../display/scale-fit';
 import type { FitMode } from '../../display/display-state';
 import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import { ChartIconComponent } from '../../icons/chart-icon.component';
 
 /** The bottom bar's menus. Their open state is the page's, so one menu is open at a time. */
@@ -38,7 +45,7 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
           type="button"
           class="bb-btn bb-range-btn"
           [class.open]="menu() === 'range'"
-          (click)="menuToggle.emit({ menu: 'range', event: $event })"
+          (click)="toggle('range', $event)"
           title="Date range"
           aria-haspopup="menu"
           [attr.aria-expanded]="menu() === 'range'"
@@ -97,7 +104,7 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
         <button
           type="button"
           class="bb-btn bb-clock"
-          (click)="menuToggle.emit({ menu: 'tz', event: $event })"
+          (click)="toggle('tz', $event)"
           title="Timezone"
         >
           {{ clock() }} {{ zone() }}
@@ -324,7 +331,8 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
       left: 0;
       z-index: 60;
       min-width: 200px;
-      max-height: min(560px, 75vh);
+      /* The room above the bar: a menu taller than that would start outside the page. */
+      max-height: min(560px, 75vh, var(--bar-room, 75vh));
       overflow-y: auto;
       display: flex;
       flex-direction: column;
@@ -441,6 +449,19 @@ export class ChartBottomBarComponent {
   readonly fitMode = input<FitMode | null>(null);
   readonly fitChange = output<FitMode>();
   protected readonly fits = FIT_CHOICES;
+
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  /** Hands the page the click, once the menu knows how much room it has above the bar. */
+  protected toggle(menu: BottomBarMenu, event: MouseEvent): void {
+    const bar = this.element.nativeElement;
+    const page = bar.closest('.chart-page')?.getBoundingClientRect();
+    if (page) {
+      const room = bar.getBoundingClientRect().top - Math.max(page.top, 0) - 8;
+      bar.style.setProperty('--bar-room', Math.max(96, room) + 'px');
+    }
+    this.menuToggle.emit({ menu, event });
+  }
 
   protected chooseFit(event: Event): void {
     const selected = (event.target as HTMLSelectElement).value;

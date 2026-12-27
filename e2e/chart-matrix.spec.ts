@@ -2319,8 +2319,9 @@ for (const [name, touch, size, barWidth] of [
         await expect(menu).toBeVisible();
         const entries = await menu.locator('button:visible').all();
         expect(entries.length).toBeGreaterThan(1);
-        // A window 360 px high has no room for a whole menu: every entry must then come into view by swiping or with Tab.
-        if (size.height > 360) await expect(menu).toBeInViewport({ ratio: 1 });
+        await expect(menu).toBeInViewport({ ratio: 1 });
+        // A window 360 px high cannot show every entry at once: each must come into view by swiping or with Tab.
+        if (size.height > 360) for (const entry of entries) expect(await inside(entry)).toBe(true);
         else if (touch) {
           const session = await page.context().newCDPSession(page);
           for (const entry of [...entries].reverse()) {
@@ -2344,7 +2345,6 @@ for (const [name, touch, size, barWidth] of [
             expect(await inside(entry), 'by keyboard: ' + (await entry.innerText())).toBe(true);
           }
         }
-        if (size.height > 360) for (const entry of entries) expect(await inside(entry)).toBe(true);
         await page.keyboard.press('Escape');
         await expect(menu).toHaveCount(0);
       }
