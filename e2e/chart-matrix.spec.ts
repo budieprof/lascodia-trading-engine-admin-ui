@@ -2212,6 +2212,71 @@ test('readability C13 retains resized study panes and order through zoom, resize
   expect(mock.errors).toEqual([]);
 });
 
+test('readability C11 toolbar buttons give Escape to their open menu, then to the selection', async ({
+  page, baseURL,
+}) => {
+  const mock = await chartDenseEngine(page, baseURL!, {
+    enabled: true, syntheticFeed: true, acknowledgeLayout: true, state: { ...DENSE_LAYOUT, scripts: [] },
+  });
+  await page.route('**/chart-drawings/list', route => route.fulfill({ json: { status: true, responseCode: '00', data: [{
+    clientId: 'line-0', symbol: 'EURUSD', resolution: '60', kind: 'trend-line',
+    pointsJson: JSON.stringify([330, 380].map(j => ({ time: Date.parse(DENSE_CANDLES[j].timestamp), price: 1.1526 }))),
+    styleJson: JSON.stringify({ color: '#2962FF', width: 2, dash: 'solid', fill: null, text: 'Level' }),
+    locked: false, hidden: false, zIndex: 0, updatedAt: DENSE_CANDLES[380].timestamp,
+    createdAt: DENSE_CANDLES[330].timestamp,
+  }] } }));
+  // Copy, paste and undo save the drawing: answered here, nothing leaves the mocks.
+  await page.route('**/chart-drawings/batch', route => {
+    const { ops } = route.request().postDataJSON() as { ops: { clientId: string }[] };
+    return route.fulfill({ json: { status: true, responseCode: '00',
+      data: ops.map(op => ({ clientId: op.clientId, code: '00' })) } });
+  });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/chart-analysis');
+  await expect(page.getByRole('button', { name: 'Drawings on this chart (1)' })).toBeEnabled({ timeout: 20000 });
+  const probe = await instrumentChart(page);
+  const drawings = () => probe.evaluate(({ chartPage }) => {
+    const store = (chartPage as unknown as ChartAnalysisPageComponent).drawings;
+    return { raw: store.symbolDrawings(), id: store.selectedId() };
+  });
+  const select = () => probe.evaluate(({ chartPage }) =>
+    (chartPage as unknown as ChartAnalysisPageComponent).drawings.selectedId.set('line-0'));
+  const before = (await drawings()).raw;
+  expect(before).toHaveLength(1);
+  const toolbar = page.locator('app-chart-analysis-page header.toolbar');
+  const popup = toolbar.locator('.menu, .tb-menu, .layout-menu');
+  const triggers = ['Symbol EURUSD', 'Interval 1h', 'Candles', 'Indicator templates', 'Chart overlays', 'Alert',
+    'Undo history', 'Select layout'].map(name => [name, toolbar.getByRole('button', { name, exact: true })] as const);
+  for (const [name, trigger] of [...triggers, ['Saved layouts', toolbar.locator('.tb-layout-name')] as const]) {
+    await select();
+    await trigger.click();
+    await expect(popup.first(), name).toBeVisible();
+    // The menu takes focus a moment after it opens. Go back to its button once it has.
+    await expect.poll(() => trigger.evaluate(el => document.activeElement !== el), { message: name }).toBe(true);
+    await trigger.focus();
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Escape');
+    await expect(popup, name).toHaveCount(0);
+    await expect(trigger, name).toBeFocused();
+    expect(await drawings(), name).toEqual({ raw: before, id: 'line-0' });
+    await page.keyboard.press('Escape');
+    expect((await drawings()).id, name).toBeNull();
+  }
+  // A plain button: Delete leaves the drawing, copy and paste add one, undo takes it back.
+  const count = async () => (await drawings()).raw.length;
+  await select();
+  await toolbar.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await page.keyboard.press('Delete');
+  expect(await count()).toBe(1);
+  await page.keyboard.press('ControlOrMeta+c');
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect.poll(count).toBe(2);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(count).toBe(1);
+  await probe.dispose();
+  expect(mock.errors).toEqual([]);
+});
+
 test('readability C13 grouping and selecting on the canvas never edits the drawings', async ({
   page, baseURL,
 }) => {

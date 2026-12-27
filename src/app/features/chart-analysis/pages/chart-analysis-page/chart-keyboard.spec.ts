@@ -413,6 +413,138 @@ describe('chart page — keys inside the chart grid', () => {
     expect(p.drawings.selectedId()).toBeNull();
   });
 
+  const toolbar = () => {
+    const page = document.createElement('app-chart-analysis-page');
+    page.innerHTML = `<header class="toolbar">
+      <div><button id="symbol" aria-expanded="false">EURUSD</button>
+        <div class="menu symbol-menu"><input /><button>USDJPY</button></div></div>
+      <div class="tb-menu-anchor"><button id="interval" aria-expanded="false">1h</button>
+        <div class="tb-menu"><input /><button>1 day</button></div></div>
+      <div role="dialog"><button>Indicators</button></div>
+      <app-chart-overlays-menu><button id="overlays">Chart overlays</button></app-chart-overlays-menu>
+      <button id="zoom">Zoom in</button></header>
+      <button id="mode" aria-haspopup="menu" aria-expanded="false">No mode</button>`;
+    return page;
+  };
+  const chartHost = () => ({
+    cancelDrawing: vi.fn(() => false),
+    finishDrawing: vi.fn(() => true),
+    nudgeSelectedDrawing: vi.fn(() => true),
+    pasteDrawing: vi.fn(),
+  });
+
+  it('a toolbar button keeps Enter, Delete and the arrows; the other chart keys still work there', () => {
+    const page = toolbar();
+    const host = chartHost();
+    const stepPane = vi.fn((_dir: 1 | -1, _target: HTMLElement | null) => true);
+    const { kb, p, openIntervalBox } = keyed(
+      { tool: signal<string | null>('path'), dockTab: signal('editor') },
+      () => host as never,
+      { stepPane },
+    );
+    const zoom = page.querySelector<HTMLElement>('#zoom')!;
+    for (const k of ['Enter', 'Delete', 'Backspace', 'ArrowDown', 'ArrowLeft']) {
+      const ev = key(k, zoom);
+      kb.onKeydown(ev);
+      expect(ev.defaultPrevented, k).toBe(false);
+    }
+    expect(host.finishDrawing).not.toHaveBeenCalled();
+    expect(host.nudgeSelectedDrawing).not.toHaveBeenCalled();
+    expect(p.drawings.removeSelectedUnlocked).not.toHaveBeenCalled();
+
+    p.drawings.hasClipboard = true;
+    for (const k of ['c', 'v', 'z', 'y']) kb.onKeydown(key(k, zoom, { ctrlKey: true }));
+    expect(p.drawings.copy.mock.calls).toEqual([['drawing:1']]);
+    expect(host.pasteDrawing).toHaveBeenCalledOnce();
+    expect(p.chartUndo.undo).toHaveBeenCalledOnce();
+    expect(p.chartUndo.redo).toHaveBeenCalledOnce();
+    kb.onKeydown(key('z', page.querySelector<HTMLElement>('#overlays')!, { ctrlKey: true }));
+    expect(p.chartUndo.undo).toHaveBeenCalledTimes(2);
+    kb.onKeydown(key('F6', zoom));
+    expect(stepPane.mock.calls).toEqual([[1, zoom]]);
+    kb.onKeydown(key('m', zoom, { ctrlKey: true, shiftKey: true }));
+    expect(p.setDockMode).toHaveBeenCalledWith('max');
+    kb.onKeydown(key('4', zoom));
+    expect(openIntervalBox).toHaveBeenCalledWith('4');
+
+    const escape = key('Escape', zoom);
+    kb.onKeydown(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(p.tool()).toBeNull();
+    expect(p.drawings.selectedId()).toBeNull();
+  });
+
+  it('a toolbar menu keeps every key inside it', () => {
+    const page = toolbar();
+    const host = chartHost();
+    const { kb, p } = keyed({ dockTab: signal('editor') }, () => host as never, {
+      stepPane: stepper(),
+    });
+    p.drawings.hasClipboard = true;
+    const inside = page.querySelectorAll<HTMLElement>(
+      '.menu *, .tb-menu *, [role="dialog"] button',
+    );
+    expect(inside).toHaveLength(5);
+    for (const control of inside) {
+      for (const k of ['Enter', 'Delete', 'Backspace', 'ArrowDown', 'Escape', '/', '4', 'F6']) {
+        const ev = key(k, control);
+        kb.onKeydown(ev);
+        expect(ev.defaultPrevented, control.outerHTML + ' ' + k).toBe(false);
+      }
+      for (const k of ['c', 'v', 'z', 'y']) kb.onKeydown(key(k, control, { ctrlKey: true }));
+      kb.onKeydown(key('K', control, { metaKey: true, shiftKey: true }));
+      kb.onKeydown(key('m', control, { ctrlKey: true, shiftKey: true }));
+    }
+    expect(p.drawings.selectedId()).toBe('drawing:1');
+    expect(p.drawings.copy).not.toHaveBeenCalled();
+    expect(host.pasteDrawing).not.toHaveBeenCalled();
+    expect(p.chartUndo.undo).not.toHaveBeenCalled();
+    expect(p.chartUndo.redo).not.toHaveBeenCalled();
+    expect(p.paletteOpen()).toBe(false);
+    expect(p.setDockMode).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['openMenu', 'interval', null],
+    ['symbolMenuOpen', true, false],
+    ['layoutMenuOpen', true, false],
+  ] as const)(
+    'with %s, Escape on a toolbar button closes the menu first and the selection next',
+    (menu, open, closed) => {
+      const page = toolbar();
+      const { kb, p } = keyed({}, () => chartHost() as never, { stepPane: stepper() });
+      const trigger = page.querySelector<HTMLElement>('#interval')!;
+      (p[menu] as { set(v: unknown): void }).set(open);
+      kb.onKeydown(key('z', trigger, { ctrlKey: true }));
+      expect(p.chartUndo.undo).not.toHaveBeenCalled();
+      kb.onKeydown(key('K', trigger, { metaKey: true, shiftKey: true }));
+      expect(p.paletteOpen()).toBe(true);
+      const first = key('Escape', trigger);
+      kb.onKeydown(first);
+      expect(first.defaultPrevented).toBe(true);
+      expect(p[menu]()).toBe(closed);
+      expect(p.drawings.selectedId()).toBe('drawing:1');
+      kb.onKeydown(key('Escape', trigger));
+      expect(p.drawings.selectedId()).toBeNull();
+    },
+  );
+
+  it('Escape on a toolbar button is left to a popup that is not a page menu', () => {
+    const page = toolbar();
+    const { kb, p } = keyed({}, () => chartHost() as never, { stepPane: stepper() });
+    page.querySelector('#mode')!.setAttribute('aria-expanded', 'true');
+    const ev = key('Escape', page.querySelector<HTMLElement>('#zoom')!);
+    kb.onKeydown(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(p.drawings.selectedId()).toBe('drawing:1');
+  });
+
+  it('keeps the existing toolbar key path with readability disabled', () => {
+    const { kb, p } = keyed();
+    kb.onKeydown(key('Delete', toolbar().querySelector<HTMLElement>('#zoom')!));
+    expect(p.drawings.removeSelectedUnlocked).toHaveBeenCalledOnce();
+  });
+
   it('allows scrolling and F6 in linked pane controls without nudging or deleting a drawing', () => {
     const root = document.createElement('div');
     root.innerHTML = `

@@ -27,9 +27,13 @@ const POPUPS =
   '.tb-split-menu, app-layout-conflict, app-undo-list, app-mark-inspector, app-trade-inspector';
 const OPEN_TRIGGER = '[aria-haspopup][aria-expanded="true"]';
 
+const TOOLBAR = 'header.toolbar';
+/** The toolbar's own menus: every key inside one belongs to it. */
+const TOOLBAR_POPUPS = POPUPS + ', .menu';
+
 /** Controls whose plain buttons leave copy, paste, undo and redo to the chart. */
 const SHORTCUT_CONTROLS =
-  'app-mode-picker, app-workspace-strip, app-exposure-strip, app-data-quality-chip';
+  'app-mode-picker, app-workspace-strip, app-exposure-strip, app-data-quality-chip, ' + TOOLBAR;
 
 /** Copy, paste, undo or redo on such a button: asked for by name, so focus there does not take them away. */
 function shortcutFromButton(ev: KeyboardEvent, target: Element): boolean {
@@ -98,14 +102,19 @@ export interface ChartKeyboardDeps {
 export class ChartKeyboard {
   constructor(private readonly deps: ChartKeyboardDeps) {}
 
+  /** One of the page's own toolbar menus is open; Escape closes it before anything else. */
+  private pageMenuOpen(): boolean {
+    const p = this.deps.page;
+    return p.openMenu() !== null || p.layoutMenuOpen() || p.symbolMenuOpen();
+  }
+
   /**
    * Escape on a plain button (the mode picker while it is closed, say) goes to the chart: it closes the page's open
    * toolbar menu, else it clears the selection. Every other popup keeps its own Escape.
    */
   private escapeFromButton(target: Element, control: Element): boolean {
     if (!target.closest('button') || target.closest(POPUPS)) return false;
-    const p = this.deps.page;
-    if (p.openMenu() !== null || p.layoutMenuOpen() || p.symbolMenuOpen()) return true;
+    if (this.pageMenuOpen()) return true;
     const page = control.closest('app-chart-analysis-page') ?? control;
     return !page.querySelector(OPEN_TRIGGER);
   }
@@ -139,6 +148,16 @@ export class ChartKeyboard {
         !shortcutFromButton(ev, target)
       )
         return;
+      // The toolbar keeps the keys of its menus. While one is open, its button leaves only Escape and the palette.
+      if (target.closest(TOOLBAR)) {
+        if (target.closest(TOOLBAR_POPUPS)) return;
+        if (
+          ev.key === 'Escape'
+            ? !this.escapeFromButton(target, target)
+            : this.pageMenuOpen() && !paletteKey
+        )
+          return;
+      }
     }
     // Ctrl/Cmd+Shift+M: maximise ⇄ restore the Pine Editor / Tester dock — before the editable check, so it also
     // works while typing in the editor (CodeMirror binds nothing to it).
@@ -182,12 +201,14 @@ export class ChartKeyboard {
       return;
     }
     // These keys edit the selected drawings. A pane that shows read-only copies has no authority over them, nor over the
-    // clipboard and undo keys. A button of the panel strip (it takes focus when the object tree closes) must not change
-    // what is selected behind it; copy, paste, undo and redo still work there.
+    // clipboard and undo keys. A button of the panel strip (it takes focus when the object tree closes) or of the toolbar
+    // must not change what is selected behind it, and Enter presses it; copy, paste, undo and redo still work there.
     const copies = !!d.stepPane && !!target?.closest('.chart-area[data-drawing-copies]');
-    const strip = target instanceof Element && !!target.closest('app-chart-panel-strip');
+    const button =
+      target instanceof Element &&
+      !!target.closest('app-chart-panel-strip' + (d.stepPane ? ', ' + TOOLBAR : ''));
     if (
-      ((copies || strip) &&
+      ((copies || button) &&
         (['Delete', 'Backspace', 'Enter'].includes(ev.key) ||
           (ev.key.startsWith('Arrow') &&
             !(
@@ -254,7 +275,7 @@ export class ChartKeyboard {
       // (appModalA11y, a document listener that skips handled keys) closes on the NEXT one.
       // An open toolbar menu (interval, style, templates, overlays, layouts) is what Esc closes
       // first; it used to stay open while Esc went to the drawings behind it.
-      if (p.openMenu() !== null || p.layoutMenuOpen() || p.symbolMenuOpen()) {
+      if (this.pageMenuOpen()) {
         ev.preventDefault();
         p.openMenu.set(null);
         p.layoutMenuOpen.set(false);
