@@ -1877,7 +1877,8 @@ test('readability C11 toolbar groups and favourites at both width transitions', 
   const probe = await instrumentChart(page);
   const toolbar = page.locator('app-chart-analysis-page header.toolbar');
   const button = (name: string) => toolbar.getByRole('button', { name, exact: true });
-  const guard = await watchDisplayRequests(page);
+  // The interval menu is checked in the dark theme and then in the light one again.
+  const guard = await watchDisplayRequests(page, undefined, 2);
   const data = () => probe.evaluate(({ chartPage, host }) => {
     const chart = chartPage as unknown as ChartAnalysisPageComponent;
     return JSON.stringify([chart.symbol(), chart.resolution(), chart.style(), chart.bars(),
@@ -2163,9 +2164,9 @@ test('readability C11 toolbar pickers fit under wrapped rows at 390 px', async (
 test('readability Escape closes the palette over an open menu first, then the menu', async ({ page, baseURL }) => {
   const { errors } = await openReadableChart(page, baseURL!);
   const guard = await watchDisplayRequests(page);
-  const button = page.getByTestId('overlays-button');
+  const button = page.getByTestId('interval-button');
   await button.press('Enter');
-  const menu = page.getByRole('dialog', { name: 'Chart overlays', exact: true });
+  const menu = page.getByRole('group', { name: 'Chart interval', exact: true });
   await expect.poll(() => menu.evaluate(el => el.contains(document.activeElement))).toBe(true);
   await button.focus();
   await page.keyboard.press('Control+Shift+K');

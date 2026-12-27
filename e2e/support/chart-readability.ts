@@ -48,8 +48,13 @@ export async function openReadableChart(
   return { ...mock, plot, strip, dialog: page.getByRole('dialog', { name: 'Chart mark details' }) };
 }
 
-/** Record even blocked requests. Only a deliberate scroll into unloaded history may page older candles. */
-export async function watchDisplayRequests(page: Page, pagingHistory?: () => boolean) {
+/** Record even blocked requests. Only a deliberate scroll into unloaded history may page older candles. A theme switch
+ * runs each of the two scripts again, because they may draw in the chart's colours; switches close together share a run. */
+export async function watchDisplayRequests(
+  page: Page,
+  pagingHistory?: () => boolean,
+  themeSwitches = 0,
+) {
   // Allow layout restoration, startup script runs and the initial view save to settle.
   await page.waitForTimeout(2300);
   // The trading component keeps an empty, closed <dialog> mounted. Fail on
@@ -95,7 +100,11 @@ export async function watchDisplayRequests(page: Page, pagingHistory?: () => boo
     const opened = await monitor.evaluate((stop) => stop());
     await monitor.dispose();
     expect(opened, 'Trading action or ticket opened during display interaction').toBe(false);
-    expect(forbidden).toEqual([]);
+    const isRun = (request: string) => request.endsWith('/scripting/run');
+    const runs = forbidden.filter(isRun).length;
+    expect(forbidden.filter((request) => !themeSwitches || !isRun(request))).toEqual([]);
+    if (themeSwitches) expect(runs).toBeGreaterThanOrEqual(2);
+    expect(runs).toBeLessThanOrEqual(2 * themeSwitches);
     return nonGets;
   };
 }
