@@ -57,7 +57,8 @@ test('the footer looks the same when its values arrive a frame late', async ({
   const delayed = await open(late);
 
   expect(delayed.late, 'the empty footer was painted first').toBeGreaterThan(0);
-  expect(usual.tops.every(Number.isInteger), usual.tops.join()).toBe(true);
-  expect(delayed.tops).toEqual(usual.tops);
-  expect(delayed.picture.equals(usual.picture), 'same picture').toBe(true);
+  // Soft: a failure shows both the positions and whether the picture moved.
+  expect.soft(usual.tops.every(Number.isInteger), usual.tops.join()).toBe(true);
+  expect.soft(delayed.tops).toEqual(usual.tops);
+  expect.soft(delayed.picture.equals(usual.picture), 'same picture').toBe(true);
 });
