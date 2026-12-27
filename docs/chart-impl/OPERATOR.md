@@ -807,3 +807,19 @@ Line numbers are at `f4f75db9`. Neither item below holds a commit.
     - Tests: each action, success and refusal, with the operator right lost while the write is out. "Save as default" with the right lost during its first read: no write. A change of person or organisation shows nothing.
 
 Order: 17, 18, then the next chart item of the plan. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item, new commits only.
+
+## Review of turn 75 (27 December 2026)
+
+Independent review, by reading; no builds or tests were run for it. Items 17 and 18 are closed. **Accepted for the next-release list:** `54b16819`, `5e6f750d`, `da149c72`, `c4110b39`, `84ec9883`, `45f8184c`, `31f863cf`. The hold ends on `cc795f0b`, `41642f78`, `bd092b21`, `e46a2dd4`, `6282a5e8` and `ca14cb9e`. These six ship only together with the turn 75 commits, in branch order. No review hold remains up to `29891d98`.
+
+Line numbers are at `29891d98`. The item below holds no commit.
+
+19. **A new saved version is dropped when something else restarts the script before its calculation lands.** (`pages/chart-analysis-page/chart-analysis-page.component.ts:4221`, `:4265`, `:6284`; `scripts/script-settings.ts:233`; `pages/chart-analysis-page/chart-script-engine.ts:314`, `:717`, `:736`)
+    - **How it goes wrong, 1:** the chart shows r1 and r2 is calculating. The row keeps the r1 item until r2 lands. If the reader now changes an input, the symbol, the interval or the candle style, the restart uses the row's r1 item and cancels r2. The chart stays on r1 without a word until the next save or reconnect.
+    - **How it goes wrong, 2:** r2's calculation fails. The next quiet run calculates r1 again, and its success clears the failure on the chip. The chart shows r1 as if nothing had happened.
+    - **How it goes wrong, 3:** a script is paused after a returned permission, while its saved text is read or calculated, or after that failed. An input change in Settings starts the old text at once, because explicit runs do not check the pause. When it lands, `finishSavedRecovery` ends the pause, and linked panes accept that result as fresh.
+    - **Since when:** 1 and 2 are older than this turn. `31f863cf` covers a symbol or interval change only during permission recovery.
+    - **What the fix must do:** once a newer saved text has been read, every later run of that script on the main chart uses it, with the current inputs, series and candle style. If its calculation failed, keep the failure visible and do not go back to the old text quietly. During a pause, an input change is kept and used by the recovery run; it never starts the old text, and only a result of the verified text ends the pause. An editor Update still replaces the text on purpose.
+    - Tests: r2 calculating, then new inputs, another symbol, another interval and another candle style: one result, with r2's text and the new setting. r2 fails, then a tick: the failure stays and r1 does not run. Paused while reading, while calculating and after a failure, then new inputs: no run of the old text, and one run of the verified text with the new inputs. A linked pane never takes the old text's result.
+
+Order: 19, then the next chart item of the plan. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item, new commits only.
