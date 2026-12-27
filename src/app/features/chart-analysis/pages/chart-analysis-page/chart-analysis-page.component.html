@@ -420,6 +420,97 @@
 
     <div class="tb-sep"></div>
 
+    <!-- Keep each command in the same flex and tab order, including when the toolbar wraps. -->
+    @if (readability) {
+      <div role="group" aria-label="Analysis tools" style="display: contents">
+        <ng-container [ngTemplateOutlet]="analysisTools" />
+      </div>
+    } @else {
+      <ng-container [ngTemplateOutlet]="analysisTools" />
+    }
+    <div class="tb-sep"></div>
+
+    @if (readability) {
+      <div role="group" aria-label="Alerts and analysis" style="display: contents">
+        <ng-container [ngTemplateOutlet]="analysisActions" />
+      </div>
+    } @else {
+      <ng-container [ngTemplateOutlet]="analysisActions" />
+    }
+    @if (readability) {
+      <div role="group" aria-label="Trading and replay" style="display: contents">
+        <ng-container [ngTemplateOutlet]="tradingAndReplay" />
+      </div>
+    } @else {
+      <ng-container [ngTemplateOutlet]="tradingAndReplay" />
+    }
+    @if (readability) {
+      <div role="group" aria-label="Edit and zoom" style="display: contents">
+        <ng-container [ngTemplateOutlet]="editingTools" />
+      </div>
+    } @else {
+      <ng-container [ngTemplateOutlet]="editingTools" />
+    }
+
+    <!-- Once every favourite fits, the auto margin takes up the remaining space. -->
+    <span
+      class="spacer"
+      [style.flex-grow]="readability && favouriteIntervals().length ? 0 : null"
+      [style.margin-left]="readability && favouriteIntervals().length ? 'auto' : null"
+    ></span>
+
+    @switch (drawings.syncState()) {
+      @case ('saving') {
+        <span class="status muted" title="Saving drawings to the engine"
+          ><app-chart-icon name="sync" [size]="16"
+        /></span>
+      }
+      @case ('offline') {
+        <span
+          class="status sync-warn"
+          [title]="
+            'Drawings are kept in this browser and sent when the engine answers (' +
+            drawings.pending() +
+            ' waiting)'
+          "
+        >
+          <app-chart-icon name="warning" [size]="16" /> local only
+        </span>
+      }
+      @case ('error') {
+        <span
+          class="status sync-warn"
+          title="The engine refused the last drawing write; it is retried"
+          ><app-chart-icon name="warning" [size]="16" /> not saved</span
+        >
+      }
+    }
+    @if (drawings.notice(); as note) {
+      <!-- A drawing changed elsewhere replaced ours, or the engine refused one (DR-I3). -->
+      <button
+        type="button"
+        class="status sync-warn"
+        [title]="note + ' — click to dismiss'"
+        (click)="drawings.notice.set(null)"
+      >
+        <app-chart-icon name="info" [size]="16" /> {{ note }}
+      </button>
+    }
+
+    @if (loading()) {
+      <span class="status muted">Loading…</span>
+    }
+
+    @if (readability) {
+      <div role="group" aria-label="Chart workspace" style="display: contents">
+        <ng-container [ngTemplateOutlet]="workspaceTools" />
+      </div>
+    } @else {
+      <ng-container [ngTemplateOutlet]="workspaceTools" />
+    }
+  </header>
+
+  <ng-template #analysisTools>
     <button
       type="button"
       class="tb-btn tb-text"
@@ -572,9 +663,9 @@
       (volumeProfileModePick)="setVolumeProfileMode($event)"
       (consolidatedSourceToggle)="toggleConsolidatedSource($event)"
     />
+  </ng-template>
 
-    <div class="tb-sep"></div>
-
+  <ng-template #analysisActions>
     <!-- Alert -->
     <div class="tb-menu-anchor">
       <button
@@ -612,7 +703,6 @@
       }
     </div>
 
-    <!-- SP-I4 (trading): the order ticket — a manual signal for one account, paper by default. -->
     <button
       type="button"
       class="tb-btn tb-text"
@@ -625,7 +715,10 @@
     >
       <app-chart-icon name="structure" [size]="28" /><span class="tb-label">Analyse</span>
     </button>
+  </ng-template>
 
+  <ng-template #tradingAndReplay>
+    <!-- SP-I4 (trading): the order ticket — a manual signal for one account, paper by default. -->
     <button
       type="button"
       class="tb-btn tb-text"
@@ -650,7 +743,9 @@
     >
       <app-chart-icon name="replay" [size]="28" /><span class="tb-label">Replay</span>
     </button>
+  </ng-template>
 
+  <ng-template #editingTools>
     <!-- tb-wide: moved into the ⋯ menu on a narrow toolbar. -->
     <div class="tb-sep tb-wide"></div>
 
@@ -720,56 +815,9 @@
     >
       <app-chart-icon name="zoom-out" [size]="28" />
     </button>
+  </ng-template>
 
-    <!-- Once every favourite fits, the auto margin takes up the remaining space. -->
-    <span
-      class="spacer"
-      [style.flex-grow]="readability && favouriteIntervals().length ? 0 : null"
-      [style.margin-left]="readability && favouriteIntervals().length ? 'auto' : null"
-    ></span>
-
-    @switch (drawings.syncState()) {
-      @case ('saving') {
-        <span class="status muted" title="Saving drawings to the engine"
-          ><app-chart-icon name="sync" [size]="16"
-        /></span>
-      }
-      @case ('offline') {
-        <span
-          class="status sync-warn"
-          [title]="
-            'Drawings are kept in this browser and sent when the engine answers (' +
-            drawings.pending() +
-            ' waiting)'
-          "
-        >
-          <app-chart-icon name="warning" [size]="16" /> local only
-        </span>
-      }
-      @case ('error') {
-        <span
-          class="status sync-warn"
-          title="The engine refused the last drawing write; it is retried"
-          ><app-chart-icon name="warning" [size]="16" /> not saved</span
-        >
-      }
-    }
-    @if (drawings.notice(); as note) {
-      <!-- A drawing changed elsewhere replaced ours, or the engine refused one (DR-I3). -->
-      <button
-        type="button"
-        class="status sync-warn"
-        [title]="note + ' — click to dismiss'"
-        (click)="drawings.notice.set(null)"
-      >
-        <app-chart-icon name="info" [size]="16" /> {{ note }}
-      </button>
-    }
-
-    @if (loading()) {
-      <span class="status muted">Loading…</span>
-    }
-
+  <ng-template #workspaceTools>
     <!-- Multi-chart layout -->
     <div class="tb-menu-anchor">
       <button
@@ -1220,7 +1268,7 @@
         </div>
       }
     </div>
-  </header>
+  </ng-template>
 
   @if (readability && (shell.on() || focusSession.active() || isFullscreen())) {
     <app-workspace-strip

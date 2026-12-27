@@ -1190,6 +1190,149 @@ test('readability DATA replaces an in-flight candle read on account change and i
   await probe.dispose();
 });
 
+test('readability C11 toolbar groups and favourites at both width transitions', async ({ page, baseURL }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const { errors, strip } = await openReadableChart(page, baseURL!);
+  const probe = await instrumentChart(page);
+  const toolbar = page.locator('app-chart-analysis-page header.toolbar');
+  const button = (name: string) => toolbar.getByRole('button', { name, exact: true });
+  const guard = await watchDisplayRequests(page);
+  const data = () => probe.evaluate(({ chartPage, host }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    return JSON.stringify([chart.symbol(), chart.resolution(), chart.style(), chart.bars(),
+      host.scriptResults().map(layer => layer.result)]);
+  });
+  const before = await data();
+  // Seed the signal directly. Clicking a star would explicitly save a preference.
+  const favourites = await probe.evaluate(async ({ chartPage, settle }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    const list = chart.resolutionGroups.flatMap(group => group.items.map(item => item.id));
+    chart.favouriteIntervals.set(list);
+    await settle();
+    return list.map(chart.resolutionLabel);
+  });
+  expect(favourites).toHaveLength(18);
+  const sizes = async (width: number) => {
+    // The shell sidebar changes available space. Exercise the exact queried content width.
+    await toolbar.evaluate((bar, px) => {
+      bar.style.boxSizing = 'content-box';
+      bar.style.width = px + 'px';
+    }, width);
+    await probe.evaluate(({ settle }) => settle());
+    expect(await toolbar.evaluate(bar => getComputedStyle(bar).width)).toBe(width + 'px');
+    expect(await toolbar.evaluate(bar => {
+      const bounds = bar.getBoundingClientRect();
+      const buttons = Array.from(bar.querySelectorAll('button')).filter(el => el.getClientRects().length);
+      return buttons.flatMap((el, i) => {
+        const rect = el.getBoundingClientRect();
+        const crossed = buttons.slice(0, i).some(other => {
+          const b = other.getBoundingClientRect();
+          return b.right > rect.left && b.left < rect.right && b.bottom > rect.top && b.top < rect.bottom;
+        });
+        return crossed || rect.left < bounds.left || rect.right > bounds.right ||
+          rect.top < bounds.top || rect.bottom > bounds.bottom ? [el.outerHTML] : [];
+      });
+    }), 'Overlapping or clipped buttons at ' + width).toEqual([]);
+    for (const name of ['Symbol EURUSD', 'Interval 1h', 'Candles', 'Indicators', 'Indicator templates',
+      'Chart overlays', 'Alert', 'Analyse', 'Trade', 'Replay', 'Select layout']) {
+      await expect(button(name)).toBeInViewport({ ratio: 1 });
+    }
+    await expect(toolbar.locator('.tb-layout-name')).toBeInViewport({ ratio: 1 });
+    await expect(toolbar.locator('.tb-label:visible')).toHaveCount(width >= 1180 ? 5 : 0);
+    await expect(button('More')).toHaveCount(width < 910 ? 1 : 0);
+    for (const name of ['Compare', 'Zoom in', 'Zoom out', 'Undo history', 'Chart settings']) {
+      await expect(button(name)).toHaveCount(width >= 910 ? 1 : 0);
+    }
+    await expect(strip).toContainText('ACCT 1 position');
+    await expect(strip).toContainText('EXT 1 on EURUSD');
+  };
+  for (const name of ['Analysis tools', 'Alerts and analysis', 'Trading and replay', 'Edit and zoom', 'Chart workspace']) {
+    await expect(toolbar.getByRole('group', { name, exact: true })).toHaveCount(1);
+  }
+  await sizes(1540);
+  const shortcuts = toolbar.getByRole('group', { name: 'Interval shortcuts' }).getByRole('button');
+  const wide = await shortcuts.count();
+  expect(wide).toBeGreaterThan(0);
+  await shortcuts.last().focus();
+  await sizes(1180);
+  expect(await shortcuts.count()).toBeLessThan(wide);
+  await expect(button('Interval 1h')).toBeFocused();
+  for (const width of [1179, 910, 909, 768]) await sizes(width);
+  const scan = async (label: string) => {
+    const report = await new AxeBuilder({ page }).analyze();
+    expect(report.violations.filter(v => v.impact === 'serious' || v.impact === 'critical')
+      .map(v => [v.id, v.nodes.map(n => [n.target, n.failureSummary])]), label).toEqual([]);
+  };
+  await button('More').press('Enter');
+  const more = toolbar.getByRole('menu', { name: 'More chart actions' });
+  for (const name of ['Compare', 'Zoom in', 'Zoom out', 'Undo history', 'Chart settings']) {
+    await expect(more.getByRole('menuitem', { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  await page.keyboard.press('Escape');
+  await expect(button('More')).toBeFocused();
+  for (const [trigger, label] of [['Interval 1h', 'Chart interval'], ['Candles', 'Price style'],
+    ['Indicator templates', 'Indicator templates'], ['Select layout', 'Chart layout and links']]) {
+    // The open style picker also contains a button named Candles.
+    const opener = label === 'Price style' ? toolbar.getByTestId('style-button') : button(trigger);
+    await opener.press('Enter');
+    await expect(opener).toHaveAttribute('aria-expanded', 'true');
+    const group = toolbar.getByRole('group', { name: label, exact: true });
+    await expect(group).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => group.evaluate(el => el.contains(document.activeElement))).toBe(true);
+    if (label === 'Chart interval') {
+      const pinned = group.getByRole('group', { name: 'Favourite intervals' });
+      await expect(pinned.getByRole('button')).toHaveText(favourites);
+      await expect(group.getByRole('button', { name: /^1 hour\b/, pressed: true })).toHaveCount(1);
+      await expect(group.getByRole('button', { name: 'Favourite 1 hour', pressed: true })).toHaveCount(1);
+      await group.getByRole('textbox', { name: 'Interval' }).press('Control+Shift+K');
+      await expect(page.locator('app-chart-palette')).toHaveCount(0);
+    } else if (label === 'Price style') {
+      await expect(group.getByRole('button', { name: 'Candles', exact: true, pressed: true })).toHaveCount(1);
+    } else if (label === 'Chart layout and links') {
+      await expect(group.getByRole('button', { name: '1 chart', pressed: true })).toHaveCount(1);
+      await expect(group.getByRole('button', { name: '2 charts side by side' })).toBeVisible();
+      await expect(group.getByRole('button', { name: '2 charts stacked' })).toBeVisible();
+    }
+    await scan(label);
+    await page.keyboard.press('Escape');
+    await expect(opener).toHaveAttribute('aria-expanded', 'false');
+    await expect(opener).toBeFocused();
+  }
+  await guard();
+  expect(await data()).toBe(before);
+  expect(errors).toEqual([]);
+  await probe.dispose();
+});
+
+test('readability C11 toolbar preserves the original buttons and menus with the flag off', async ({ page, baseURL }) => {
+  const mock = await chartDenseEngine(page, baseURL!, { enabled: false, syntheticFeed: true });
+  await page.goto('/chart-analysis');
+  const bar = page.locator('app-chart-analysis-page header.toolbar');
+  await expect(page.locator('app-chart-host .chart-host').first()).toBeVisible({ timeout: 20000 });
+  const probe = await instrumentChart(page);
+  const guard = await watchDisplayRequests(page);
+  await probe.evaluate(async ({ chartPage, settle }) => {
+    const chart = chartPage as unknown as ChartAnalysisPageComponent;
+    chart.favouriteIntervals.set(['15', '60']);
+    await settle();
+  });
+  await expect(bar).not.toHaveAttribute('role');
+  await expect(bar.getByRole('group')).toHaveCount(0);
+  await expect(bar.locator(':scope > button[title^="Switch to "]')).toHaveText(['15m', '1h']);
+  for (const id of ['open-ticket', 'open-analysis', 'overlays-button', 'interval-button']) {
+    await expect(bar.getByTestId(id)).not.toHaveAttribute('aria-label');
+  }
+  await bar.getByTestId('interval-button').click();
+  const menu = bar.getByRole('menu');
+  await expect(menu.getByRole('menuitemradio')).toHaveCount(18);
+  await expect(menu.getByRole('group', { name: 'Favourite intervals' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await guard();
+  expect(mock.errors).toEqual([]);
+  await probe.dispose();
+});
+
 test('readability C11 keyboard shortcuts stay inside the chart palette at 390 px', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { plot, requests, errors } = await openReadableChart(page, baseURL!);
