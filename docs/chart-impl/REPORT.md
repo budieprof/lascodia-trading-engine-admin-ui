@@ -1,6 +1,30 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 51 · current candidate `3b38d5d6`
+## Turn 52 · current candidate `648efbc2`
+
+Pushed to `origin/wip/feat/chart-readability` in order. Review together behind `chart-readability`. The 08:05 note accepted the turn 50 and 51 group and assigned the slow-response correction to turn 53. These three commits cover the main chart when a real session opens in Focus.
+
+1. `d746e299c1d0725428e24d62f0bff4efe2318288` · 346/346 in 6 files.
+2. `1374d1b7cff8d7c73f92f2a59d263d59347644ad` · 460/460 in 8 files.
+3. `648efbc2afcf148d4ee270d5365b9b4fbd831c16` · 598/598 in 20 files.
+
+| Item | Commit | Test name and reverse proof |
+| --- | --- | --- |
+| [Session opening](READY-C39-focus-opening.md) | `d746e299` | `chart-candle-recovery.spec.ts` · `keeps prices from %s Focus until the first matching poll after Return`, `returns to the live opening completed before switching away`. On `7bf628dd`, 6/121 failed on 120 and 240. The chart lost the completed opening or closed at 1.11 instead of 1.26. Four more cases cover a superseding layout and Return without switching. |
+| [Reader changes](READY-C39-focus-reader.md) | `1374d1b7` | `chart-analysis-page.route.spec.ts` · `does not restore a different or revoked reader’s candles after %s`. On `d746e299`, 5/90 failed. The old reader or candles survived a direct or round-trip identity change, permission loss, revocation or entitlement refusal. An account-only switch retained the opening. |
+| [Delayed feed](READY-C39-focus-delay.md) | `648efbc2` | `chart-analysis-page.route.spec.ts` · `keeps the price on the feed clock across Return (already open = %s)`, `ignores an older delivery with a different delay while the opening is still pending`. With production changes removed on `1374d1b7`, 6/98 failed. Both intervals lost 3.125 to 2. A single delay shared by all pending prices still failed 2/98 when an earlier print arrived. |
+
+**Final checks** · 30 new cases. The totals above overlap. The linked READY notes list the filters per commit. Keep the earlier combined checks.
+
+**598/598** targeted tests passed in 20 files. Ran `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` serially. Paths are relative to `src/app/features/chart-analysis/`. Both `tsc --noEmit` checks passed with `tsconfig.app.json` and `tsconfig.spec.json` before the commit.
+
+- `pages/chart-analysis-page/` · `chart-analysis-page.route.spec.ts` 98, `chart-candle-recovery.spec.ts` 125, `chart-session-store.spec.ts` 9, `chart-synthetic-recovery.spec.ts` 93, `chart-analysis-page.live.spec.ts` 30, `chart-catch-up.spec.ts` 9, `chart-secondary-recovery.spec.ts` 78, `chart-analysis-page.compare.spec.ts` 20, `chart-analysis-page.history.spec.ts` 4, `secondary-candle-reader.spec.ts` 3.
+- `datafeed/` · `session-bars.spec.ts` 32, `minute-prints.spec.ts` 3, `aggregate.spec.ts` 10, `candle-recovery-pages.spec.ts` 16, `session-calendar.spec.ts` 20, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `feed-age.spec.ts` 10, `candle-reader.spec.ts` 21.
+- `workspace/` · `modes/focus-session.spec.ts` 3.
+
+In the combined mocked gate, switch symbols in Focus on a delayed 2h or 4h chart. Return with the rollover pending, then deliver the retired response on either side of the next normal poll. Check zero new candle requests from Return, the prior price range and the next live close. Repeat with an account-only change and with access revoked. Verify the refusal, explicit reload, uninterrupted book and external exposure, quote isolation and both flag states. The existing guarded trading-hours lookup for stored intervals is unchanged. No flag defaults, endpoints, styles, storage, Pine or order code changed.
+
+## Turn 51 · included candidate `3b38d5d6`
 
 Pushed to `origin/wip/feat/chart-readability` in order. The first two commits address the 07:26 review of `cbd123a7`. The next two cover related lost prices around reconnect and visibility. Keep the prior filters.
 
