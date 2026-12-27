@@ -1079,6 +1079,71 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     }
   });
 
+  for (const where of ['main', 'shared', 'both', 'linked'] as const)
+    it.each([
+      'push',
+      'reconnect',
+      'burst',
+      'in flight',
+      'no prior save',
+      'reader',
+      'denied',
+      'removed',
+    ])(`takes the newest notification between Return and first render (${where}, %s)`, (stage) => {
+      const { p, requests, runOnChart, trigger, reader, permissions, send, panels } =
+        recoveringSavedScript(where);
+      send(0, 'first');
+      TestBed.tick();
+      if (where === 'both') {
+        send(1, 'first');
+        TestBed.tick();
+      }
+      focusWithScripts(p);
+      const start = requests.length;
+      if (stage !== 'no prior save') {
+        trigger('push');
+        if (where !== 'linked' && stage !== 'in flight') {
+          send(start, 'second');
+          TestBed.tick();
+        }
+      }
+      const prior = requests.length;
+      runOnChart.mockClear();
+      p.returnFromFocus();
+      if (stage === 'reconnect') p.recheckSavedScripts();
+      else p.onChartScriptChanged({ chartScriptId: 9 });
+      if (stage === 'burst') p.onChartScriptChanged({ chartScriptId: 9 });
+      if (stage === 'reader') reader.set('other');
+      if (stage === 'denied') permissions.set([]);
+      if (stage === 'removed') {
+        p.removeScriptFromChart('mine:9');
+        if (where !== 'main') p.linked.removePanelScript('p', 'mine:9');
+      }
+      if (stage === 'in flight' && where !== 'linked') send(start, 'late second');
+      expect.soft(requests).toHaveLength(prior);
+      expect(runOnChart).not.toHaveBeenCalled();
+      TestBed.tick();
+      expect(runOnChart).not.toHaveBeenCalled();
+      if (stage === 'reader' || stage === 'removed' || stage === 'denied') {
+        expect(requests).toHaveLength(prior);
+        if (stage !== 'denied') return;
+        permissions.set([Permission.AccessViewer]);
+        TestBed.tick();
+      }
+      if (stage === 'denied' && where === 'both') {
+        expect(requests).toHaveLength(prior + 2);
+        send(prior + 1, 'third');
+      } else expect(requests).toHaveLength(prior + 1);
+      send(prior, 'third');
+      TestBed.tick();
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
+        where === 'both' ? ['third', 'third'] : ['third'],
+      );
+      expect(p.pinePauseRows()).toEqual([]);
+      if (where !== 'linked') expect(p.scriptRuns()[0].item.pineSource).toBe('third');
+      if (where !== 'main') expect(panels()[0].scripts[0].item.pineSource).toBe('third');
+    });
+
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
     const withheld = p.scriptRuns()[0];

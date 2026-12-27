@@ -432,6 +432,7 @@ interface HeldScript {
   access: { allowed: boolean };
   withheld?: boolean;
   removed?: boolean;
+  afterReturn?: () => void;
   // No change, announced but unread, or verified for this reader.
   latest?: LatestChartScript | null;
 }
@@ -6083,6 +6084,13 @@ export class ChartAnalysisPageComponent {
     const row = reads
       ? this.refreshableMainScripts().find((r) => r.item.key === key && ownsPanelScript(r, reader))
       : undefined;
+    const held = this.returningFocus && this.focusScripts?.get(key);
+    if (held && reader && held.reader === reader) {
+      const active = this.scriptRuns().find((r) => r.item === row?.item && r.reader === reader);
+      if (active) this.waitForSavedRead(active.item, reader);
+      this.stageFocusRecovery(key, held, active);
+      return;
+    }
     if (row && reader && this.waitingPine) {
       const prior = this.scriptRuns().find((r) => r.item === row.item);
       if (prior && access?.allowed && !this.permissionPauses?.has(row.item)) {
@@ -7708,71 +7716,82 @@ export class ChartAnalysisPageComponent {
    * follow-up after Return can start a read or calculation. */
   private restoreFocusScripts(runs: ChartScriptRun[]): () => void {
     const held = this.focusScripts;
-    const work: Array<() => void> = [];
     for (const [key, snapshot] of held ?? []) {
-      const { reader, access } = snapshot;
-      if (reader !== this.readerIdentity()) continue;
-      const sameGrant = access === this.scriptAccess();
-      if (sameGrant && snapshot.latest === undefined) continue;
-      const id = savedIdOfKey(key)!;
-      const row = runs.find((r) => r.item.key === key && r.reader === reader);
-      const pending = this.savedScriptReads?.get(id);
-      if (row) {
-        if (pending) pending.attachment.removed = true;
-        this.permissionReads?.get(row.item)?.read.unsubscribe();
-        this.recoveryCalculations?.delete(row.item);
-        this.failedPermissionReads?.delete(row.item);
-        (this.permissionPauses ??= new Map()).set(row.item, reader);
-        this.linked.withholdMain(row.result);
-        if (sameGrant && access.allowed && !snapshot.withheld)
-          (this.earlierPlots ??= new WeakMap()).set(row.result, access);
-      }
-      // When Focus stayed on the same chart, its current main result
-      // may already cover a returning pane. Do not withhold that result.
-      const current =
-        !row && sameGrant && snapshot.latest
-          ? this.scriptRuns().find(
-              (r) =>
-                r.reader === reader &&
-                r.item.key === key &&
-                r.item.pineSource === snapshot.latest?.pineSource &&
-                this.canRestartScript(r),
-            )
-          : undefined;
-      this.linked.deferSavedRefresh(reader, key, { current: current?.result });
-      work.push(() => {
-        if (reader !== this.secondaryReader() || !this.scriptAccess()?.allowed) return;
-        const trusted = access === this.scriptAccess();
-        const latest = trusted && snapshot.latest;
-        const detail = latest ? of(latest) : trusted && pending?.source;
-        const source = (
-          detail
-            ? detail.pipe(
-                map((dto) => ({
-                  id: String(id),
-                  name: dto.name,
-                  source: dto.pineSource,
-                  kind: dto.kind === 'strategy' ? ('strategy' as const) : ('indicator' as const),
-                })),
-              )
-            : defer(() => this.chartScripts.latest(String(id)))
-        ).pipe(shareReplay({ bufferSize: 1, refCount: true }));
-        if (row && this.scriptRuns().includes(row) && !this.waitingPine && this.navigationReader())
-          this.resumeSavedScript(row.item, id, reader, source);
-        for (const panel of this.comparePanels()) {
-          const script = panel.scripts.find((s) => s.item.key === key && s.reader === reader);
-          if (
-            script &&
-            this.linked.needsSavedRefresh(script.item) &&
-            !this.waitsForMainRun(panel, script)
-          )
-            this.linked.runPanelScript(panel.id, key, source);
-        }
-      });
+      if (snapshot.reader !== this.readerIdentity()) continue;
+      if (snapshot.access === this.scriptAccess() && snapshot.latest === undefined) continue;
+      const row = runs.find((r) => r.item.key === key && r.reader === snapshot.reader);
+      this.stageFocusRecovery(key, snapshot, row);
     }
     return () => {
       this.focusScripts = undefined;
-      for (const start of work) start();
+      for (const snapshot of held?.values() ?? []) snapshot.afterReturn?.();
+    };
+  }
+
+  // Notifications can arrive after the rows are restored and before
+  // afterNextRender. Each replaces the queued work for just this saved id.
+  private stageFocusRecovery(key: string, snapshot: HeldScript, row?: ChartScriptRun): void {
+    const { reader, access } = snapshot;
+    const sameGrant = access === this.scriptAccess();
+    const id = savedIdOfKey(key)!;
+    const pending = this.savedScriptReads?.get(id);
+    if (row) {
+      if (pending) pending.attachment.removed = true;
+      this.permissionReads?.get(row.item)?.read.unsubscribe();
+      this.recoveryCalculations?.delete(row.item);
+      this.failedPermissionReads?.delete(row.item);
+      (this.permissionPauses ??= new Map()).set(row.item, reader);
+      this.linked.withholdMain(row.result);
+      if (sameGrant && access.allowed && !snapshot.withheld)
+        (this.earlierPlots ??= new WeakMap()).set(row.result, access);
+    }
+    // When Focus stayed on the same chart, its current main result
+    // may already cover a returning pane. Do not withhold that result.
+    const current =
+      !row && sameGrant && snapshot.latest
+        ? this.scriptRuns().find(
+            (r) =>
+              r.reader === reader &&
+              r.item.key === key &&
+              r.item.pineSource === snapshot.latest?.pineSource &&
+              this.canRestartScript(r),
+          )
+        : undefined;
+    this.linked.deferSavedRefresh(reader, key, { current: current?.result });
+    snapshot.afterReturn = () => {
+      if (reader !== this.secondaryReader() || !this.scriptAccess()?.allowed) return;
+      const trusted = access === this.scriptAccess();
+      const latest = trusted && snapshot.latest;
+      const detail = latest ? of(latest) : trusted && pending?.source;
+      const source = (
+        detail
+          ? detail.pipe(
+              map((dto) => ({
+                id: String(id),
+                name: dto.name,
+                source: dto.pineSource,
+                kind: dto.kind === 'strategy' ? ('strategy' as const) : ('indicator' as const),
+              })),
+            )
+          : defer(() => this.chartScripts.latest(String(id)))
+      ).pipe(shareReplay({ bufferSize: 1, refCount: true }));
+      const active =
+        row &&
+        !snapshot.removed &&
+        this.scriptRuns().find(
+          (r) => r.reader === reader && r.item.key === key && r.result === row.result,
+        );
+      if (active && !this.waitingPine && this.navigationReader())
+        this.resumeSavedScript(active.item, id, reader, source);
+      for (const panel of this.comparePanels()) {
+        const script = panel.scripts.find((s) => s.item.key === key && s.reader === reader);
+        if (
+          script &&
+          this.linked.needsSavedRefresh(script.item) &&
+          !this.waitsForMainRun(panel, script)
+        )
+          this.linked.runPanelScript(panel.id, key, source);
+      }
     };
   }
 
