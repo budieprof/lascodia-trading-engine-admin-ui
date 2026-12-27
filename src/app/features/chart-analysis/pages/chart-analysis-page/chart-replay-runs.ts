@@ -7,6 +7,19 @@ import type { ChartScriptRun } from './chart-analysis-page.component';
 import { MAX_SCRIPT_BARS } from './chart-page.config';
 import type { RunOutcome, ScriptEngineHost } from './chart-script-engine';
 
+/** A replay session executes chart bars only up to the head, but a
+ * lookahead request can see other series through the session window.
+ * A run by id uses the engine's source, even if a local copy exists. */
+function canStepSource(item: ChartScriptItem): boolean {
+  if (item.strategyId !== undefined || !item.pineSource) return false;
+  // Ignore line comments and quoted text, including escaped quotes.
+  const code = item.pineSource.replace(
+    /\/\/[^\r\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g,
+    ' ',
+  );
+  return code.trim().length > 0 && !/\blookahead_on\b/.test(code);
+}
+
 /** What Bar Replay's script runs read on the chart page (a part of the engine's host, by the page's names). */
 export type ReplayRunsHost = Pick<
   ScriptEngineHost,
@@ -69,6 +82,7 @@ export class ChartReplayRuns {
     // for the held candles to match the selected series in that case.
     const held = this.host.readability ? this.host.barsFor() : null;
     if (held && !sameSeries(held, run)) return false;
+    if (this.host.readability && !canStepSource(run.item)) return false;
     const bars = this.host.bars();
     const untilIdx = bars.findIndex((b) => b.time === until);
     const headIdx = this.host.replay.cursor().index - 1;
@@ -77,9 +91,6 @@ export class ChartReplayRuns {
     const now = this.host.serverClock.now();
     let lastClosed = bars.length - 1;
     while (lastClosed > headIdx && barCloseMs(bars[lastClosed], run.resolution) > now) lastClosed--;
-    // Sessions prefetch the entire window at start. If it would reach
-    // beyond replay, use the single run bounded by the current close.
-    if (this.host.readability && lastClosed > headIdx) return false;
     const lastBars = runBars.length + (lastClosed - untilIdx);
     const signature = JSON.stringify([
       run.item.strategyId ?? run.item.pineSource ?? '',
