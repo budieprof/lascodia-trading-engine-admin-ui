@@ -175,7 +175,7 @@ export class ChartReplayRuns {
   }
 
   /** Replay ended, the series changed, or the page goes: every replay session ends. */
-  stopAll(): void {
+  stopAll(local = false): void {
     // On exit the head effect owns the live refresh. A stopped step may
     // answer late or never answer. Release only its own scheduler ticket
     // so it cannot block that refresh or start a second run on failure.
@@ -190,6 +190,6 @@ export class ChartReplayRuns {
         this.stepping.delete(key);
       }
     }
-    this.host.replayScripts.stopAll();
+    this.host.replayScripts.stopAll(local);
   }
 }

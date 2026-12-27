@@ -46,6 +46,9 @@ export class ReplayScriptSessions {
   private readonly held = new Map<string, Held>();
   /** An open or step can resolve after a layout switch, even under a reused script key. */
   private readonly pending = new Map<string, symbol>();
+  /** Return from Focus is local. Hold only session ids until the next
+   * script operation or teardown, including opens that answer late. */
+  private retired: Set<string> | null = null;
   /** Signatures whose engine window did not line up with the chart's: full runs for them. */
   private readonly unaligned = new Set<string>();
 
@@ -63,6 +66,7 @@ export class ReplayScriptSessions {
    */
   async step(plan: ReplayStepPlan, result: ChartScriptResult): Promise<ChartScriptResult | null> {
     if (!this.usable(plan.signature, plan.steps) || !result.run?.outputs) return null;
+    this.releaseRetired();
     let held = this.held.get(plan.key);
     if (held && (held.signature !== plan.signature || held.atTime !== plan.fromTime)) {
       this.stop(plan.key);
@@ -77,7 +81,7 @@ export class ReplayScriptSessions {
           this.api.startReplay({ ...plan.request, startBar: plan.startBar }),
         );
         if (!current()) {
-          this.api.stopReplay(start.sessionId).subscribe({ error: () => undefined });
+          this.release(start.sessionId);
           return null;
         }
         const bars = start.frame.bars;
@@ -87,7 +91,7 @@ export class ReplayScriptSessions {
           bars[bars.length - 1]?.t === plan.fromTime;
         if (!aligned) {
           this.unaligned.add(plan.signature);
-          this.api.stopReplay(start.sessionId).subscribe({ error: () => undefined });
+          this.release(start.sessionId);
           return null;
         }
         held = { sessionId: start.sessionId, signature: plan.signature, atTime: plan.fromTime };
@@ -121,11 +125,25 @@ export class ReplayScriptSessions {
     const held = this.held.get(key);
     if (!held) return;
     this.held.delete(key);
-    this.api.stopReplay(held.sessionId).subscribe({ error: () => undefined });
+    this.release(held.sessionId);
+  }
+
+  private release(id: string): void {
+    if (this.retired) this.retired.add(id);
+    else this.api.stopReplay(id).subscribe({ error: () => undefined });
+  }
+
+  releaseRetired(): void {
+    if (!this.retired) return;
+    const retired = this.retired;
+    this.retired = null;
+    for (const id of retired) this.release(id);
   }
 
   /** End every session (replay ended, the series changed). */
-  stopAll(): void {
+  stopAll(local = false): void {
+    if (local) this.retired ??= new Set();
+    else this.releaseRetired();
     this.pending.clear();
     for (const key of [...this.held.keys()]) this.stop(key);
     this.unaligned.clear();

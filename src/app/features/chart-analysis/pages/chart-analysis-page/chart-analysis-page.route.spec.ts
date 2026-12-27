@@ -11,6 +11,14 @@ import { checkedSyntheticBars, type RecoveredLegs } from '../../datafeed/synthet
 import { TradingCalendar } from '../../datafeed/session-calendar';
 import { FeedAgeClock } from '../../datafeed/feed-age';
 import { ReplayController, type ReplayDeps } from '../../replay/replay-controller';
+import { ReplayScriptSessions } from '../../replay/replay-script-sessions';
+import { normalizeOutputs } from '@shared/pine-chart/model/normalize';
+import type {
+  PineReplayFrame,
+  PineReplayStartResponse,
+} from '@shared/pine-chart/model/pine-outputs.types';
+import { attachScriptEngine } from './chart-analysis-page.engine.testing';
+import { realtimePageState } from './chart-analysis-page.realtime.testing';
 import { ChartTimeNavigator } from './chart-time-navigator';
 import { LIVE_CUT } from '../../replay/cut/information-cut';
 import { buildSelection } from '../../lab/selection/selection';
@@ -1544,6 +1552,7 @@ describe('C26 main candle selection', () => {
       applyChartSettings: vi.fn(),
       applyModeTarget: vi.fn(),
       abortAllRuns: vi.fn(),
+      engine: { retireForFocus: vi.fn() },
     });
     const signals = { layoutMenuOpen: false, comparePanels: [], splitLayout: '1', mainLink: 0 };
     for (const [name, value] of Object.entries({
@@ -4162,6 +4171,191 @@ describe('C26 main candle selection', () => {
         expect(feed.getBars).toHaveBeenCalledTimes(reads);
       },
     );
+
+    it.each([
+      'queued',
+      'opening',
+      'stepping',
+      'reselected',
+      'failed reselect',
+      'warm',
+      'warm reselect',
+    ])('retires temporary Pine work locally on Return (%s)', async (stage) => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const warm = stage.startsWith('warm');
+      const fixture = await focused((p) => {
+        if (!warm) p.replay.start(3);
+        p.scriptRuns.set(pineAtHead(p));
+      });
+      const { p, pending, feed, switchSeries } = fixture;
+      const { replay } = navigation(fixture);
+      const saved = p.scriptRuns();
+      const series = { symbol: p.symbol(), resolution: p.resolution() };
+      await switchSeries();
+      const frame = (first: number, end: number): PineReplayFrame => {
+        const bars = temporary.slice(first, end).map(({ time }) => ({
+          t: time,
+          o: 1,
+          h: 1,
+          l: 1,
+          c: 1,
+          v: 1,
+        }));
+        return {
+          bars,
+          barIndex: end - 1,
+          outputsDelta: normalizeOutputs({
+            bars: { firstIndex: first, times: bars.map((b) => b.t) },
+            plots: [{ id: 'p', values: bars.map((b) => b.c) }],
+          }),
+        };
+      };
+      const n = replay.cursor().index;
+      const base = frame(0, Math.max(n - 1, 1));
+      const opening = new Subject<PineReplayStartResponse>();
+      const stepping = new Subject<PineReplayFrame>();
+      const opened = { sessionId: 'temporary', frame: base };
+      const api = {
+        startReplay: vi.fn(() => (stage === 'opening' ? opening : of(opened))),
+        stepReplay: vi.fn(() => stepping),
+        stopReplay: vi.fn(() => of(true)),
+      };
+      const response = new Subject();
+      const runOnChart = vi.fn(() => response);
+      const endSession = vi.fn(() => of(undefined));
+      const unsubscribe = vi.fn(async () => undefined);
+      Object.assign(p, {
+        ...realtimePageState(),
+        chartBasis: () => 'standard',
+        replayingTrade: () => false,
+        bars: p.session.bars,
+        serverClock: { now: () => candle(16).time },
+        replayClosedHead: replay.closedHead,
+        replayScripts: new ReplayScriptSessions(api),
+        chartScripts: { runOnChart },
+        scriptingApi: { endSession },
+        scriptHub: { unsubscribe, usable: () => true },
+        destroyRef: { destroyed: false, onDestroy: () => () => undefined },
+      });
+      const { engine } = attachScriptEngine(p);
+      const scheduler = engine.runScheduler;
+      Object.assign(p, {
+        runScheduler: scheduler,
+        abortAllRuns: (why: string) => engine.abortAllRuns(why),
+      });
+      const key = 'average';
+      p.scriptRuns.set([
+        {
+          ...pineAtHead(p)[0],
+          item: {
+            key,
+            kind: 'indicator',
+            pineSource: 'plot(close)',
+            source: 'mine',
+            name: 'Average',
+            description: '',
+          },
+          values: { len: 12 },
+          until: base.bars.at(-1)!.t,
+          result: {
+            kind: 'indicator',
+            title: 'Average',
+            overlay: true,
+            compile: null,
+            inputs: [],
+            diagnostics: [],
+            error: null,
+            errorAt: null,
+            errorUnit: null,
+            errorStack: [],
+            strategy: null,
+            run: {
+              bars: base.bars,
+              outputs: base.outputsDelta,
+              compile: null,
+              report: null,
+              trace: [],
+              profile: [],
+              runtimeError: null,
+              elapsedMs: null,
+            },
+          },
+        },
+      ]);
+      if (warm) {
+        engine.warmSessions.attach(
+          key,
+          {
+            warm: true,
+            id: 'temporary',
+            delta: false,
+            fromBar: 0,
+            seq: 2,
+            barIndex: 1,
+            lastBarForming: true,
+          },
+          Date.now(),
+        );
+      } else if (stage === 'queued') {
+        scheduler.settle(key, scheduler.begin(key));
+        scheduler.request(key);
+      } else {
+        engine.rerunQuietly(key, scheduler.begin(key));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(stage === 'opening' ? opening.observed : stepping.observed).toBe(true);
+      }
+      if (['queued', 'reselected', 'failed reselect', 'warm reselect'].includes(stage)) {
+        p.symbol.set(series.symbol);
+        p.resolution.set(series.resolution);
+        const reload = p.reload();
+        if (stage === 'failed reselect') {
+          pending.at(-1)!.reject({ status: 500 });
+          await reload;
+        }
+        if (stage === 'warm reselect') {
+          // The new request is for the restored series, but the warm
+          // session still belongs to the temporary one.
+          engine.runScript(p.scriptRuns()[0].item, {}, true);
+          expect(response.observed).toBe(true);
+          runOnChart.mockClear();
+        }
+      }
+      const reads = feed.getBars.mock.calls.length;
+      const starts = api.startReplay.mock.calls.length;
+      const steps = api.stepReplay.mock.calls.length;
+      p.returnFromFocus();
+      TestBed.tick();
+      expect(p.session.bars()).toBe(original);
+      expect(p.scriptRuns()).toBe(saved);
+      if (stage === 'opening') opening.next(opened);
+      if (stepping.observed) stepping.next(frame(n - 1, n));
+      await vi.advanceTimersByTimeAsync(10000);
+      expect.soft(runOnChart).not.toHaveBeenCalled();
+      expect.soft(api.startReplay).toHaveBeenCalledTimes(starts);
+      expect.soft(api.stepReplay).toHaveBeenCalledTimes(steps);
+      expect.soft(api.stopReplay).not.toHaveBeenCalled();
+      expect.soft(endSession).not.toHaveBeenCalled();
+      expect.soft(unsubscribe).not.toHaveBeenCalled();
+      if (stage === 'warm reselect') expect(response.observed).toBe(true);
+      expect(p.scriptRuns()).toBe(saved);
+      expect(engine.warmSessions.all()).toEqual([]);
+      expect(feed.getBars).toHaveBeenCalledTimes(reads);
+      if (stage === 'warm' || stage === 'stepping') {
+        // A subsequent explicit run can release the detached session.
+        engine.runScript(p.scriptRuns()[0].item, {}, true);
+        expect(runOnChart).toHaveBeenCalledOnce();
+        expect(api.stopReplay).toHaveBeenCalledTimes(starts);
+        expect(endSession).toHaveBeenCalledTimes(warm ? 1 : 0);
+      }
+      engine.disposeRuns();
+      engine.replayRuns.stopAll();
+      expect(api.stopReplay).toHaveBeenCalledTimes(starts);
+      expect(endSession).toHaveBeenCalledTimes(warm ? 1 : 0);
+      expect(unsubscribe).toHaveBeenCalledTimes(warm ? 1 : 0);
+    });
 
     it('holds the latest replay head and history boundary through repeated refreshes and a final 500', async () => {
       const fixture = await focused();

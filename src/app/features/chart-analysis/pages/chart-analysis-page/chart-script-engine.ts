@@ -118,7 +118,10 @@ export interface ScriptEngineHost {
   readonly replay: Pick<ReplayController, 'cursor'>;
   /** C23 local playback never requests a fresh Pine run. */
   readonly replayingTrade?: () => boolean;
-  readonly replayScripts: Pick<ReplayScriptSessions, 'usable' | 'step' | 'stop' | 'stopAll'>;
+  readonly replayScripts: Pick<
+    ReplayScriptSessions,
+    'usable' | 'step' | 'stop' | 'stopAll' | 'releaseRetired'
+  >;
   readonly serverClock: Pick<ServerClock, 'now'>;
   readonly chartScripts: Pick<ChartScriptService, 'runOnChart'>;
   readonly scriptHub: Pick<
@@ -215,6 +218,9 @@ export class ChartScriptEngine {
   readonly resyncing: Map<string, Subscription>;
   /** Bar Replay (CC-I4): runs that follow the head through the engine's replay sessions. */
   readonly replayRuns: ChartReplayRuns;
+  /** A display-only Return must not unsubscribe on the hub or DELETE
+   * sessions. Detached ids cannot accept frames or schedule resyncs. */
+  private readonly retiredWarm = new Set<string>();
 
   constructor(
     private readonly host: ScriptEngineHost,
@@ -405,6 +411,7 @@ export class ChartScriptEngine {
             { symbol, resolution },
             this.host.serverClock.now(),
           );
+      if (this.host.readability) this.releaseRetired();
       request = this.host.chartScripts
         .runOnChart(item, symbol, resolution, values, requestedBars, {
           liveBar,
@@ -724,11 +731,18 @@ export class ChartScriptEngine {
   }
 
   /** Lets go of `key`'s warm session (the script left, was re-run without one, or its session cannot be followed). */
-  releaseWarm(key: string): void {
+  releaseWarm(key: string, local = false): void {
     this.resyncing.get(key)?.unsubscribe();
     const s = this.warmSessions.detach(key);
-    if (s) this.letGo(s.sessionId);
+    if (s && local) this.retiredWarm.add(s.sessionId);
+    else if (s) this.letGo(s.sessionId);
     this.setWarmKey(key, false);
+  }
+
+  private releaseRetired(): void {
+    this.host.replayScripts.releaseRetired();
+    for (const id of this.retiredWarm) this.letGo(id);
+    this.retiredWarm.clear();
   }
 
   letGo(sessionId: string): void {
@@ -908,6 +922,10 @@ export class ChartScriptEngine {
   abortRun(key: string, why: string): void {
     // Its replay session follows the run on the chart; an explicit run replaces that run.
     this.replayRuns.stop(key);
+    this.cancelRequest(key, why);
+  }
+
+  private cancelRequest(key: string, why: string): void {
     const run = this.runsInFlight.get(key);
     if (!run) return;
     this.runsInFlight.delete(key);
@@ -920,14 +938,39 @@ export class ChartScriptEngine {
 
   /** Abort every run in flight and forget every script's sequence (a layout is being replaced). */
   abortAllRuns(why: string): void {
+    this.resetRuns(why, false);
+  }
+
+  /** Discard the temporary chart's work without sending a request from Return. */
+  retireForFocus(switched: boolean): void {
+    if (switched || this.host.replayActive()) {
+      this.resetRuns('Returned from Focus.', true);
+      return;
+    }
+    // A live reselection can already have a valid request in flight
+    // for the restored chart. Disconnect only the old series' frames.
+    const restored = { symbol: this.host.symbol(), resolution: this.host.resolution() };
+    for (const run of this.host.scriptRuns()) {
+      if (sameSeries(run, restored)) continue;
+      const key = run.item.key;
+      this.releaseWarm(key, true);
+      this.forgetTruth(key);
+      if (!this.runsInFlight.has(key)) this.runScheduler.cancel(key);
+    }
+  }
+
+  private resetRuns(why: string, local: boolean): void {
     this.awaitingClose.clear();
-    for (const key of [...this.runsInFlight.keys()]) this.abortRun(key, why);
+    for (const key of [...this.runsInFlight.keys()]) {
+      if (local) this.cancelRequest(key, why);
+      else this.abortRun(key, why);
+    }
     this.runScheduler.cancelAll();
-    this.replayRuns.stopAll();
+    this.replayRuns.stopAll(local);
     this.formingByKey.clear();
     this.repaintFindings.clear();
     this.scriptRepaints.set(new Map());
-    for (const s of this.warmSessions.all()) this.releaseWarm(s.key);
+    for (const s of this.warmSessions.all()) this.releaseWarm(s.key, local);
     this.runningKeys.set(new Map());
     this.waitingScripts.set(new Map());
     this.scriptUpdates.set(new Map());
@@ -938,6 +981,7 @@ export class ChartScriptEngine {
   /** Destroying the page also cancels explicit busy retries. During backoff
    * there is no active HTTP subscription for takeUntilDestroyed to cancel. */
   disposeRuns(): void {
+    if (this.host.readability) this.releaseRetired();
     this.awaitingClose.clear();
     for (const run of this.runsInFlight.values()) run.sub.unsubscribe();
     this.runsInFlight.clear();
