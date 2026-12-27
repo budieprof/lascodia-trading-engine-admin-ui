@@ -1194,11 +1194,48 @@ See [the regression evidence](REPORT.md#turn-70-reverse-proof) and [combined fil
 
 **In progress and blocked** · The integrator has not recorded a combined result for this candidate. The combined build, mocked browser safety and keyboard journeys, Linux comparisons, axe, timing and sustained checks remain open. Require zero future data, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% external counts and history recovery, identical price, UTC and Pine hashes, and frame, placement and inspector p95 ≤20/3/100 ms. The last compiled page size before the recovery menu was 21,492 bytes against 28 kB. No new size measurement. HEAP still has the earlier +617,716 bytes over 20 minutes against no monotonic growth. Operator review and completion authority remain open.
 
+## Turn 71 · C25 and C39 · 27 December 2026
+
+**Done** · Five increments through `ea07006dcc939812ef19bf8f548fd9eb0619cf47` on `origin/wip/feat/chart-readability` cover Pine history, revision comparison, Settings point picks and editor actions across script changes within one signed-in session. They use `chart-readability`. No flag defaults, live order paths, styles, storage keys or Pine calculations changed.
+
+**Release hold** · The [14:35 operator note](OPERATOR.md) arrived during this turn and applies to the next turn. It accepts turn 70 in order after `cadddc95` and closes all four items of the 14:09 review. It supersedes the earlier permission assumption. Correct the Pine grants before `10b175fe` ships. The five changes below await review.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Keep Pine history and restore choices with the original script](READY-C25-C39-history-owner.md) | `8bff19d72b79eef981cf749dfe208497158cc699` | 157/157 in 5 files |
+| [Isolate revision lists and comparisons between script readers](READY-C25-C39-comparison-owner.md) | `9d4dd101b960ceca9c2860c6e3f1dc1767f33b73` | 51/51 in 3 files |
+| [Keep a picked chart point with the original Settings dialog](READY-C25-C39-settings-pick.md) | `ce9582dbee6cb43332b55872154f82965fc04003` | 146/146 in 5 files |
+| [Respect explicit Pine script keys when source text matches](READY-C25-C39-explicit-script-key.md) | `3bf678a76b1e0d21cf5dc09a4b8f01caefa410d1` | 187/187 in 5 files |
+| [Retire pending editor actions when the Pine script changes](READY-C25-C39-editor-requests.md) | `ea07006dcc939812ef19bf8f548fd9eb0619cf47` | 205/205 in 5 files |
+
+**322/322** across 10 files, counting each at its latest tested revision. The increment counts overlap. The 5 unit files passed 204 cases and the 5 jsdom component files passed 118. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. Component files also used `--config vitest.components.config.mts`. Both app and spec `tsc --noEmit` checks passed before every code commit.
+
+| Spec | Runner | Passed |
+| --- | --- | ---: |
+| `src/app/features/chart-analysis/chart/chart-host.component.spec.ts` | jsdom component | 12 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | Unit | 43 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-page-sections.spec.ts` | Unit | 40 |
+| `src/app/features/chart-analysis/scripts/chart-script.service.spec.ts` | Unit | 79 |
+| `src/app/features/chart-analysis/scripts/diagnostics/revision-compare-pane.component.spec.ts` | jsdom component | 12 |
+| `src/app/features/chart-analysis/scripts/diagnostics/revision-compare.spec.ts` | Unit | 14 |
+| `src/app/features/chart-analysis/scripts/script-editor-panel.component.spec.ts` | jsdom component | 64 |
+| `src/app/features/chart-analysis/scripts/script-settings-dialog.component.spec.ts` | jsdom component | 23 |
+| `src/app/features/chart-analysis/scripts/script-settings.spec.ts` | Unit | 28 |
+| `src/app/features/scripting/shared/script-choice-dialog.component.spec.ts` | jsdom component | 7 |
+
+[Regression evidence and combined filters](REPORT.md#turn-71-reverse-proof) include the initial cancellation errors and the delayed series switch. An explicitly confirmed write already sent for the first script can still finish remotely.
+
+**Measurements** · Mocked cases observed zero restore requests from a retired prompt, zero detail lookups against the next reader from a late list and zero follow-up saves from an obsolete conflict choice. The next draft remained intact after late writes. A click or Escape never completed the replacement dialog. Exact price and UTC millisecond values reached the same input through a live rerun. Destroying an old picker left another tool’s active pick intact. These checks do not measure the browser network or rendered chart.
+
+**In progress and blocked** · The integrator owns the combined build, mocked browser journeys, network guard, keyboard checks, Linux comparisons, axe and timing measurements. No combined result for this candidate is recorded. Targets remain zero future data, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% external counts and history recovery, matching price, UTC and Pine hashes, and frame, placement and inspector p95 ≤20/3/100 ms. The last page size before the recovery menu was 21,492 bytes against 28 kB. No new size measurement. HEAP still has the earlier +617,716 bytes over 20 minutes against no monotonic growth. Operator review and completion authority remain open.
+
 ## Next
 
-1. Check [OPERATOR.md](OPERATOR.md) and the integrator’s results. The 14:09 items have regression evidence in `b9e1179d`, `9f0cd20c`, `55f16f14` and `59bd6b4d`. Preserve [turn 70 filters](REPORT.md#turn-70-checks) and the earlier filters. Address findings in new commits with both no-emit checks.
-2. Have the combined run exercise permission loss with the editor both open and closed, draft flush and dialog dismissal, delayed drawing deletion, session recovery and the first watchlist edit across panel close. Keep the strict network guard, paused-strip, held history, exposure, hidden hub and preview checks. Keep the U185 replay-source guard until operator clearance.
-3. Continue C39 by checking delayed Pine history and comparison replies across a script change within the same reader and grant. Check the Settings chart-point picker when the dialog owner changes during a pick. Keep the 23:58 one-file rule. Leave P1-E, liveQuote, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipment to their owners. No DONE.md until all acceptance bars have evidence and the operator authorizes it.
+1. Follow the [14:35 review](OPERATOR.md) in order, checking for newer notes and integrator results first. Write failing tests before each item and make one new commit per item with both no-emit checks. First correct Pine permissions before `10b175fe` ships. Use `access.viewer` for My scripts, versions and the editor, `access.operator` for save, share, restore, delete and import, and `strategies.read` for engine strategy source, stored inputs and runs by id. Verify independent revocations and a viewer’s draft and Save refusal.
+2. Keep drawing edits and deletions confirmed after a list request safe from that older list, including the next edit.
+3. Resume a drawing list dropped in a session gap and retry a gap-failed watchlist save once for the same reader only.
+4. With Pine Logs open, remove inaccessible source, pause affected scripts with the missing grant named, send no run on the next candle and resume once on regrant.
+5. Preserve [turn 71 filters](REPORT.md#turn-71-checks), earlier filters and the 23:58 one-file rule. The combined run should include the new history and Settings changes, delayed saves and the previous safety checks. Keep the U185 replay-source guard until operator clearance. Leave P1-E, liveQuote, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipment to their owners. No DONE.md until all bars have evidence and the operator authorizes it.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 

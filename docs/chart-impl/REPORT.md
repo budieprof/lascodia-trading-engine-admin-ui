@@ -1,5 +1,51 @@
 # Chart integration handoff · 27 December 2026
 
+## Turn 71 · current candidate `ea07006d`
+
+**Done** · Five increments through `ea07006dcc939812ef19bf8f548fd9eb0619cf47` on `origin/wip/feat/chart-readability` cover Pine history, revision comparison, Settings point picks and editor actions across script changes within one signed-in session. They use `chart-readability`. No flag defaults, live order paths, styles, storage keys or Pine calculations changed.
+
+**Release hold** · The [14:35 operator note](OPERATOR.md) arrived during this turn and applies to the next turn. It accepts turn 70 in order after `cadddc95` and closes all four items of the 14:09 review. It supersedes the earlier permission assumption. Correct the Pine grants before `10b175fe` ships. The five changes below await review.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Keep Pine history and restore choices with the original script](READY-C25-C39-history-owner.md) | `8bff19d72b79eef981cf749dfe208497158cc699` | 157/157 in 5 files |
+| [Isolate revision lists and comparisons between script readers](READY-C25-C39-comparison-owner.md) | `9d4dd101b960ceca9c2860c6e3f1dc1767f33b73` | 51/51 in 3 files |
+| [Keep a picked chart point with the original Settings dialog](READY-C25-C39-settings-pick.md) | `ce9582dbee6cb43332b55872154f82965fc04003` | 146/146 in 5 files |
+| [Respect explicit Pine script keys when source text matches](READY-C25-C39-explicit-script-key.md) | `3bf678a76b1e0d21cf5dc09a4b8f01caefa410d1` | 187/187 in 5 files |
+| [Retire pending editor actions when the Pine script changes](READY-C25-C39-editor-requests.md) | `ea07006dcc939812ef19bf8f548fd9eb0619cf47` | 205/205 in 5 files |
+
+### Turn 71 reverse proof
+
+- `8bff19d7` · At `19292ecf`, `script-editor-panel.component.spec.ts` failed 14 of 39 cases and `script-choice-dialog.component.spec.ts` failed 1 of 7 with an unhandled rejection. The first cancellation implementation passed its assertions but raised six RxJS EmptyErrors. Cancelled reads now complete cleanly. The final runs reported no unhandled errors.
+- `9d4dd101` · At `8bff19d7`, `revision-compare-pane.component.spec.ts` failed 5 of 12 cases. A delayed list issued a lookup against the next reader. A refused list, cached source, delayed detail and refused detail survived until render. The passing checks cover the gap between setting the new input and running change detection.
+- `ce9582db` · At `9d4dd101`, `chart-analysis-page.editor.spec.ts` failed 11 of 39 cases, `script-settings-dialog.component.spec.ts` failed 1 of 23 and `chart-host.component.spec.ts` failed 2 of 12. Three more page cases failed out of 42 with the first fix while the old bars remained visible during a symbol or interval change. The final 43 page cases also check a host displaying different candles.
+- `3bf678a7` · At `ce9582db`, `script-editor-panel.component.spec.ts` failed 6 of 46 cases. Four explicit keys borrowed a saved script, an editor copy inherited another id and a pending strategy load kept the prior text. The final checks verify no extra history lookup and no inferred update target for those four keys.
+- `ea07006d` · At `3bf678a7`, `script-editor-panel.component.spec.ts` failed 18 of 64 cases. These cover nine pending responses, seven decisions, a second save while the first completes and a pending compile. Passing cases preserve the new script’s text, draft and binding and prevent follow-up requests from a retired prompt.
+
+### Turn 71 checks
+
+**322/322** across 10 files, counting each at its latest tested revision. The increment counts overlap. The 5 unit files passed 204 cases and the 5 jsdom component files passed 118. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. Component files also used `--config vitest.components.config.mts`. Both app and spec `tsc --noEmit` checks passed before every code commit.
+
+| Spec | Runner | Passed |
+| --- | --- | ---: |
+| `src/app/features/chart-analysis/chart/chart-host.component.spec.ts` | jsdom component | 12 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | Unit | 43 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-page-sections.spec.ts` | Unit | 40 |
+| `src/app/features/chart-analysis/scripts/chart-script.service.spec.ts` | Unit | 79 |
+| `src/app/features/chart-analysis/scripts/diagnostics/revision-compare-pane.component.spec.ts` | jsdom component | 12 |
+| `src/app/features/chart-analysis/scripts/diagnostics/revision-compare.spec.ts` | Unit | 14 |
+| `src/app/features/chart-analysis/scripts/script-editor-panel.component.spec.ts` | jsdom component | 64 |
+| `src/app/features/chart-analysis/scripts/script-settings-dialog.component.spec.ts` | jsdom component | 23 |
+| `src/app/features/chart-analysis/scripts/script-settings.spec.ts` | Unit | 28 |
+| `src/app/features/scripting/shared/script-choice-dialog.component.spec.ts` | jsdom component | 7 |
+
+**Measurements** · Mocked cases observed zero restore requests from a retired prompt, zero detail lookups against the next reader from a late list and zero follow-up saves from an obsolete conflict choice. The next draft remained intact after late writes. A click or Escape never completed the replacement dialog. Exact price and UTC millisecond values reached the same input through a live rerun. Destroying an old picker left another tool’s active pick intact. These checks do not measure the browser network or rendered chart.
+
+**In progress and blocked** · The integrator owns the combined build, mocked browser journeys, network guard, keyboard checks, Linux comparisons, axe and timing measurements. No combined result for this candidate is recorded. Targets remain zero future data, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% external counts and history recovery, matching price, UTC and Pine hashes, and frame, placement and inspector p95 ≤20/3/100 ms. The last page size before the recovery menu was 21,492 bytes against 28 kB. No new size measurement. HEAP still has the earlier +617,716 bytes over 20 minutes against no monotonic growth. Operator review and completion authority remain open.
+
+**Combined run** · Retain [turn 70 checks](#turn-70-checks) and earlier filters. With the mocked engine, switch between two scripts with identical text during list, detail, confirmation, save and conflict handling. Include a return to the first script and an unlisted saved id. Check keyboard focus, the actual Settings template, sequential time and price inputs, a series switch with old candles visible, Escape and another tool picking after Settings closes. An explicit write already sent for the first script may still complete remotely. No retired prompt may start another write or alter a different script. Keep the strict network guard, paused-strip, held history, exposure, hidden hub and preview checks.
+
+
 ## Turn 70 · current candidate `83044ee0`
 
 **Done** · Seven increments through `83044ee0cf02bae1b625500f51195e38776f1b79` on `origin/wip/feat/chart-readability`. The first two cover C39 after `strategies.read` changes without a change of person. The [14:09 review](OPERATOR.md) then ran in the requested order of 4, 1, 2 and 3. The final change makes the page observe the chart service’s permission check while the Pine editor is closed. Everything is behind `chart-readability`. No flag defaults, order paths, price or timestamp calculations, Pine rendering, storage keys or styles changed.
