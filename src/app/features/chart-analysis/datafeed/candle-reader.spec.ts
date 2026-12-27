@@ -96,6 +96,21 @@ describe('C39 reader changes on cached charts', () => {
     );
   }
 
+  it('keeps the accepted leg prices with their bars when another build finishes before delivery', async () => {
+    const { feed, read, state } = fixture();
+    feed.selectReader(A);
+    const current = read();
+    state.a = 14;
+    state.b = 4;
+    const history = read();
+    const first = await current;
+    expect(first.bars[0].close).toBe(1.5);
+    expect(feed.syntheticBuildOf(ratio, '60')?.lastB).toBe(4);
+    expect(first.synthetic).toMatchObject({ lastA: 3, lastB: 2 });
+    expect(first.synthetic?.bars).toBe(first.bars);
+    expect((await history).synthetic).toMatchObject({ lastA: 14, lastB: 4 });
+  });
+
   it('does not satisfy a refused leg from another reader’s cache', async () => {
     const { feed, read, state } = fixture();
     feed.selectReader(A);
@@ -299,7 +314,7 @@ describe('C39 reader changes on cached charts', () => {
 
   it('keeps legacy cached reads and latest build when no reader is installed', async () => {
     const { feed, listCandles } = fixture();
-    await feed.getBars(ratio, '60', 0, t, 1);
+    expect(await feed.getBars(ratio, '60', 0, t, 1)).not.toHaveProperty('synthetic');
     await feed.getBars(ratio, '60', 0, t, 1);
     expect(listCandles).toHaveBeenCalledTimes(2);
     expect(feed.syntheticBuildOf(ratio, '60')?.lastB).toBe(2);

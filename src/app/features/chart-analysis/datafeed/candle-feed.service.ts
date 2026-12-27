@@ -58,6 +58,8 @@ export interface SessionBar extends Bar {
 
 export interface BarsResult {
   bars: Bar[];
+  /** Seed live legs from this response, even if another page has joined since. */
+  synthetic?: SyntheticBuild;
   /** True when the range holds no data AND none is expected further back. */
   noData: boolean;
 }
@@ -438,7 +440,11 @@ export class CandleFeedService {
     checkSelection(signal, selected);
     const build = syntheticBars(spec, a.bars, b.bars);
     this.syntheticBuilds.set(`${symbol.toUpperCase()}|${resolution}`, build);
-    return { bars: build.bars, noData: a.noData || b.noData };
+    return {
+      bars: build.bars,
+      noData: a.noData || b.noData,
+      ...(signal ? { synthetic: build } : {}),
+    };
   }
 
   /**
