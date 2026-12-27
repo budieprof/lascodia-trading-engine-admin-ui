@@ -4,8 +4,15 @@ import type { Bar } from '../../datafeed/candle-feed.service';
 import { sameSeries, type SeriesId } from '../../scripts/live-bar';
 import { PAGE_BARS } from './chart-page.config';
 
+/** Scroll-back can extend a replay, but live recovery must stay outside its cut. */
+export interface CandleRecovery {
+  scope: () => string | null;
+  live: () => boolean;
+}
+
 /** What the pager reads and writes on the chart page (accessors, so it can be built before the page's fields). */
 export interface ChartHistoryPagerDeps {
+  recovery?: CandleRecovery;
   symbol: () => string;
   resolution: () => string;
   bars: WritableSignal<Bar[]>;
@@ -19,6 +26,7 @@ export interface ChartHistoryPagerDeps {
       from: number,
       to: number,
       limit: number,
+      signal?: AbortSignal,
     ): Promise<{ bars: Bar[] }>;
   };
   replay: () => { shift(added: number): void };
@@ -32,6 +40,18 @@ export interface ChartHistoryPagerDeps {
  */
 export class ChartHistoryPager {
   constructor(private readonly deps: ChartHistoryPagerDeps) {}
+  private pending?: AbortController;
+
+  /** A replacement load takes ownership of the busy indicator and host acknowledgement. */
+  cancel(replaced: boolean): void {
+    if (!this.pending) return;
+    this.pending.abort();
+    this.pending = undefined;
+    if (!replaced) {
+      this.deps.loading.set(false);
+      this.deps.host()?.historyLoaded();
+    }
+  }
 
   /**
    * Scroll-back paging: fetch the window ENDING just before the oldest bar we hold
@@ -50,11 +70,16 @@ export class ChartHistoryPager {
     const series: SeriesId = { symbol: d.symbol(), resolution: d.resolution() };
     const held = d.bars();
     // Nothing to extend, a load under way, or the bars on screen are not this series' yet.
-    if (held.length === 0 || d.loading() || !sameSeries(d.barsFor(), series)) {
+    const scope = d.recovery?.scope();
+    if (scope === null || held.length === 0 || d.loading() || !sameSeries(d.barsFor(), series)) {
       d.host()?.historyLoaded();
       return;
     }
     const oldest = held[0].time;
+    const request = d.recovery ? new AbortController() : undefined;
+    this.pending = request;
+    const cancellation: [AbortSignal] | [] = request ? [request.signal] : [];
+    const current = () => !request || (request === this.pending && scope === d.recovery?.scope());
     d.loading.set(true);
     try {
       const { bars } = await d.feed.getBars(
@@ -63,9 +88,10 @@ export class ChartHistoryPager {
         0,
         oldest - 1,
         PAGE_BARS,
+        ...cancellation,
       );
       // After a switch made meanwhile these are another series' history: not prepended.
-      if (sameSeries(d.barsFor(), series)) {
+      if (current() && sameSeries(d.barsFor(), series)) {
         const older = bars.filter((b) => b.time < oldest);
         if (older.length === 0) {
           // Nothing before the oldest bar: the start of history. Stop asking at the left edge.
@@ -91,8 +117,11 @@ export class ChartHistoryPager {
       // The engine refused or could not be reached: the history stays as it is, and the next
       // scroll to the left edge asks again.
     } finally {
-      d.loading.set(false);
-      d.host()?.historyLoaded();
+      if (this.pending === request) {
+        this.pending = undefined;
+        d.loading.set(false);
+        d.host()?.historyLoaded();
+      }
     }
   }
 }

@@ -898,6 +898,12 @@ export class ChartAnalysisPageComponent {
    * lives in {@link ChartSessionStore}; the page reads it under the names it always had.
    */
   readonly session: ChartSessionStore = new ChartSessionStore({
+    recovery: this.readability
+      ? {
+          scope: () => this.recoveryScope(),
+          live: () => !this.replayActive(),
+        }
+      : undefined,
     feed: this.feed,
     host: () => this.host(),
     replay: () => this.replay,
@@ -3143,6 +3149,9 @@ export class ChartAnalysisPageComponent {
         // The account can change before the first candles arrive. Replace
         // only that pending load. An already loaded chart needs no new POST.
         if (this.candleRequests?.current && this.candleRequests.current !== scope) {
+          // A pending history page shares the busy bit, but only a pending
+          // main load needs to be reissued for the new selection.
+          untracked(() => this.session.cancelRecovery());
           if (untracked(this.loading)) {
             untracked(() => void this.reload());
             return;
@@ -3156,6 +3165,7 @@ export class ChartAnalysisPageComponent {
     });
     if (this.readability) {
       this.destroyRef.onDestroy(() => {
+        this.session.cancelRecovery(true);
         this.candleRequests?.dispose();
         this.candleAbort?.abort();
       });
@@ -4083,6 +4093,21 @@ export class ChartAnalysisPageComponent {
         this.host()?.historyLoaded();
       }
     }
+  }
+
+  private recoveryScope(): string | null {
+    const reader = this.readerIdentity();
+    const scope = this.candleScope();
+    return !this.destroyRef.destroyed &&
+      reader &&
+      reader === this.exportReader() &&
+      this.displayAuth.isAuthenticated() &&
+      this.displayAuth.hasPermission(Permission.MarketdataRead) &&
+      !this.candleRefusal() &&
+      !this.error() &&
+      this.candleRequests?.current === scope
+      ? scope
+      : null;
   }
 
   /** Scroll-back paging (CC-11, CC-14) — {@link ChartSessionStore.loadOlder}. */
