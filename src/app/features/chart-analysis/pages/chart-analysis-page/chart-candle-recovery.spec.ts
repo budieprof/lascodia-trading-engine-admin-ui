@@ -523,3 +523,59 @@ describe('C39 confirmed history after a gap', () => {
     ]);
   });
 });
+
+describe('C39 Focus recovery', () => {
+  it('restores the open H1 bar as forming and preserves its last recovered minute without a read', async () => {
+    const { store, feed } = setup();
+    store.historyStart.set('EURUSD|60');
+    feed.minuteBarsSince.mockResolvedValueOnce([
+      bar(4),
+      { ...bar(4), time: 5 * H - 60000 },
+      bar(5),
+    ]);
+    await store.syncFormingBars();
+    const held = store.bars();
+    const resume = store.holdForFocus();
+    store.symbol.set('USDJPY');
+    store.resumeHeld('USDJPY', '60', [bar(7)], null);
+    store.symbol.set('EURUSD');
+    resume();
+    expect(store.lastStoredBarTime).toBe(4 * H);
+    expect(store.bars()).toBe(held);
+    expect(store.historyComplete()).toBe(true);
+    expect(feed.getBars).not.toHaveBeenCalled();
+    expect(feed.minuteBarsSince).toHaveBeenCalledTimes(1);
+    store.applyPrice(1.31, 5 * H + 59999);
+    expect(store.bars()).toBe(held);
+    store.applyPrice(1.17, 5 * H + 60000);
+    expect(store.bars().at(-1)?.close).toBe(1.17);
+    await store.syncFormingBars();
+    expect(feed.minuteBarsSince.mock.calls.at(-1)?.[1]).toBe(4 * H + 1);
+  });
+
+  it('keeps the most recent print and its priority on a restored session bar', async () => {
+    const { store, feed, access } = sessionGrid();
+    store.applyPrice(1.146997, access.now);
+    const resume = store.holdForFocus();
+    store.resolution.set('15');
+    store.resumeHeld('EURUSD', '15', [bar(1)], null);
+    store.resolution.set('120');
+    resume();
+    expect(feed.sessionTail).not.toHaveBeenCalled();
+    store.applyPrice(1.18, access.now - 1);
+    expect(store.bars().at(-1)?.close).toBe(1.146997);
+    feed.sessionTail.mockResolvedValueOnce([period(2)]);
+    await store.syncFormingBars(true);
+    expect(store.bars().at(-1)?.close).toBe(1.146997);
+  });
+
+  it('does not resume held bars under an unrelated symbol or interval', () => {
+    const { store } = setup();
+    const resume = store.holdForFocus();
+    store.symbol.set('USDJPY');
+    const other = [bar(9)];
+    store.resumeHeld('USDJPY', '60', other, null);
+    resume();
+    expect(store.bars()).toBe(other);
+  });
+});

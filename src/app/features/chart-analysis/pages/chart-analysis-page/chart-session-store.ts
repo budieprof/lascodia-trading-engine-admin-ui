@@ -154,6 +154,27 @@ export class ChartSessionStore {
     this.barsFor.set({ symbol, resolution });
   }
 
+  /** The held array can end with a tick or a partial fold. Restore the
+   * corresponding recovery state along with it, without re-reading bars. */
+  holdForFocus(): () => void {
+    const symbol = this.symbol(),
+      resolution = this.resolution(),
+      bars = this.bars(),
+      start = this.historyStart();
+    const stored = this.lastStored,
+      through = this.minuteThrough,
+      tick = this.lastTickAt;
+    const ticked = this.ticksApplied !== this.tailMergedAt;
+    return () => {
+      if (!this.isCurrent(symbol, resolution)) return;
+      this.resumeHeld(symbol, resolution, bars, start);
+      this.lastStored = stored;
+      this.minuteThrough = through;
+      this.lastTickAt = tick;
+      if (ticked) this.tailMergedAt = this.ticksApplied - 1;
+    };
+  }
+
   /** Focus returns to already loaded bars. Resume the normal tick and minute updates without a history POST. */
   resumeHeld(symbol: string, resolution: TvResolution, bars: Bar[], start: string | null): void {
     this.beginLoad(symbol, resolution);
