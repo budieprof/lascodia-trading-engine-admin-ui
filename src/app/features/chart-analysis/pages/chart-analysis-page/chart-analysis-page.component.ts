@@ -4123,10 +4123,12 @@ export class ChartAnalysisPageComponent {
       this.syntheticNote.set(syn && build ? syntheticNotice(syn, build) : null);
       if (this.replayActive() && replayAnchor !== null)
         void this.timeNav.reanchorReplay(replayAnchor);
-      this.session.resetFormingState(bars, resolution);
+      if (ticket && synthetic?.waiting)
+        this.session.resetFormingState(bars, resolution, synthetic.waiting);
+      else this.session.resetFormingState(bars, resolution);
       // After the bars, so the calendar window matches what is on screen.
       this.loadEvents();
-      if (bars.length === 0) {
+      if (bars.length === 0 && !(ticket && synthetic?.waiting)) {
         // UD10: why there is nothing — "no data yet (no source enabled)" from the catalogue — never a blank chart.
         this.error.set(
           noDataMessage(symbol, this.resolutionLabel(resolution), this.catalogueRow(symbol)),

@@ -223,9 +223,13 @@ export class ChartSessionStore {
   }
 
   /** After {@link acceptBars} (and the page's own steps): the tick/forming-bar state follows the new bars. */
-  resetFormingState(bars: Bar[], resolution: TvResolution): void {
+  resetFormingState(bars: Bar[], resolution: TvResolution, waiting?: MissingLeg): void {
     this.tailMergedAt = this.ticksApplied;
-    this.lastStored = lastCompleteBarTime(bars, resolution);
+    this.missingLeg.set(waiting ?? null);
+    this.lastStored = lastCompleteBarTime(
+      waiting ? bars.filter((bar) => bar.time < waiting.time) : bars,
+      resolution,
+    );
     // The stored history ends at the last CLOSED bar; build the one still forming from real data
     // rather than from whatever tick happens to arrive first. (The session grid's came with it.)
     if (!isSessionResolution(resolution)) void this.syncFormingBars();
@@ -352,12 +356,14 @@ export class ChartSessionStore {
   ): Promise<void> {
     const resolution = this.resolution();
     const symbol = this.symbol();
-    const stored = this.lastStored;
+    const confirmed = this.lastStored;
+    const pending = this.missingLeg();
+    const stored = confirmed ?? (pending ? pending.time - 1 : null);
     // While a switch loads, the bars (and `lastStored`) are still the previous series'.
     const onScreen = () => sameSeries(this.barsFor(), { symbol, resolution });
     // 1m: ticks build every bar, so the minute resync has nothing to fold — but after a reconnect or a hidden tab
     // (`catchUp`, chart live v2) the minutes closed meanwhile are missing: they are read like any other timeframe's.
-    if (stored === null || this.bars().length === 0 || !onScreen()) return;
+    if (stored === null || (!pending && this.bars().length === 0) || !onScreen()) return;
 
     const feed = this.deps.feed;
     const tickBefore = this.lastTickAt;
@@ -367,7 +373,7 @@ export class ChartSessionStore {
       if (
         !result ||
         !current() ||
-        stored !== this.lastStored ||
+        confirmed !== this.lastStored ||
         !this.isCurrent(symbol, resolution) ||
         !onScreen()
       )

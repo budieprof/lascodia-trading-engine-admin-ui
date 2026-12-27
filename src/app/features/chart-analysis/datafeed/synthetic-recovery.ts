@@ -1,4 +1,4 @@
-import { syntheticBars, type SyntheticSpec } from '../compare/synthetic';
+import { syntheticBars, type SyntheticBuild, type SyntheticSpec } from '../compare/synthetic';
 import { bucketStartFor, foldBars, type BarGrid } from './aggregate';
 import type { Bar, CandleFeedService, SessionBar } from './candle-feed.service';
 import type { TvResolution } from './resolution';
@@ -10,7 +10,7 @@ export type LegCoverage = readonly [number, number];
 
 export interface RecoveredLegs {
   coverage: LegCoverage;
-  prices: readonly [number, number];
+  prices: readonly [number | null, number | null];
   /** Explicitly invalid ratios, distinct from missing market data. */
   omitted: ReadonlySet<number>;
 }
@@ -58,6 +58,45 @@ type MinuteFeed = Pick<CandleFeedService, 'minuteBarsSince' | 'gridOf' | 'sessio
 export interface MissingLeg {
   symbol: string;
   time: number;
+}
+
+/** A flat carry is safe only inside the other leg's own bar, or when
+ * that exchange was shut. A skipped row is neither a price nor a bad
+ * divisor. Keep the first gap so a later joined row cannot seal it. */
+export function checkedSyntheticBars(
+  feed: Pick<MinuteFeed, 'gridOf' | 'sessionOf'>,
+  spec: SyntheticSpec,
+  resolution: TvResolution,
+  a: readonly Bar[],
+  b: readonly Bar[],
+  onDrop?: (time: number) => void,
+): SyntheticBuild {
+  const legs = [spec.a, spec.b].map((symbol) => {
+    const grid = feed.gridOf(symbol);
+    const session = feed.sessionOf(symbol);
+    const calendar =
+      grid.kind === 'session' ? grid.calendar : session ? new TradingCalendar(session) : null;
+    return { symbol, grid, calendar };
+  });
+  let waiting: MissingLeg | undefined;
+  if (!a.length && b.length) waiting = { symbol: spec.a, time: b[0].time };
+  if (!b.length && a.length) waiting = { symbol: spec.b, time: a[0].time };
+  const behind = [false, false];
+  const build = syntheticBars(spec, a, b, onDrop, (row) => {
+    const i = row.carried[0] ? 0 : row.carried[1] ? 1 : -1;
+    if (i < 0) return true;
+    const { symbol, grid, calendar } = legs[i];
+    const previous = row.legs[i];
+    if (previous.time === bucketStartFor(resolution, row.time, grid)) return true;
+    if (calendar && !calendar.periodAt(row.time)) return true;
+    waiting ??= { symbol, time: row.time };
+    if (previous === (i === 0 ? a : b).at(-1)) behind[i] = true;
+    return false;
+  });
+  if (waiting) build.waiting = waiting;
+  if (behind[0]) build.lastA = null;
+  if (behind[1]) build.lastB = null;
+  return build;
 }
 
 /** A synthetic opens at the union of the two markets' bar opens. Use
@@ -154,7 +193,10 @@ export async function syntheticMinuteTail(
     omitted,
     folded,
     coverage: [left.through, right.through],
-    prices: [left.bars[left.bars.length - 1].close, right.bars[right.bars.length - 1].close],
+    prices: [
+      missing.get(right.bars.at(-1)!.time) === left.symbol ? null : left.bars.at(-1)!.close,
+      missing.get(left.bars.at(-1)!.time) === right.symbol ? null : right.bars.at(-1)!.close,
+    ],
     open,
   };
 }

@@ -1,6 +1,7 @@
 import { Injectable, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom, fromEvent, takeUntil, type Observable } from 'rxjs';
 import { candleDenial } from './candle-access';
+import { checkedSyntheticBars } from './synthetic-recovery';
 import { MarketDataService } from '@core/services/market-data.service';
 import { ScriptingService } from '@core/services/scripting.service';
 import type { CandleDto } from '@core/api/api.types';
@@ -478,13 +479,8 @@ export class CandleFeedService {
     // calendar behind each leg, even at M1 where a missing minute is
     // ambiguous without it. Session bars already supply it. Neither a
     // history page nor a resync should trigger new metadata reads.
-    if (
-      signal &&
-      current &&
-      fromMs === 0 &&
-      toMs >= Date.now() - LIVE_EDGE_MS &&
-      !isSessionResolution(resolution)
-    ) {
+    const live = signal && current && fromMs === 0 && toMs >= Date.now() - LIVE_EDGE_MS;
+    if (live && !isSessionResolution(resolution)) {
       await Promise.all(
         [spec.a, spec.b].map((leg) => this.learnSession(leg, signal, selected, true)),
       );
@@ -495,7 +491,10 @@ export class CandleFeedService {
       this.getBars(spec.b, resolution, fromMs, toMs, countBack, signal, ...guard),
     ]);
     checkSelection(signal, selected);
-    const build = syntheticBars(spec, a.bars, b.bars);
+    const build =
+      live && !isSessionResolution(resolution)
+        ? checkedSyntheticBars(this, spec, resolution, a.bars, b.bars)
+        : syntheticBars(spec, a.bars, b.bars);
     this.syntheticBuilds.set(`${symbol.toUpperCase()}|${resolution}`, build);
     return {
       bars: build.bars,

@@ -93,6 +93,8 @@ export function asOfJoin<T extends { time: number }>(
 /** What a synthetic series is built from, for the chart's notice. */
 export interface SyntheticBuild {
   bars: Bar[];
+  /** Earliest open bucket still awaiting a price on the guarded live chart. */
+  waiting?: { symbol: string; time: number };
   /** Rows where each leg had no bar of its own and held its last close. */
   carriedA: number;
   carriedB: number;
@@ -120,6 +122,7 @@ export function syntheticBars(
   a: readonly Bar[],
   b: readonly Bar[],
   onDrop?: (time: number) => void,
+  include?: (row: AsOfRow<Bar>) => boolean,
 ): SyntheticBuild {
   const rows = asOfJoin([a, b]);
   const bars: Bar[] = [];
@@ -127,6 +130,7 @@ export function syntheticBars(
   let carriedB = 0;
   let dropped = 0;
   for (const r of rows) {
+    if (include && !include(r)) continue;
     const [oa, ha, la, ca] = legPrices(r.legs[0], r.carried[0]);
     const [ob, hb, lb, cb] = legPrices(r.legs[1], r.carried[1]);
     const open = combine(spec, oa, ob);
@@ -230,7 +234,7 @@ export class SyntheticTicks {
   }
 
   /** A leg's new price → the synthetic's price (null while the other leg is unknown, or a zero divisor). */
-  price(symbol: string, price: number): number | null {
+  price(symbol: string, price: number | null): number | null {
     const s = this.spec;
     if (!s) return null;
     const sym = symbol.toUpperCase();

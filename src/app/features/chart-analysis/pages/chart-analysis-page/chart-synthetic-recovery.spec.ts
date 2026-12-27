@@ -236,6 +236,92 @@ function stored(symbol = spread, resolution = '60', readable = true) {
   return { ...state, a, b, reply };
 }
 
+describe('C39 first synthetic load', () => {
+  it.each(['1', '60'])(
+    'keeps the first %s load provisional until the open leg arrives on the timer',
+    async (resolution) => {
+      const step = resolution === '1' ? M : H;
+      const at = T + 2 * H;
+      vi.setSystemTime(at + step + 3000);
+      const { feed, store, a, b } = stored(ratio, resolution);
+      a.splice(0, a.length, bar(at - step, 10), bar(at, 16));
+      b.splice(0, b.length, bar(at - step, 2));
+      const first = await feed.getBars(
+        ratio,
+        resolution,
+        0,
+        Date.now(),
+        1500,
+        new AbortController().signal,
+        () => true,
+      );
+      store.acceptBars(ratio, resolution, first.bars);
+      store.resetFormingState(first.bars, resolution, first.synthetic?.waiting);
+      await store.syncFormingBars();
+      expect.soft(store.bars()).toEqual([bar(at - step, 5)]);
+      expect.soft(store.waitingForLeg()).toContain('GBPUSD');
+      expect.soft(store.lastStoredBarTime).toBe(at - step);
+      expect.soft(first.synthetic?.lastB).toBeNull();
+      expect.soft(first.synthetic?.carriedB).toBe(0);
+      vi.setSystemTime(at + step + 5000);
+      if (step > M) a.push(bar(at + step - M, 16));
+      b.push(bar(at + step - M, 4));
+      await store.syncFormingBars();
+      expect(store.bars().at(-1)).toEqual(bar(at, 4));
+      expect(store.waitingForLeg()).toBeNull();
+      expect(store.lastStoredBarTime).toBe(at);
+    },
+  );
+  it('recovers even when no pair was available on the first M1 load', async () => {
+    const { feed, store, a, b } = stored(ratio, '1');
+    a.splice(0, a.length, bar(T, 12));
+    b.splice(0);
+    const first = await feed.getBars(
+      ratio,
+      '1',
+      0,
+      Date.now(),
+      1500,
+      new AbortController().signal,
+      () => true,
+    );
+    store.acceptBars(ratio, '1', first.bars);
+    store.resetFormingState(first.bars, '1', first.synthetic?.waiting);
+    await store.syncFormingBars();
+    expect(store.bars()).toEqual([]);
+    expect(store.waitingForLeg()).toContain('GBPUSD');
+    b.push(bar(T, 4));
+    await store.syncFormingBars();
+    expect(store.bars()).toEqual([bar(T, 3)]);
+    expect(store.waitingForLeg()).toBeNull();
+  });
+  it('keeps a known closure final and leaves the unguarded join alone', async () => {
+    for (const readable of [true, false]) {
+      const { feed, chartBars, a, b } = stored(ratio, '1', readable);
+      a.splice(0, a.length, bar(T, 10), bar(T + M, 12));
+      b.splice(0, b.length, bar(T, 2));
+      chartBars.mockImplementation((r) =>
+        of({
+          ...answer(r.symbol, []),
+          session: r.symbol === 'GBPUSD' ? '0700-0801:23456' : '24x7',
+        }),
+      );
+      const first = await feed.getBars(
+        ratio,
+        '1',
+        0,
+        Date.now(),
+        1500,
+        readable ? new AbortController().signal : undefined,
+        readable ? () => true : undefined,
+      );
+      expect(first.bars).toEqual([bar(T, 5), bar(T + M, 6)]);
+      expect(first.synthetic?.waiting).toBeUndefined();
+      expect(chartBars).toHaveBeenCalledTimes(readable ? 2 : 0);
+    }
+  });
+});
+
 describe('C39 synthetic minute recovery', () => {
   it('retries when the missing leg returned no M1 rows at all', async () => {
     const { store, a, b } = stored(ratio, '1');

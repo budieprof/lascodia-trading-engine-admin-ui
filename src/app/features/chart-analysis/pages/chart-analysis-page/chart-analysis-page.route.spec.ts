@@ -273,6 +273,23 @@ describe('C26 main candle selection', () => {
   }
   const bars = [{ time: 1000, open: 1, high: 3, low: 1, close: 2, volume: 1 }];
 
+  it('shows the pending leg instead of a no-data error when the first join is empty', async () => {
+    const { p, pending } = controlled();
+    p.symbol.set('RATIO(EURUSD,GBPUSD)');
+    p.resolution.set('1');
+    const timer = vi.spyOn(p.session, 'syncFormingBars').mockResolvedValue();
+    const waiting = { symbol: 'GBPUSD', time: Date.UTC(2026, 8, 18, 10) };
+    const main = p.reload();
+    pending[0].resolve({
+      bars: [],
+      synthetic: { bars: [], lastA: 4, lastB: null, carriedA: 0, carriedB: 0, dropped: 0, waiting },
+    });
+    await main;
+    expect(p.session.waitingForLeg()).toContain('GBPUSD · 2026-09-18 10:00 UTC');
+    expect(p.session.error()).toBeNull();
+    expect(timer).toHaveBeenCalledOnce();
+  });
+
   it('seeds the first live ratio from the accepted answer even after a different history join', async () => {
     const { p, feed, pending } = controlled();
     p.symbol.set('RATIO(EURUSD,GBPUSD)');
