@@ -828,6 +828,116 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
   });
 });
 
+describe('C24 linked Pine through the page effect', () => {
+  afterEach(() => TestBed.resetTestingModule());
+  function splitScripts(replaying = true, readable = true) {
+    ensureTestBed();
+    const { p, answers, runOnChart } = page();
+    const mine = item('panel-only');
+    const reader = signal<string | null>('reader');
+    const panels = signal([
+      {
+        id: 'p',
+        symbol: 'GBPUSD',
+        resolution: '60',
+        bars: [{ time: 1000 }],
+        load: { kind: 'ready' },
+        scripts: [{ item: mine, values: { len: 5 }, result: null, error: null, ranTo: null }],
+      },
+    ]);
+    const replies: Subject<ChartScriptResult>[] = [];
+    answers.set(mine.key, [
+      () => {
+        const reply = new Subject<ChartScriptResult>();
+        replies.push(reply);
+        return reply;
+      },
+    ]);
+    p.replayActive.set(replaying);
+    Object.assign(p, {
+      readability: readable,
+      replayLimited: () => readable && p.replayActive(),
+      split: { currentReader: reader },
+      comparePanels: panels,
+    });
+    const linked = new ChartLinkedCharts({
+      comparePanels: panels,
+      readScope: readable ? reader : undefined,
+      replayActive: readable ? p.replayActive : undefined,
+      chartScripts: p.chartScripts,
+      destroyRef: p.destroyRef,
+      scriptRuns: p.scriptRuns,
+    } as never);
+    p.linked = linked;
+    TestBed.runInInjectionContext(() => p.watchPanelScripts());
+    TestBed.tick();
+    const script = () => panels()[0].scripts[0];
+    const advance = () =>
+      panels.update((list) =>
+        list.map((panel) => ({ ...panel, bars: [...panel.bars, { time: 2000 }] })),
+      );
+    return { p, linked, reader, replies, runOnChart, mine, script, advance };
+  }
+
+  it.each(['loaded', 'changed source', 'removed', 'lost reader'])(
+    'defers a live linked script during replay (%s)',
+    (state) => {
+      const { p, linked, reader, replies, runOnChart, mine, script, advance } = splitScripts();
+      expect.soft(runOnChart).not.toHaveBeenCalled();
+      advance();
+      if (state === 'changed source')
+        linked.rerunChangedScript(mine.key, (it) => ({ ...it, pineSource: 'new' }));
+      if (state === 'removed') linked.removePanelScript('p', mine.key);
+      if (state === 'lost reader') reader.set(null);
+      TestBed.tick();
+      expect.soft(runOnChart).not.toHaveBeenCalled();
+      p.replayActive.set(false);
+      TestBed.tick();
+      if (state === 'removed' || state === 'lost reader') {
+        expect(runOnChart).not.toHaveBeenCalled();
+        return;
+      }
+      expect(runOnChart).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          pineSource: state === 'changed source' ? 'new' : mine.pineSource,
+        }),
+        'GBPUSD',
+        '60',
+        { len: 5 },
+        1500,
+        { chartType: 'standard' },
+      );
+      replies[0].next(ok(mine));
+      TestBed.tick();
+      expect(script().ranTo).toBe(2000);
+      expect(runOnChart).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(['before', 'after'])('retires a live linked answer %s the replay effect runs', (when) => {
+    const { p, replies, runOnChart, mine, script } = splitScripts(false);
+    expect(replies[0].observed).toBe(true);
+    p.replayActive.set(true);
+    if (when === 'after') TestBed.tick();
+    replies[0].next(ok(mine, ' late'));
+    TestBed.tick();
+    expect.soft(replies[0].observed).toBe(false);
+    expect.soft(script()).toMatchObject({ result: null, ranTo: null });
+    p.replayActive.set(false);
+    TestBed.tick();
+    expect(runOnChart).toHaveBeenCalledTimes(2);
+    const current = ok(mine);
+    replies[1].next(current);
+    expect(script().result).toBe(current);
+  });
+  it('preserves the linked live run during flag-off replay', () => {
+    const { runOnChart, replies, mine, script } = splitScripts(true, false);
+    expect(runOnChart).toHaveBeenCalledOnce();
+    replies[0].next(ok(mine));
+    expect(script().ranTo).toBe(1000);
+  });
+});
+
 describe('C24 page effects when no replay candle has closed', () => {
   const at = (hour: number, minute = 0) => Date.UTC(2026, 8, 18, hour, minute);
   const candle = (time: number) => ({ time, open: 1, low: 1, high: 1, close: 1, volume: 1 });

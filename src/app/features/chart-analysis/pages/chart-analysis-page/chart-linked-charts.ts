@@ -50,6 +50,8 @@ type LinkedHost = Pick<ChartHostComponent, 'syncCrosshair' | 'syncRange' | 'clea
 export interface ChartLinkedChartsDeps {
   /** Absent with readability off. Null when the panel candles are no longer authorised. */
   readScope?: () => string | null;
+  /** An independent panel run has no replay end. Pause it while the chart is rewound. */
+  replayActive?: () => boolean;
   /** The split view's other charts (the split controller's `panels`). */
   visiblePanels?: () => readonly ComparePanel[];
   comparePanels: WritableSignal<ComparePanel[]>;
@@ -510,6 +512,10 @@ export class ChartLinkedCharts {
     }
   >();
 
+  pausePanelRuns(): void {
+    for (const run of this.panelRuns.values()) run.subscription.unsubscribe();
+  }
+
   retirePanel(id: string): void {
     if (this.deps.readScope) {
       // The host itself can survive a retry or an A → B → A switch.
@@ -543,6 +549,8 @@ export class ChartLinkedCharts {
    */
   runPanelScript(id: string, key: string): void {
     const d = this.deps;
+    // A saved source can trigger a direct rerun between page effects.
+    if (d.replayActive?.()) return;
     const panel = d.comparePanels().find((p) => p.id === id);
     const script = panel?.scripts.find((s) => s.item.key === key);
     const last = panel?.bars.at(-1);
@@ -563,6 +571,7 @@ export class ChartLinkedCharts {
     this.panelRuns.set(flight, { id, script, reader, subscription });
     const { symbol, resolution } = panel;
     const land = (patch: Partial<PanelScript>): void => {
+      if (d.replayActive?.()) return;
       if (d.readScope) {
         const active = d.comparePanels().find((p) => p.id === id);
         if (

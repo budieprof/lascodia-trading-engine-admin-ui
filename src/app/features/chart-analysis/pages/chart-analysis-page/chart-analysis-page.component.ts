@@ -3404,31 +3404,7 @@ export class ChartAnalysisPageComponent {
       if (!this.returningFocus) untracked(() => this.loadFundamentals(items, symbol));
     });
 
-    // The other charts' scripts (CC-I5) run when their chart has bars and again at each new bar — not per tick —
-    // unless the main chart's identical run covers them.
-    effect(() => {
-      const panels = this.comparePanels();
-      const main = this.scriptRuns();
-      if (this.returningFocus) return;
-      untracked(() => {
-        for (const p of panels) {
-          const last = p.bars.at(-1)?.time;
-          if (last === undefined) continue;
-          for (const s of p.scripts)
-            if (
-              s.ranTo !== last &&
-              !sharedRun(
-                main,
-                s,
-                p.symbol,
-                p.resolution,
-                this.readability ? this.split.currentReader() : undefined,
-              )
-            )
-              this.linked.runPanelScript(p.id, s.item.key);
-        }
-      });
-    });
+    this.watchPanelScripts();
 
     // Compare studies need the other symbol's bars on the same resolution.
     effect(() => {
@@ -3972,6 +3948,40 @@ export class ChartAnalysisPageComponent {
       return;
     }
     this.secondaryRecovery?.interrupt(this.secondarySeries());
+  }
+
+  private watchPanelScripts(): void {
+    // The other charts' scripts (CC-I5) run when their chart has bars and again at each new bar — not per tick —
+    // unless the main chart's identical run covers them.
+    effect(() => {
+      // Panel-only runs always read up to live. On exit, recheck the
+      // current panels and sources once, including changes during replay.
+      if (this.readability && this.replayActive()) {
+        untracked(() => this.linked.pausePanelRuns());
+        return;
+      }
+      const panels = this.comparePanels();
+      const main = this.scriptRuns();
+      if (this.returningFocus) return;
+      untracked(() => {
+        for (const p of panels) {
+          const last = p.bars.at(-1)?.time;
+          if (last === undefined) continue;
+          for (const s of p.scripts)
+            if (
+              s.ranTo !== last &&
+              !sharedRun(
+                main,
+                s,
+                p.symbol,
+                p.resolution,
+                this.readability ? this.split.currentReader() : undefined,
+              )
+            )
+              this.linked.runPanelScript(p.id, s.item.key);
+        }
+      });
+    });
   }
 
   private watchScriptSeries(): void {
@@ -5719,6 +5729,7 @@ export class ChartAnalysisPageComponent {
   /** b10-ui: link groups + sync, and each other chart's studies / scripts ({@link ChartLinkedCharts}); the template reads `linked`. */
   readonly linked = new ChartLinkedCharts({
     readScope: this.readability ? () => this.split.currentReader() : undefined,
+    replayActive: this.readability ? this.replayActive : undefined,
     // P1-LINK (C14): gap words need the main bars; only behind chart-readability.
     mainBars: this.readability ? this.observedBars : undefined,
     visiblePanels: this.readability ? this.visiblePanels : undefined,
