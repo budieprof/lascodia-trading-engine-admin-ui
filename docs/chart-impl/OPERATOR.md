@@ -761,3 +761,29 @@ Independent review, by reading; no builds or tests were run for it. **Accepted f
     - Tests: both cases, with no second request. A change of person or organisation still shows nothing.
 
 Order: 8, 9, 10, 11, 12, then the next chart item of the plan. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item, new commits only.
+
+## Review of turn 73 (27 December 2026)
+
+Independent review, by reading; no builds or tests were run for it. **Accepted for the next-release list:** `5ea5c64c`, `29947306` (only together with `eae20607`), `eae20607`, `f73c9e8e`, `2c23ca54`, `5db54c32`, `41642f78`. Items 8 and 12 are closed. Items 9, 10 and 11 are partly fixed. `c64a50c5` and `72fcc499` do not ship before items 13 to 15 below, and `cc795f0b` and `41642f78` not before item 16. `3bf678a7`, `ea07006d`, `e08575b5`, and `10b175fe` with `b1ba3bc3`, wait for items 13 to 15 too.
+
+Line numbers are at `ec8fc6f0`.
+
+13. **Older text of a saved script can still replace a newer version without a question.** (`scripts/script-editor-panel.component.ts:806`, used at `:703`, `:821`, `:924`; `:1431`)
+    - **How it goes wrong, 1:** `atCopyRevision` protects only `editor:` keys. If "My scripts" fails to load, a layout restores `mine:7` from its own older text. Save then reads the newest version, takes its revision and overwrites it with the older text. The same happens at `:703` when the list arrives late.
+    - **How it goes wrong, 2:** `restoreLocalDraft` ignores the draft's `baseRevision`. A draft started on r1 and restored after another device saved r2 is saved over r2.
+    - **What the fix must do:** a revision may be used only for text that was edited from it. For `mine:` keys, when the loaded text differs from the saved source, treat the revision as unknown and compare before saving. A restored draft saves against its own `baseRevision`; if that is missing and the text differs, compare. Equal text saves without a question.
+    - Tests: list failed and list late, each with `mine:7` and a newer saved version; a restored draft with an older base, with no base, and with the current base. No silent overwrite in any of them.
+14. **A save that succeeded is reported as failed when `access.operator` is lost before the answer.** (`scripts/chart-script.service.ts:668`)
+    - **How it goes wrong:** item 12 corrected this for `restore` only. `saveScript` still checks the write right on the answer, so the reader sees "Changing My scripts needs access.operator." although the engine saved. The new id or revision is dropped. After a first save, the next Save can create a second script. The fault is older than this turn.
+    - **What the fix must do:** as for `restore`, check the write right before sending and only the original viewer on the answer. Report the real result and keep the id and revision. Send nothing again.
+    - Tests: first save and next version, success and refusal, each with the operator right lost while the request is out; then the right returns and Save gives the next version, no create. A change of person or organisation shows nothing.
+15. **Two dead ends when Save first has to read the known script.** (`scripts/script-editor-panel.component.ts:898-917`)
+    - **Switching:** if another script is opened while that read is running, Save stops at `:900` or `:916` without a word. Name the first script, say that it was not saved, and keep its draft.
+    - **Another operator's shared script:** `:917` only says that the original cannot be updated. With the list loaded, the same Save makes the reader's own copy. Offer that here too, after a question.
+    - Tests: switch before the answer, for success and refusal, with one notice and no write; a shared script offers a copy, and declining creates nothing.
+16. **After one failed read, a paused script never resumes on Reload.** (`pages/chart-analysis-page/chart-analysis-page.component.ts:4904`, `:4917`)
+    - **How it goes wrong:** when the read fails, `failed` leaves its entry in `permissionReads`. The page says "Reload to retry", but Reload reaches `resumeSavedScript`, finds the entry at `:4904` and returns. The same entry stays behind when the read fails during a candle outage, because `failed` returns at `:4918`. Then the page keeps saying "reading the saved script" and nothing is being read.
+    - **What the fix must do:** remove the entry on every ending of the read. One Reload, or the return of candle access, starts exactly one new read. No automatic retry loop. Say it in words of its own when the script was deleted or is no longer shared.
+    - Tests: failed read, then Reload with success: one more read and one run with the new source. Failure while candles are away, then candles return: the same. Deleted script: its own message, no run and no loop.
+
+Order: 13, 14, 15, 16, then the next chart item of the plan. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item, new commits only.
