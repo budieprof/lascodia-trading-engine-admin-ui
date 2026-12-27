@@ -453,6 +453,24 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     };
     return { p, panels, panel, reader, read, send, requests, runOnChart };
   }
+  it.each(['initial load', 'retry'])(
+    'applies the saved script when a panel finishes its %s before the source arrives',
+    (reason) => {
+      const { panels, read, send, runOnChart } = refresh();
+      const copy = panels()[0];
+      if (reason === 'retry') panels.set([{ ...copy, bars: [], load: { kind: 'error' } }]);
+      panels.set([{ ...copy, bars: [], load: { kind: 'loading' } }]);
+      read();
+      panels.update((rows) =>
+        rows.map((p) => ({ ...p, bars: [{ time: 6789 }], load: { kind: 'ready' } })),
+      );
+      send(0, '// saved while loading');
+      const script = panels()[0].scripts[0];
+      expect(script.item.pineSource).toBe('// saved while loading');
+      expect(script.values).toBe(copy.scripts[0].values);
+      expect(runOnChart).toHaveBeenCalledTimes(2);
+    },
+  );
   it('retires an older source lookup so it cannot undo a newer saved script on either pane', () => {
     const { p, panels, read, send, requests, runOnChart } = refresh();
     read();
