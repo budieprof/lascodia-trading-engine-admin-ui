@@ -650,6 +650,7 @@
 
     <!-- On-chart data: volume, trades, events, analysis overlays -->
     <app-chart-overlays-menu
+      [pickerStyles]="toolbar.pickerStyles()"
       [strategyPicker]="pickerData()"
       [fadeScripts]="readability ? scriptResults() : []"
       (strategyLookedUp)="strategiesOnChart?.accept($event)"
