@@ -1423,6 +1423,30 @@ describe('Pine history extensions on the chart page', () => {
     },
   );
 
+  it('extends a late first result even if another script refused the same history size', () => {
+    const { p, answers, runOnChart } = history([onChart(m)]);
+    const added = item('first');
+    const first = new Subject<ChartScriptResult>();
+    answers.set(added.key, [() => first, () => of(ok(added))]);
+    answers.set(m.key, [() => of(runtimeError(m))]);
+    p.runScript(added, { len: 3 }, true);
+    prepend(p, 2100);
+    vi.advanceTimersByTime(3000);
+    TestBed.tick();
+    expect(p.scriptFailures().has(m.key)).toBe(true);
+    expect(first.observed).toBe(true);
+    expect(runOnChart.mock.calls.map(([it]) => it.key)).toEqual([added.key, m.key]);
+    first.next(ok(added));
+    TestBed.tick();
+    vi.advanceTimersByTime(3000);
+    TestBed.tick();
+    expect(runOnChart.mock.calls.map(([it]) => it.key)).toEqual([added.key, m.key, added.key]);
+    expect(p.scriptFailures().has(m.key)).toBe(true);
+    expect(p.scriptRuns().find((r: ChartScriptRun) => r.item.key === added.key).requestedBars).toBe(
+      2100,
+    );
+  });
+
   it('extends once during continuous last-bar updates without extending on a display edit', () => {
     const { p, runOnChart } = history([onChart(m)]);
     prepend(p, 1800);
@@ -1499,6 +1523,98 @@ describe('C24 page effects when no replay candle has closed', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   describe.each(['symbol', 'interval'])('%s switch', (change) => {
+    it.each(['answer', 'busy', 'refused extension', 'flag off'])(
+      'extends a first script while a separate input run waits (%s)',
+      async (stage) => {
+        const { p, replay, runOnChart, answers, late } = await beforeClose();
+        p.diagnostics = true;
+        const interval = change === 'interval';
+        if (interval) p.resolution.set('15');
+        else p.symbol.set('USDJPY');
+        TestBed.tick();
+        await replay.tick!.seek(at(11));
+        TestBed.tick();
+        vi.advanceTimersByTime(5000);
+        expect(late.observed).toBe(false);
+        expect(runOnChart).not.toHaveBeenCalled();
+        const length = (interval ? 15 : 60) * 60_000;
+        const end = at(11);
+        const selected = [candle(end - length), candle(end)];
+        p.bars.set(selected);
+        p.barsFor.set({ symbol: p.symbol(), resolution: p.resolution() });
+        replay.reanchorTick(end);
+        TestBed.tick();
+        expect(runOnChart).toHaveBeenCalledTimes(2);
+        expect(p.pendingScripts().size).toBe(0);
+        p.readability = stage !== 'flag off';
+        TestBed.runInInjectionContext(() => p.watchScriptHistory());
+        TestBed.tick();
+        const slow = new Subject<ChartScriptResult>();
+        answers.set(existing.key, [
+          ...(stage === 'busy' ? [() => busy(2000)] : []),
+          () => slow,
+          () => of(ok(existing)),
+        ]);
+        if (stage === 'refused extension')
+          answers.set(pending.key, [() => of(runtimeError(pending))]);
+        new ScriptSettings<ChartScriptRun>(p.scriptRuns, {
+          run: (it, values) => p.runScript(it, values, true),
+          storedInputs: vi.fn(),
+          saveDefault: vi.fn(),
+          notify: vi.fn(),
+        }).apply(existing.key, { len: 14 });
+        runOnChart.mockClear();
+        const older = Array.from({ length: 1700 }, (_, i) => candle(end - (1701 - i) * length));
+        p.bars.set([...older, ...selected]);
+        replay.shift(older.length);
+        TestBed.tick();
+        vi.advanceTimersByTime(599);
+        expect(runOnChart).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        TestBed.tick();
+        if (stage === 'flag off') {
+          expect(runOnChart).not.toHaveBeenCalled();
+          p.abortAllRuns('done');
+          return;
+        }
+        expect(runOnChart).toHaveBeenCalledExactlyOnceWith(
+          pending,
+          p.symbol(),
+          p.resolution(),
+          { len: 3 },
+          1702,
+          expect.objectContaining({ toMs: end }),
+        );
+        vi.advanceTimersByTime(5000);
+        TestBed.tick();
+        expect(slow.observed).toBe(true);
+        const before = p.scriptRuns().find((r: ChartScriptRun) => r.item.key === existing.key);
+        expect(before.landedInputs).toEqual({ len: 7 });
+        expect(before.values).toEqual({ len: 14 });
+        slow.next(ok(existing));
+        TestBed.tick();
+        vi.advanceTimersByTime(5000);
+        TestBed.tick();
+        expect(runOnChart.mock.calls.filter(([it]) => it.key === pending.key)).toHaveLength(1);
+        expect(p.scriptFailures().has(pending.key)).toBe(stage === 'refused extension');
+        expect(runOnChart).toHaveBeenLastCalledWith(
+          existing,
+          p.symbol(),
+          p.resolution(),
+          { len: 14 },
+          1702,
+          expect.objectContaining({ toMs: end }),
+        );
+        expect(
+          p.scriptRuns().find((r: ChartScriptRun) => r.item.key === existing.key),
+        ).toMatchObject({
+          landedInputs: { len: 14 },
+          requestedBars: 1702,
+          until: end - length,
+        });
+      },
+    );
+
     it.each(['on arrival', 'on first close', 'on exit'])(
       'resumes each stopped script once %s',
       async (when) => {

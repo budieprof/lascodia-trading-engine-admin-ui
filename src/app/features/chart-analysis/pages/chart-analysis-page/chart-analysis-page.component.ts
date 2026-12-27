@@ -3973,12 +3973,29 @@ export class ChartAnalysisPageComponent {
         const chart = { symbol: this.symbol(), resolution: this.resolution() };
         if (!sameSeries(this.barsFor(), chart)) return null;
         const want = Math.min(this.bars().length, MAX_SCRIPT_BARS);
-        return this.scriptRuns().some((r) => sameSeries(r, chart) && r.requestedBars < want)
-          ? { ...chart, want }
-          : null;
+        // A second script may land after the first has failed to
+        // extend. Only the keys needing history matter, not their order.
+        let keys: Set<string> | undefined;
+        for (const r of this.scriptRuns()) {
+          if (r.requestedBars < want && sameSeries(r, chart)) (keys ??= new Set()).add(r.item.key);
+        }
+        return keys ? { ...chart, want, keys } : null;
       },
-      { equal: (a, b) => a === b || (!!a && !!b && sameSeries(a, b) && a.want === b.want) },
+      {
+        equal: (a, b) =>
+          a === b ||
+          (!!a &&
+            !!b &&
+            sameSeries(a, b) &&
+            a.want === b.want &&
+            a.keys.size === b.keys.size &&
+            [...a.keys].every((key) => b.keys.has(key))),
+      },
     );
+    // Each key gets one extension for this history size. A failed
+    // extension must not be retried by another script's wait timer.
+    const attempted = new Set<string>();
+    let previous: ReturnType<typeof extension> = null;
     let extendTimer: ReturnType<typeof setTimeout> | undefined;
     this.destroyRef.onDestroy(() => clearTimeout(extendTimer));
     effect(() => {
@@ -3988,6 +4005,9 @@ export class ChartAnalysisPageComponent {
         : Math.min(this.bars().length, MAX_SCRIPT_BARS);
       untracked(() => {
         clearTimeout(extendTimer);
+        if (!target || !previous || !sameSeries(previous, target) || target.want !== previous.want)
+          attempted.clear();
+        previous = target;
         if (this.returningFocus) return;
         if (!this.scriptRuns().some((r) => r.requestedBars < want)) return;
         const extend = (): void => {
@@ -3996,15 +4016,19 @@ export class ChartAnalysisPageComponent {
           if (this.replayingTrade()) return;
           const chart = { symbol: this.symbol(), resolution: this.resolution() };
           const short = this.scriptRuns().filter(
-            (r) => sameSeries(r, chart) && r.requestedBars < want,
+            (r) => sameSeries(r, chart) && r.requestedBars < want && !attempted.has(r.item.key),
           );
           // A run in flight (live re-runs included) has not recorded its window yet: wait for it
           // rather than start a second one beside it — or abort it.
           if (short.some((r) => this.runsInFlight.has(r.item.key))) {
             extendTimer = setTimeout(extend, 600);
-            return;
+            if (!target) return;
           }
-          for (const r of short) this.runScript(r.item, r.values, true);
+          for (const r of short) {
+            if (target && this.runsInFlight.has(r.item.key)) continue;
+            attempted.add(r.item.key);
+            this.runScript(r.item, r.values, true);
+          }
         };
         extendTimer = setTimeout(extend, 600);
       });
