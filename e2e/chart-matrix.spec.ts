@@ -5,6 +5,7 @@ import type { ChartAnalysisPageComponent } from '../src/app/features/chart-analy
 import type { ChartHostComponent } from '../src/app/features/chart-analysis/chart/chart-host.component';
 import { normalizeOutputs } from '../src/app/shared/pine-chart/model/normalize';
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import {
   DENSE_CANDLES,
   DENSE_EXTERNAL,
@@ -356,6 +357,204 @@ test('readability keyboard selection remains reachable across a resize', async (
   await expect(plot).toBeFocused();
   expect(errors).toEqual([]);
 });
+
+test('readability C40 previews the exact file and clipboard bytes without changing the chart', async ({
+  page, baseURL,
+}) => {
+  test.setTimeout(90000);
+  const { plot, strip, errors } = await openReadableChart(page, baseURL!);
+  const probe = await instrumentChart(page);
+  const before = () => probe.evaluate(({ host }) => JSON.stringify([
+    host.price.data(), host.scriptResults().map(s => s.result), host.overlays(),
+  ]));
+  const original = await before();
+  const copied = await page.evaluateHandle(() => {
+    const images: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      async write(items: ClipboardItem[]) {
+        const blob = await items[0].getType('image/png');
+        const reader = new FileReader();
+        const ready = new Promise<void>(resolve => reader.onload = () => {
+          images.push(String(reader.result));
+          resolve();
+        });
+        reader.readAsDataURL(blob);
+        await ready;
+      },
+    } });
+    return images;
+  });
+  const verify = await watchDisplayRequests(page);
+  const downloads: string[] = [];
+  page.on('download', d => downloads.push(d.suggestedFilename()));
+  const dialog = page.getByRole('dialog', { name: 'Chart export preview' });
+  const check = async () => {
+    const report = await new AxeBuilder({ page }).analyze();
+    expect(report.violations.filter(v => v.impact === 'critical' || v.impact === 'serious')
+      .map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
+  };
+  const menu = async (name: string) => {
+    await plot.click({ button: 'right', position: { x: 216, y: 108 } });
+    await page.locator('app-chart-context-menus').getByRole('button', { name, exact: true }).click();
+    await expect(dialog).toBeVisible();
+  };
+  await plot.focus();
+  await page.keyboard.press('Alt+KeyS');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(plot).toBeFocused();
+  expect(downloads).toEqual([]);
+  await menu('Export chart data (CSV)');
+  const file = dialog.getByRole('region', { name: 'CSV file contents' });
+  const initial = (await file.textContent())!;
+  expect(initial).toContain('time (UTC),open,high,low,close,volume,row,symbol,interval,style,source,chart time zone,replay,cutoff');
+  expect(initial).toContain(',bar,EURUSD,1h,');
+  expect(initial).toContain(',UTC,Off,Live · no cutoff');
+  expect(initial).not.toMatch(/fill lots|fill price|Pine plot|Risk boxes|Plan A|StopLoss|TakeProfit/);
+  const fills = dialog.getByRole('checkbox', { name: /Visible fills/ });
+  await fills.check();
+  await expect(file).toContainText('fill price');
+  await expect(file).not.toContainText('fill lots');
+  const notes = dialog.getByRole('checkbox', { name: 'Exit notes' });
+  await expect(notes).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: 'Account IDs' }).check();
+  await dialog.getByRole('checkbox', { name: 'Position sizes' }).check();
+  await dialog.getByRole('checkbox', { name: 'Money amounts' }).check();
+  await notes.check();
+  await expect(file).toContainText(/StopLoss|TakeProfit/);
+  await dialog.getByRole('checkbox', { name: 'Money amounts' }).uncheck();
+  await expect(notes).not.toBeChecked();
+  await expect(file).not.toContainText(/fill pnl|StopLoss|TakeProfit/);
+  await dialog.getByRole('checkbox', { name: /Visible Pine plots/ }).check();
+  await expect(file).toContainText('Pine plot');
+  await check();
+  const csv = await file.textContent();
+  expect(downloads).toEqual([]);
+  const saving = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download CSV' }).click();
+  const saved = await saving;
+  expect(await readFile(await saved.path(), 'utf8')).toBe(csv);
+  await menu('Copy image');
+  await expect(fills).not.toBeChecked();
+  expect(await copied.evaluate(a => a.length)).toBe(0);
+  const image = await dialog.locator('img').getAttribute('src');
+  expect(image).toMatch(/^data:image\/png;base64,/);
+  await dialog.getByRole('button', { name: 'Copy image' }).click();
+  await expect.poll(() => copied.evaluate(a => a)).toEqual([image]);
+  await menu('Save image…');
+  const png = await dialog.locator('img').getAttribute('src');
+  const writing = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download PNG' }).click();
+  const downloaded = await writing;
+  expect('data:image/png;base64,' + (await readFile(await downloaded.path())).toString('base64')).toBe(png);
+  expect(downloads).toHaveLength(2);
+  expect(await before()).toBe(original);
+  await expect(strip).toContainText('ACCT 1 position');
+  await expect(strip).toContainText('EXT 1 on EURUSD');
+  await verify();
+  expect(errors).toEqual([]);
+  await copied.dispose();
+  await probe.dispose();
+});
+
+test('readability C40 withdraws an open preview at permission loss and keeps the narrow dialog usable', async ({
+  page, baseURL,
+}) => {
+  const { strip, errors, denyPermission } = await openReadableChart(page, baseURL!);
+  const probe = await instrumentChart(page);
+  const downloads: string[] = [];
+  page.on('download', d => downloads.push(d.suggestedFilename()));
+  await page.setViewportSize({ width: 390, height: 720 });
+  const verify = await watchDisplayRequests(page);
+  const open = () => probe.evaluate(({ chartPage }) =>
+    (chartPage as unknown as ChartAnalysisPageComponent).layoutActions.exportChartData());
+  await open();
+  const dialog = page.getByTestId('chart-export');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('checkbox', { name: /Visible fills/ }).check();
+  await dialog.getByRole('checkbox', { name: 'Position sizes' }).check();
+  await expect(dialog.getByRole('region')).toContainText('fill lots');
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  denyPermission('strategies.read');
+  await probe.evaluate(async ({ chartPage, settle }) => {
+    const { displayAuth } = chartPage as unknown as { displayAuth: { refreshSession(): Promise<unknown> } };
+    await displayAuth.refreshSession();
+    await settle();
+  });
+  await expect(dialog.getByRole('alert')).toContainText('access changed');
+  await expect(dialog.getByRole('region')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Download CSV' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await open();
+  await expect(dialog.getByRole('region')).toBeVisible();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await expect(dialog.getByRole('region')).not.toContainText(/fill lots|Pine plot|StopLoss|TakeProfit/);
+  await page.keyboard.press('Escape');
+  await expect(strip).toContainText('ACCT 1 position');
+  await expect(strip).toContainText('EXT 1 on EURUSD');
+  await verify();
+  expect(downloads).toEqual([]);
+  expect(errors).toEqual([]);
+  await probe.dispose();
+});
+
+for (const enabled of [true, false]) {
+  test(`readability C40 chart export and replay, flag ${enabled ? 'on' : 'off'}`, async ({
+    page, baseURL,
+  }) => {
+    const mock = await chartDenseEngine(page, baseURL!, {
+      enabled, syntheticFeed: true, acknowledgeLayout: true, state: { ...DENSE_LAYOUT, scripts: [] },
+    });
+    await page.goto('/chart-analysis');
+    await expect(page.locator('app-chart-host')).toBeVisible({ timeout: 20000 });
+    const probe = await instrumentChart(page);
+    await expect.poll(() => probe.evaluate(({ host }) => host.price.data().length)).toBe(400);
+    await expect.poll(() => probe.evaluate(({ chartPage }) =>
+      (chartPage.workspace as unknown as { status(): string }).status(),
+    )).toBe('saved');
+    const dialog = page.getByTestId('chart-export');
+    const verify = await watchDisplayRequests(page);
+    const open = () => probe.evaluate(({ chartPage }) =>
+      (chartPage as unknown as ChartAnalysisPageComponent).layoutActions.exportChartData());
+    if (enabled) {
+      await open();
+      await expect(dialog.getByRole('region')).toContainText('Live · no cutoff');
+      const cut = await probe.evaluate(async ({ chartPage, settle }) => {
+        const chart = chartPage as unknown as ChartAnalysisPageComponent;
+        chart.replay.intrabar.set(false);
+        chart.replay.start(347);
+        await settle();
+        return chart.informationCut().until;
+      });
+      await expect(dialog.getByRole('alert')).toContainText('access changed');
+      await page.keyboard.press('Escape');
+      await open();
+      const csv = (await dialog.getByRole('region').textContent())!;
+      expect(csv).toContain('On · bar,' + new Date(cut).toISOString());
+      expect(csv.trim().split(/\r?\n/).slice(1).map(row => row.split(',')[0]))
+        .toEqual(DENSE_CANDLES.slice(0, 347).map(bar => bar.timestamp));
+      await page.keyboard.press('Escape');
+    } else {
+      const file = page.waitForEvent('download');
+      await open();
+      const csv = await readFile(await (await file).path(), 'utf8');
+      expect(csv.split('\r\n')[0]).toBe('time (UTC),open,high,low,close,volume');
+      expect(csv.trim().split('\r\n')).toHaveLength(401);
+      const picture = page.waitForEvent('download');
+      const result = await probe.evaluate(({ chartPage }) =>
+        (chartPage as unknown as ChartAnalysisPageComponent).layoutActions.takeSnapshot());
+      expect(result.message).toContain('Snapshot saved as');
+      expect((await picture).suggestedFilename()).toMatch(/\.png$/);
+      await expect(dialog).toHaveCount(0);
+    }
+    await verify();
+    expect(mock.errors).toEqual([]);
+    await probe.dispose();
+  });
+}
 
 test('readability C39 refreshes a pinned fill and withdraws it on a mocked permission change', async ({
   page, baseURL,
