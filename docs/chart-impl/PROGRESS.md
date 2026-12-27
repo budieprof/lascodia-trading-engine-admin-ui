@@ -1313,11 +1313,48 @@ See [the regression evidence](REPORT.md#turn-70-reverse-proof) and [combined fil
 
 **Blocked** · No combined results for this candidate or operator completion approval yet. The last reported page size was 21,492 bytes before the recovery menu, against the 28 kB component budget. HEAP previously measured +617,716 bytes over 20 minutes. The required 30-minute run with subscriptions back at baseline and no monotonic growth remains unverified here. Keep all [acceptance targets](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits), including zero future marks, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% history recovery and external counts, unchanged price, UTC and Pine hashes, and p95 frame, placement and inspector times ≤20/3/100 ms.
 
+## Turn 74 · C25 and C39 · 27 December 2026
+
+**Done** · Eight changes through `ca14cb9eded7414219d754ae5526036d799e440e` on `origin/wip/feat/chart-readability`. The first three cover saved-script notifications during recovery, the first pending layout calculation and immediate removal of denied linked results. The next four address [operator items 13–16](OPERATOR.md#review-of-turn-73-27-december-2026) in order. The last change prevents a linked pane from displaying a pre-grant main result. All use `chart-readability`. No flag defaults, styles, price or time calculations, Pine calculations, order quotes, tickets, ladders or order lines changed.
+
+**Release dependencies** · The operator closed items 8 and 12 and marked 9–11 partial. Keep `29947306` with `eae20607`. Hold `c64a50c5`, `72fcc499`, `3bf678a7`, `ea07006d`, `e08575b5` and the pair `10b175fe` with `b1ba3bc3` for review of items 13–15. Hold `cc795f0b` and `41642f78` for item 16. The eight changes below await operator review.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Supersede saved-script reads during permission recovery](READY-C25-C39-resume-push.md) | `bd092b2167ba42013c654b51e997df439630f59a` | 947/947 in 4 files |
+| [Refresh the first saved layout calculation](READY-C25-C39-pending-source.md) | `e46a2dd4680e518df35ba6e0b1f55177388bbd72` | 856/856 in 3 files |
+| [Remove denied scripts from linked views immediately](READY-C25-C39-linked-denial.md) | `6d606f0ec67da4e9f64e6d01abfb888709f63a7f` | 866/866 in 4 files |
+| [13 · Preserve the revision behind the edited text](READY-C25-C39-draft-base.md) | `c08f01ec634335263d57b6b79206e00cf5d6c025` | 293/293 in 4 files |
+| [14 · Preserve the outcome of a sent Save](READY-C25-C39-save-outcome.md) | `1eea0dc160e3ebe26f0d00be96ed0422bd5fdeef` | 635/635 in 4 files |
+| [15 · Resolve interrupted Saves and offer a shared copy](READY-C25-C39-save-lookup.md) | `0135839a43c5a5553d0476a78acf234b3cc08e98` | 256/256 in 3 files |
+| [16 · Retry failed reads after Reload or candle recovery](READY-C25-C39-retry-saved-read.md) | `6282a5e87ece81002b5d7bc8c6ec0ed57b6a26b0` | 989/989 in 4 files |
+| [Share a linked result only after the new grant is verified](READY-C25-C39-linked-fresh-result.md) | `ca14cb9eded7414219d754ae5526036d799e440e` | 890/890 in 4 files |
+
+**1,219/1,219 passed** across nine distinct files at their latest tested revisions. The increment counts overlap. Seven unit files passed 1,074 cases and two jsdom component files passed 145. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the operator’s 23:58 rule. The two component files also used `--config vitest.components.config.mts`. Both app and spec `tsc --noEmit` passed before each code commit.
+
+| Spec | Runner | Passed |
+| --- | --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | Unit | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | Unit | 447 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | Unit | 369 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | Unit | 70 |
+| `src/app/features/chart-analysis/scripts/chart-script.service.spec.ts` | Unit | 111 |
+| `src/app/features/chart-analysis/scripts/script-editor-panel.component.spec.ts` | jsdom component | 138 |
+| `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | Unit | 4 |
+| `src/app/features/chart-analysis/workspace/workspace-state.spec.ts` | Unit | 26 |
+| `src/app/features/scripting/shared/script-choice-dialog.component.spec.ts` | jsdom component | 7 |
+
+**Measurements** · In the mocked tests, interrupted Save lookups produced one notice and zero writes. Declining a copy produced zero creates. A successful first Save followed by operator regrant kept its id and revision for the next version. Restored drafts with a missing base and different text made zero writes before comparison. After one failed detail read, a successful Reload made one additional read and one calculation using the new source. Unrelated updates caused zero retries. Matching linked panes showed zero old layers and shared one fresh calculation. Different inputs produced two independent calculations.
+
+**In progress** · [Turn 74 reverse proof](REPORT.md#turn-74-reverse-proof) and [combined checks](REPORT.md#turn-74-checks) are ready for the integrator. The combined build, mocked browser journeys, request guard, keyboard and axe checks, Linux comparisons and performance measurements remain with the integrator.
+
+**Blocked** · No combined measurements for this candidate or operator completion approval yet. The previous page measurement was 21,492 bytes before the recovery menu against the 28 kB component budget. HEAP previously recorded +617,716 bytes over 20 minutes. A 30-minute run with subscriptions back at baseline and no monotonic growth remains unverified. Keep all [acceptance targets](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits), including zero future marks, disallowed non-GETs, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% history recovery and external counts, unchanged price, UTC and Pine hashes, and p95 frame, placement and inspector times ≤20/3/100 ms.
+
 ## Next
 
-1. Read [operator notes](OPERATOR.md) and the combined results for `41642f78`. Fix review findings in order, with failing tests first, one commit per item and both no-emit checks before each commit.
-2. Check C25/C39 when a newer saved-script push or reconnect arrives during the permission recovery read, including a pending layout row and a linked pane. Verify that a late detail reply cannot replace the newer source, run twice or revive a removed row. Keep editor copies on their submitted text and retain inputs and display settings.
-3. Carry [turn 73 checks](REPORT.md#turn-73-checks) and earlier filters into the combined run. Keep the 23:58 single-file rule and U185 replay-source guard. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. Keep DONE.md absent until every bar has evidence and the operator authorizes completion.
+1. Check [operator notes](OPERATOR.md) and combined results for `ca14cb9e`. Address findings in order, with failing tests first, one commit per item and both no-emit checks before each commit.
+2. Check C25/C39 when the detail read succeeds but the first fresh main calculation fails or is superseded. Verify that Reload or a later saved revision releases matching linked panes once, that old inputs and results cannot reappear while waiting, and that a pane moved to another series recovers independently. Cover both main and layout rows with unchanged and changed source.
+3. Carry [turn 74 checks](REPORT.md#turn-74-checks) and earlier filters into the combined run. Keep the 23:58 single-file rule and U185 replay-source guard. Leave P1-E, `liveQuote`, ticket, ladder, order lines, HEAP, `chart-keyboard.ts`, P2 and shipping to their owners. Keep DONE.md absent until every bar has evidence and the operator authorizes completion.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 

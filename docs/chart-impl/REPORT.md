@@ -1,5 +1,55 @@
 # Chart integration handoff · 27 December 2026
 
+## Turn 74 · current candidate `ca14cb9e`
+
+**Done** · Eight changes through `ca14cb9eded7414219d754ae5526036d799e440e` on `origin/wip/feat/chart-readability`. The first three cover saved-script notifications during recovery, the first pending layout calculation and immediate removal of denied linked results. The next four address [operator items 13–16](OPERATOR.md#review-of-turn-73-27-december-2026) in order. The last change prevents a linked pane from displaying a pre-grant main result. All use `chart-readability`. No flag defaults, styles, price or time calculations, Pine calculations, order quotes, tickets, ladders or order lines changed.
+
+**Release dependencies** · The operator closed items 8 and 12 and marked 9–11 partial. Keep `29947306` with `eae20607`. Hold `c64a50c5`, `72fcc499`, `3bf678a7`, `ea07006d`, `e08575b5` and the pair `10b175fe` with `b1ba3bc3` for review of items 13–15. Hold `cc795f0b` and `41642f78` for item 16. The eight changes below await operator review.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Supersede saved-script reads during permission recovery](READY-C25-C39-resume-push.md) | `bd092b2167ba42013c654b51e997df439630f59a` | 947/947 in 4 files |
+| [Refresh the first saved layout calculation](READY-C25-C39-pending-source.md) | `e46a2dd4680e518df35ba6e0b1f55177388bbd72` | 856/856 in 3 files |
+| [Remove denied scripts from linked views immediately](READY-C25-C39-linked-denial.md) | `6d606f0ec67da4e9f64e6d01abfb888709f63a7f` | 866/866 in 4 files |
+| [13 · Preserve the revision behind the edited text](READY-C25-C39-draft-base.md) | `c08f01ec634335263d57b6b79206e00cf5d6c025` | 293/293 in 4 files |
+| [14 · Preserve the outcome of a sent Save](READY-C25-C39-save-outcome.md) | `1eea0dc160e3ebe26f0d00be96ed0422bd5fdeef` | 635/635 in 4 files |
+| [15 · Resolve interrupted Saves and offer a shared copy](READY-C25-C39-save-lookup.md) | `0135839a43c5a5553d0476a78acf234b3cc08e98` | 256/256 in 3 files |
+| [16 · Retry failed reads after Reload or candle recovery](READY-C25-C39-retry-saved-read.md) | `6282a5e87ece81002b5d7bc8c6ec0ed57b6a26b0` | 989/989 in 4 files |
+| [Share a linked result only after the new grant is verified](READY-C25-C39-linked-fresh-result.md) | `ca14cb9eded7414219d754ae5526036d799e440e` | 890/890 in 4 files |
+
+### Turn 74 reverse proof
+
+- `bd092b21` · At `ec8fc6f0`, 32/334 checks failed in `chart-analysis-page.runs.spec.ts`. Notifications during recovery missed pending rows or left the earlier detail read active. Additional cases cover one pane finishing first, refusal and reconnect, and removing just one pane.
+- `e46a2dd4` · At `bd092b21`, 8/347 checks failed in `chart-analysis-page.runs.spec.ts`. A push or reconnect after the detail response and before the first layout result could leave the old calculation on the chart.
+- `6d606f0e` · At `e46a2dd4`, 5/69 checks failed in `chart-linked-charts.spec.ts`. Denied saved scripts, strategies and editor copies exposed private state. A shared main result could still be drawn after the linked request stopped.
+- `c08f01ec` · At `6d606f0e`, 8/120 checks failed in `script-editor-panel.component.spec.ts`, including a failed or late list and restored bases. A further visibility change case failed in the 121-case file. The two existing return-to-session cases still require the same single version update and now assert zero writes before explicit confirmation.
+- `1eea0dc1` · At `c08f01ec`, `chart-script.service.spec.ts` failed 8/111, `script-editor-panel.component.spec.ts` failed 1/129 and `chart-analysis-page.runs.spec.ts` failed 1/348. Save lost the original response or started follow-up reads after operator access changed.
+- `0135839a` · At `1eea0dc1`, 7/138 checks failed in `script-editor-panel.component.spec.ts`. The original Save was silent after a switch or had no way to copy a shared script. The cases cover successful, refused and missing lookups and the copy decision.
+- `6282a5e8` · At `0135839a`, `chart-analysis-page.runs.spec.ts` failed 14/362 and `chart-analysis-page.route.spec.ts` failed 1/447. Reload accepted candles but made just one total detail read instead of two. A failed read while candles were unavailable also left a completed subscription in the active map.
+- `ca14cb9e` · At `6282a5e8`, 7/369 checks failed in `chart-analysis-page.runs.spec.ts`. The linked view exposed pre-grant data and could recalculate the same script twice. A further test failed 1/70 in `chart-linked-charts.spec.ts` before isolating the two panes’ pauses.
+
+### Turn 74 checks
+
+**1,219/1,219 passed** across nine distinct files at their latest tested revisions. The increment counts overlap. Seven unit files passed 1,074 cases and two jsdom component files passed 145. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the operator’s 23:58 rule. The two component files also used `--config vitest.components.config.mts`. Both app and spec `tsc --noEmit` passed before each code commit.
+
+| Spec | Runner | Passed |
+| --- | --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | Unit | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | Unit | 447 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | Unit | 369 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | Unit | 70 |
+| `src/app/features/chart-analysis/scripts/chart-script.service.spec.ts` | Unit | 111 |
+| `src/app/features/chart-analysis/scripts/script-editor-panel.component.spec.ts` | jsdom component | 138 |
+| `src/app/features/chart-analysis/workspace/chart-panels.spec.ts` | Unit | 4 |
+| `src/app/features/chart-analysis/workspace/workspace-state.spec.ts` | Unit | 26 |
+| `src/app/features/scripting/shared/script-choice-dialog.component.spec.ts` | jsdom component | 7 |
+
+**Measurements** · In the mocked tests, interrupted Save lookups produced one notice and zero writes. Declining a copy produced zero creates. A successful first Save followed by operator regrant kept its id and revision for the next version. Restored drafts with a missing base and different text made zero writes before comparison. After one failed detail read, a successful Reload made one additional read and one calculation using the new source. Unrelated updates caused zero retries. Matching linked panes showed zero old layers and shared one fresh calculation. Different inputs produced two independent calculations.
+
+**Combined run** · Retain [turn 73 checks](#turn-73-checks) and earlier filters, including the U185 replay-source guard. Use the mocked engine and strict display request guard. Check old inline text and draft bases with a late or failed list, switch scripts during Save and change viewer and operator grants independently. Verify the returned id, revision, draft, copy decision and notice count. Interrupt a saved-script read with a newer push or reconnect, a candle outage and a failed read followed by Reload. Include matching and different linked inputs, two panes from the same catalogue entry, removal, reader changes, replay and flag-off behavior. Check the pause message and the first frame after revocation and regrant.
+
+**Outstanding** · The integrator owns the combined build, browser and visual checks and performance evidence. No new measurements for those gates in this turn. Keep the release holds above pending operator review.
+
 ## Turn 73 · current candidate `41642f78`
 
 **Done** · Ten code commits through `41642f788db6fa771dc154e69d0363adae582ffa` on `origin/wip/feat/chart-readability`. The first three cover the held Update, series switches and automatic reruns from turn 72’s Next. The next five address [operator items 8–12](OPERATOR.md#review-of-turn-72-27-december-2026) in order. The last two cover replay and overlapping candle and viewer outages. All changes use `chart-readability`. No flag defaults, global or component styles, price or time calculations, Pine calculations, order quotes, tickets, ladders or order lines changed.
