@@ -1,21 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Injector, runInInjectionContext, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { convertToParamMap } from '@angular/router';
 import { Subject } from 'rxjs';
 
 import { RequestSequencer } from '../../datafeed/quality/request-sequencer';
 import { SyntheticTicks } from '../../compare/synthetic';
 import { LIVE_CUT } from '../../replay/cut/information-cut';
+import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 import { Permission } from '@core/auth/permissions.generated';
 import { MarketDataService } from '@core/services/market-data.service';
 import { ScriptingApiError, ScriptingService } from '@core/services/scripting.service';
 import { CandleFeedService } from '../../datafeed/candle-feed.service';
+import { FocusSession } from '../../workspace/modes/focus-session';
 import { ChartAnalysisPageComponent } from './chart-analysis-page.component';
 import { ChartSessionStore, type ChartSessionFeed } from './chart-session-store';
 
 // The page's symbol switch and its URL follower, run against just the state they touch (as the
 // page's dock and editor specs do). The feed's history request never answers: what is counted is
 // how many loads a switch starts, which is how many history requests reach the engine.
+
+ensureTestBed();
 
 type Page = ChartAnalysisPageComponent & Record<string, any>;
 
@@ -551,6 +556,70 @@ describe('C26 main candle selection', () => {
       account.set('9');
       p['followCandleScope']();
       expect(chartBars).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['asks again for a session still pending', false],
+      ['sends nothing for a known session', true],
+    ])('%s after a symbol switch inside Focus and the return', async (_, known) => {
+      const { p, chartBars, answer } = await opened();
+      const symbol = p.symbol();
+      if (known) await answer(0);
+      const hold = { holdForFocus: () => vi.fn() };
+      Object.assign(p, {
+        restored: true,
+        pageElement: { nativeElement: document.createElement('div') },
+        pageInjector: TestBed.inject(Injector),
+        focusSession: new FocusSession(),
+        barsFor: p['session'].barsFor,
+        host: () => ({
+          historyLoaded: vi.fn(),
+          selectedMark: () => null,
+          viewState: () => null,
+          focusChart: vi.fn(),
+        }),
+        linked: { activePaneChosen: () => false },
+        drawings: {
+          setScope: vi.fn(),
+          selectedIds: () => [],
+          selectedId: () => null,
+          symbolDrawings: () => [],
+          selectMany: vi.fn(),
+        },
+        chartPanels: { open: signal(null) },
+        overlaySettings: { previousStrategyFilter: signal(null) },
+        eventsState: hold,
+        tradeLayers: hold,
+        compareState: hold,
+        fundamentalPanes: hold,
+        captureState: () => ({}),
+        activeMode: () => null,
+        modeTarget: () => null,
+        holdSyntheticTicks: () => vi.fn(),
+        holdDisplayRanges: vi.fn(),
+        applyChartSettings: vi.fn(),
+        applyModeTarget: vi.fn(),
+        abortAllRuns: vi.fn(),
+      });
+      const signals = { layoutMenuOpen: false, comparePanels: [], splitLayout: '1', mainLink: 0 };
+      for (const [name, value] of Object.entries({
+        ...signals,
+        ...{ chartSync: {}, watchlistOpen: false, scriptRuns: [], focusMode: null },
+        ...{ dockWidth: 300, calendarAll: false, calendarMinImpact: 'Low', sidePane: 'none' },
+      }))
+        Object.assign(p, { [name]: signal<unknown>(value) });
+      p.enterFocus();
+      p.symbol.set('USDJPY');
+      void p.reload();
+      expect(chartBars).toHaveBeenCalledTimes(2);
+      p.returnFromFocus();
+      expect(p.symbol()).toBe(symbol);
+      expect(p['session'].bars()).toEqual(bars);
+      expect(chartBars).toHaveBeenCalledTimes(known ? 2 : 3);
+      if (!known) {
+        expect(chartBars).toHaveBeenLastCalledWith(expect.objectContaining({ symbol }));
+        expect(await answer(2)).toBe('America/New_York');
+      }
     });
 
     it('drops the repeated lookup when the reader changes before it answers', async () => {
