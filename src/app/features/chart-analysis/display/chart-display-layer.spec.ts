@@ -276,6 +276,120 @@ describe('readable price pane', () => {
     layer.destroy();
   });
 
+  it.each(['first', 'second', 'cancel'])(
+    'owns the whole two-finger gesture on a read-only line when %s lifts first',
+    (end) => {
+      const { layer, touch, pointer, container } = setup([account, { ...external, price: entry }]);
+      const reachedChart = vi.fn((event: Event) => event.type);
+      for (const type of [
+        'pointerdown',
+        'pointermove',
+        'pointerup',
+        'pointercancel',
+        'click',
+        'contextmenu',
+        'touchstart',
+        'touchmove',
+        'touchend',
+        'touchcancel',
+      ])
+        container.addEventListener(type, reachedChart, true);
+      const native = (name: string) =>
+        container.dispatchEvent(new Event(name, { bubbles: true, cancelable: true }));
+      touch('pointerdown', 90, 180);
+      native('touchstart');
+      touch('pointerdown', 90, 260, 18, false);
+      native('touchstart');
+      touch('pointermove', 90, 270, 18, false);
+      native('touchmove');
+      const liftPrimary = () => {
+        touch('pointerup', 90, 180);
+        native('touchend');
+      };
+      if (end === 'first') liftPrimary();
+      touch(end === 'cancel' ? 'pointercancel' : 'pointerup', 90, 270, 18, false);
+      native(end === 'cancel' ? 'touchcancel' : 'touchend');
+      if (end !== 'first') liftPrimary();
+      pointer('click', 90, 260);
+      pointer('contextmenu', 90, 260);
+      expect(reachedChart.mock.results.map((r) => r.value)).toEqual([]);
+      expect(layer.inspection()).toBeNull();
+      touch('pointerdown', 90, 180, 19);
+      touch('pointerup', 90, 180, 19);
+      expect(layer.inspection()?.page.rows[0].recordId).toBe('9002');
+      layer.destroy();
+    },
+  );
+
+  it('keeps a surface pinch native when the second finger lands on an edge or a line', () => {
+    const { layer, touch, fitOrders, container } = setup([
+      { ...external, price: entry },
+      { ...account, overlayId: 'tp', kind: 'target', price: entry + 0.4 },
+    ]);
+    const editable = vi.fn((e: PointerEvent) => e.pointerId);
+    const native = vi.fn((e: Event) => e.type);
+    for (const type of ['pointerdown', 'pointermove', 'pointerup'] as const)
+      container.addEventListener(type, editable, true);
+    for (const type of ['touchstart', 'touchmove', 'touchend'])
+      container.addEventListener(type, native, true);
+    for (const [x, y] of [
+      [820, 9],
+      [70, 180],
+      [70, 210],
+    ]) {
+      const stream = (type: string) =>
+        container.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
+      touch('pointerdown', 90, 80);
+      stream('touchstart');
+      touch('pointerdown', x, y, 23, false);
+      stream('touchstart');
+      touch('pointermove', x + 1, y, 23, false);
+      stream('touchmove');
+      touch('pointerup', x, y, 23, false);
+      stream('touchend');
+      touch('pointerup', 90, 80);
+      stream('touchend');
+      expect(editable.mock.results.map((r) => r.value)).toEqual([17, 17]);
+      expect(native.mock.results.map((r) => r.value)).toEqual([
+        'touchstart',
+        'touchstart',
+        'touchmove',
+        'touchend',
+        'touchend',
+      ]);
+      expect(fitOrders).not.toHaveBeenCalled();
+      expect(layer.inspection()).toBeNull();
+      native.mockClear();
+      editable.mockClear();
+    }
+    layer.destroy();
+    touch('pointerdown', 80, 180, 24, false);
+    expect(editable).toHaveBeenCalledOnce();
+  });
+
+  it('never swaps a held mark for the second finger or forwards a second drawing point', () => {
+    let armed = false;
+    const draw = vi.fn((ev: PointerEvent) => ev.pointerId);
+    const { layer, touch, fitOrders } = setup(
+      [
+        { ...external, price: entry },
+        { ...account, overlayId: 'tp', kind: 'target', price: entry + 0.4 },
+      ],
+      { armed: () => armed, pointer: draw },
+    );
+    for (const drawing of [false, true]) {
+      armed = drawing;
+      touch('pointerdown', 90, 180);
+      touch('pointerdown', 820, 9, 18, false);
+      touch('pointerup', 820, 9, 18, false);
+      touch('pointerup', 90, 180);
+    }
+    expect(fitOrders).not.toHaveBeenCalled();
+    expect(layer.inspection()).toBeNull();
+    expect(draw.mock.results.map((r) => r.value)).toEqual([17, 17]);
+    layer.destroy();
+  });
+
   it('delays hover, drops a departed context and keeps the temporary orders fit out of preferences', () => {
     vi.useFakeTimers();
     const { layer, pointer, key, fitOrders } = setup([
