@@ -439,6 +439,72 @@ const optsOf = (runOnChart: ReturnType<typeof page>['runOnChart'], call = 0) =>
   };
 
 describe('chart page — runs on the bars the chart draws (PC-09)', () => {
+  it.each(['saved', 'strategy', 'other reader', 'in flight', 'removed', 'flag off'])(
+    'pauses only the affected Pine run and drops open Logs on permission loss (%s)',
+    (stage) => {
+      const strategy = stage === 'strategy';
+      const mine = item('mine:42');
+      const engine = {
+        ...item('strategy:3', 'strategy'),
+        strategyId: 3,
+        source: 'strategy' as const,
+      };
+      const target = strategy ? engine : mine;
+      const rows = [mine, engine].map((it) => ({
+        ...onChart(it, { len: 2 }),
+        reader: 'first@org',
+      }));
+      const { p, runOnChart, answers } = page(rows);
+      p.readability = stage !== 'flag off';
+      p.runReader = () => p.readerIdentity();
+      p.navigationReader = () => p.readerIdentity();
+      p.knownRun = () => true;
+      const viewer = signal(true),
+        allowed = signal(true);
+      p.chartScripts.savedReadAllowed = viewer;
+      p.chartScripts.strategyReadAllowed = allowed;
+      p.scriptAccess = p.createScriptAccess();
+      p.dock = { logsRun: () => p.scriptRuns().find((r: ChartScriptRun) => r.item === target) };
+      const logs = () => p.currentLogsRun();
+      expect(logs().item.pineSource).toBe(target.pineSource);
+      const inFlight = new Subject<ChartScriptResult>();
+      if (stage === 'in flight') {
+        answers.set(target.key, [() => inFlight, () => of(ok(target))]);
+        p.runScript(target, { len: 2 }, true);
+        expect(inFlight.observed).toBe(true);
+        runOnChart.mockClear();
+      }
+      (strategy ? allowed : viewer).set(false);
+      if (stage === 'flag off') {
+        expect(logs().item.pineSource).toBe(mine.pineSource);
+        return;
+      }
+      expect.soft(logs()).toBeNull();
+      p.syncPinePermissions();
+      expect.soft(inFlight.observed).toBe(false);
+      const paused = p.pinePauseRows();
+      expect.soft(paused).toHaveLength(1);
+      expect.soft(paused.join(' ')).toContain(strategy ? 'strategies.read' : 'access.viewer');
+      const tick = vi.spyOn(p.runScheduler, 'request');
+      p.rerunScripts(() => true);
+      expect.soft(tick).not.toHaveBeenCalledWith(target.key);
+      expect.soft(tick).toHaveBeenCalledWith(strategy ? mine.key : engine.key);
+      p.rerunQuietly(target.key, 1);
+      expect.soft(runOnChart).not.toHaveBeenCalled();
+      if (stage === 'other reader') p.readerIdentity.set('second');
+      if (stage === 'removed') p.scriptRuns.set([]);
+      (strategy ? allowed : viewer).set(true);
+      p.syncPinePermissions();
+      p.syncPinePermissions();
+      const resume = !['other reader', 'removed'].includes(stage);
+      expect(runOnChart).toHaveBeenCalledTimes(resume ? 1 : 0);
+      if (resume) {
+        expect(runOnChart.mock.calls[0][0]).toBe(target);
+        expect(p.pinePauseRows()).toEqual([]);
+      }
+    },
+  );
+
   function refresh(readable = true) {
     const mine = item('mine:9');
     const { p, runOnChart } = page([{ ...onChart(mine), ...(readable ? { reader: 'one' } : {}) }]);
@@ -1834,6 +1900,9 @@ describe('C24 linked Pine through the page effect', () => {
       scriptRuns: p.scriptRuns,
     } as never);
     p.linked = linked;
+    p.chartScripts.savedReadAllowed = signal(true);
+    p.chartScripts.strategyReadAllowed = signal(true);
+    p.scriptAccess = p.createScriptAccess();
     TestBed.runInInjectionContext(() => p.watchPanelScripts());
     TestBed.tick();
     const script = () => panels()[0].scripts[0];

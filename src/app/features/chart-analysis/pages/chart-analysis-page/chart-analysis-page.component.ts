@@ -1398,15 +1398,22 @@ export class ChartAnalysisPageComponent {
   readonly dockPreference = this.dock.dockPreference;
   readonly logsFront = this.dock.logsFront;
   readonly logsKey = this.dock.logsKey;
-  readonly logsRun = computed(() => {
+  readonly logsRun = computed(() => this.currentLogsRun());
+
+  private currentLogsRun(): ChartScriptRun | null {
     const run = this.dock.logsRun();
+    if (run && this.scriptDenial(run.item)) return null;
     return run && this.knownRun(run.result, run) ? run : null;
-  });
+  }
   /** P1-PINE (C25): the console's digest of the logged run's source text (undefined while it is computed). */
   private readonly logsDigest = signal<{ text: string; digest: string | null } | null>(null);
   private readonly logsDigestEffect = effect((onCleanup) => {
     const text = this.readability ? (this.logsRun()?.item.pineSource ?? null) : null;
-    if (text === null || untracked(this.logsDigest)?.text === text) return;
+    if (text === null) {
+      this.logsDigest.set(null);
+      return;
+    }
+    if (untracked(this.logsDigest)?.text === text) return;
     let cancelled = false;
     onCleanup(() => {
       cancelled = true;
@@ -3517,6 +3524,15 @@ export class ChartAnalysisPageComponent {
     });
 
     this.watchScriptSeries();
+    if (this.readability) {
+      effect(() => {
+        this.scriptAccess();
+        this.chartScripts.strategyReadAllowed();
+        this.scriptRuns();
+        this.pendingScripts();
+        untracked(() => this.syncPinePermissions());
+      });
+    }
 
     // A run is computed on the bars the chart draws (PC-09): a switch between Heikin-Ashi and a
     // standard style runs every script again on the other bars — meanwhile its panes stay, nothing
@@ -4003,6 +4019,11 @@ export class ChartAnalysisPageComponent {
     // The other charts' scripts (CC-I5) run when their chart has bars and again at each new bar — not per tick —
     // unless the main chart's identical run covers them.
     effect(() => {
+      if (this.readability) {
+        this.scriptAccess();
+        this.chartScripts.strategyReadAllowed();
+        untracked(() => this.linked.pauseDeniedScripts());
+      }
       // Panel-only runs always read up to live. On exit, recheck the
       // current panels and sources once, including changes during replay.
       if (this.readability && this.replayActive()) {
@@ -4018,6 +4039,7 @@ export class ChartAnalysisPageComponent {
           if (last === undefined) continue;
           for (const s of p.scripts)
             if (
+              !this.scriptDenial(s.item) &&
               s.ranTo !== last &&
               !sharedRun(
                 main,
@@ -4176,7 +4198,8 @@ export class ChartAnalysisPageComponent {
     const chart = { symbol: this.symbol(), resolution: this.resolution() };
     for (const r of this.scriptRuns()) {
       const hidden = r.result.kind !== 'strategy' && !resolveDisplay(r.display).visible;
-      if (sameSeries(r, chart) && !hidden && filter(r)) this.runScheduler.request(r.item.key);
+      if (sameSeries(r, chart) && !hidden && !this.scriptDenial(r.item) && filter(r))
+        this.runScheduler.request(r.item.key);
     }
   }
 
@@ -4795,10 +4818,53 @@ export class ChartAnalysisPageComponent {
 
   readonly pausedScripts = computed(() => this.pinePauseRows());
 
+  private scriptDenial(item: ChartScriptItem): string | null {
+    if (!this.readability || !this.scriptAccess?.()) return null;
+    if (item.strategyId != null)
+      return this.chartScripts.strategyReadAllowed() ? null : 'Paused · needs strategies.read';
+    if (item.key.startsWith('mine:') && !this.scriptAccess()?.allowed)
+      return 'Paused · needs access.viewer';
+    return null;
+  }
+
+  private permissionPauses?: Map<ChartScriptItem, string>;
+
+  private syncPinePermissions(): void {
+    const reader = this.readerIdentity();
+    const held = (this.permissionPauses ??= new Map<ChartScriptItem, string>());
+    const rows = [...this.scriptRuns(), ...this.pendingScripts().values()];
+    for (const [item, owner] of held) {
+      if (owner !== reader || !rows.some((row) => row.item === item && row.reader === reader))
+        held.delete(item);
+    }
+    if (!reader) return;
+    for (const row of rows) {
+      if (row.reader !== reader) continue;
+      const item = row.item;
+      const reason = this.scriptDenial(item);
+      if (reason) {
+        if (!held.has(item)) {
+          held.set(item, reader);
+          this.engine.pauseForPermission(item.key, reason);
+        }
+      } else if (held.delete(item) && this.navigationReader()) {
+        this.runScript(item, row.values, true);
+      }
+    }
+  }
+
   private pinePauseRows(): string[] {
     if (!this.readability) return [];
     const scripts = this.restoringScripts();
-    if (this.pausedScriptReader === undefined || !scripts.length) return [];
+    if (this.pausedScriptReader === undefined || !scripts.length) {
+      if (!this.scriptAccess?.()) return [];
+      return [...this.scriptRuns(), ...this.pendingScripts().values()].flatMap((row) => {
+        const reason = this.scriptDenial(row.item);
+        return reason && row.reader && row.reader === this.readerIdentity()
+          ? [row.item.name + ' · ' + reason]
+          : [];
+      });
+    }
     // Never show a previous reader's script names to the next reader.
     if (!this.pausedScriptReader || this.pausedScriptReader !== this.readerIdentity())
       return ['Scripts paused. Return to the original reader and select Reload.'];
@@ -5222,6 +5288,7 @@ export class ChartAnalysisPageComponent {
         ? () => (this.navigationReader() ? this.readerIdentity() : null)
         : undefined,
       sessionReader: this.readability ? () => this.secondaryReader() : undefined,
+      scriptDenial: this.readability ? (item) => this.scriptDenial(item) : undefined,
       pauseRun: (item, values, update) => this.pauseRun(item, values, update),
       scheduler: this.scheduler,
       get returningFocus() {
@@ -6100,6 +6167,7 @@ export class ChartAnalysisPageComponent {
   // ── Linked charts and the other charts' studies / scripts (CC-I5) ──────────
   /** b10-ui: link groups + sync, and each other chart's studies / scripts ({@link ChartLinkedCharts}); the template reads `linked`. */
   readonly linked = new ChartLinkedCharts({
+    scriptDenial: this.readability ? (item) => this.scriptDenial(item) : undefined,
     readScope: this.readability ? () => this.split.currentReader() : undefined,
     readerIdentity: this.readability ? this.readerIdentity : undefined,
     replayActive: this.readability ? this.replayActive : undefined,

@@ -106,6 +106,7 @@ export interface ScriptEngineHost {
   /** C25 captures diagnostic bar and input metadata only with chart-readability enabled. */
   readonly diagnostics?: boolean;
   readonly runReader?: () => string | null;
+  scriptDenial?(item: ChartScriptItem): string | null;
   pauseRun?(item: ChartScriptItem, values: ScriptInputValues, update?: ScriptUpdate): void;
   /** Session cleanup can outlive the chart's navigation grant. */
   readonly sessionReader?: () => string | null;
@@ -280,6 +281,10 @@ export class ChartScriptEngine {
    */
   rerunQuietly(key: string, ticket: number): void {
     const run = this.host.scriptRuns().find((r) => r.item.key === key);
+    if (run && this.host.scriptDenial?.(run.item)) {
+      if (this.runScheduler.isCurrent(key, ticket)) this.runScheduler.cancel(key);
+      return;
+    }
     if (
       run &&
       this.host.readability &&
@@ -322,6 +327,7 @@ export class ChartScriptEngine {
 
   /** Bar Replay moved forward (CC-I4): the run follows through its engine replay session ({@link ChartReplayRuns}). */
   stepReplayRun(run: ChartScriptRun, ticket: number): boolean {
+    if (this.host.scriptDenial?.(run.item)) return false;
     return this.replayRuns.step(run, ticket);
   }
 
@@ -354,6 +360,13 @@ export class ChartScriptEngine {
     const key = item.key;
     const explicit = quiet === undefined;
     const reader = this.host.runReader?.();
+    const denial = this.host.scriptDenial?.(item);
+    if (denial) {
+      if (quiet !== undefined) this.runScheduler.cancel(key);
+      else this.host.notify.error(denial);
+      done?.({ error: denial });
+      return;
+    }
     if (this.host.readability && reader === null) {
       if (quiet !== undefined) this.runScheduler.cancel(key);
       else {
@@ -412,6 +425,12 @@ export class ChartScriptEngine {
     // A retry is still the original request, including its saved source
     // and inputs. A response may beat the page's reader-change effect.
     const lostAccess = (): boolean => {
+      const denial = this.host.scriptDenial?.(item);
+      if (denial) {
+        if (finish()) this.runScheduler.cancel(key);
+        done?.({ error: denial });
+        return true;
+      }
       if (!this.host.readability || reader === this.host.runReader?.()) return false;
       if (finish()) {
         this.runScheduler.cancel(key);
@@ -843,7 +862,10 @@ export class ChartScriptEngine {
     if (!this.host.readability || !this.host.runReader) return true;
     const reader = this.host.runReader();
     return (
-      !!reader && this.host.scriptRuns().some((r) => r.item.key === key && r.reader === reader)
+      !!reader &&
+      this.host
+        .scriptRuns()
+        .some((r) => r.item.key === key && r.reader === reader && !this.host.scriptDenial?.(r.item))
     );
   }
 
@@ -1038,6 +1060,17 @@ export class ChartScriptEngine {
   /** Abort every run in flight and forget every script's sequence (a layout is being replaced). */
   abortAllRuns(why: string): void {
     this.resetRuns(why, false);
+  }
+
+  /** Retire one script locally, leaving other scripts and their sessions intact. */
+  pauseForPermission(key: string, reason: string): void {
+    this.runScheduler.cancel(key);
+    this.replayRuns.stop(key, true);
+    this.cancelRequest(key, reason);
+    this.resyncing.get(key)?.unsubscribe();
+    const warm = this.warmSessions.detach(key);
+    if (warm) this.host.scriptHub.forget(warm.sessionId);
+    this.setWarmKey(key, false);
   }
 
   /** Access loss retires local state without sending session commands. */

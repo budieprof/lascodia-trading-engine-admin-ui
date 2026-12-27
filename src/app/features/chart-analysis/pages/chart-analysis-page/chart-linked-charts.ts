@@ -51,6 +51,7 @@ type LinkedHost = Pick<ChartHostComponent, 'syncCrosshair' | 'syncRange' | 'clea
 export interface ChartLinkedChartsDeps {
   /** Absent with readability off. Null when the panel candles are no longer authorised. */
   readScope?: () => string | null;
+  scriptDenial?: (item: ChartScriptItem) => string | null;
   /** The layout owner is known even while waiting for permission to read candles. */
   readerIdentity?: () => string;
   /** An independent panel run has no replay end. Pause it while the chart is rewound. */
@@ -541,6 +542,28 @@ export class ChartLinkedCharts {
     for (const run of this.panelRuns.values()) run.subscription.unsubscribe();
   }
 
+  pauseDeniedScripts(): void {
+    const denied = this.deps.scriptDenial;
+    if (!denied) return;
+    for (const run of this.panelRuns.values())
+      if (denied(run.script.item)) run.subscription.unsubscribe();
+    this.deps.comparePanels.update((panels) => {
+      let changed = false;
+      const next = panels.map((panel) => {
+        let touched = false;
+        const scripts = panel.scripts.map((script) => {
+          const reason = denied(script.item);
+          if (!reason || (script.error === reason && !script.result && script.ranTo === null))
+            return script;
+          touched = changed = true;
+          return { ...script, error: reason, result: null, ranTo: null };
+        });
+        return touched ? { ...panel, scripts } : panel;
+      });
+      return changed ? next : panels;
+    });
+  }
+
   retirePanel(id: string): void {
     if (this.deps.readScope) {
       // The host itself can survive a retry or an A → B → A switch.
@@ -580,6 +603,7 @@ export class ChartLinkedCharts {
     const script = panel?.scripts.find((s) => s.item.key === key);
     const last = panel?.bars.at(-1);
     if (!panel || !script || !last || !this.canDraw(panel)) return;
+    if (d.scriptDenial?.(script.item)) return;
     const flight = `${id}|${key}`;
     const reader = d.readScope?.();
     if (!ownsPanelScript(script, reader)) return;
@@ -597,6 +621,7 @@ export class ChartLinkedCharts {
     this.panelRuns.set(flight, { id, script, reader, subscription });
     const { symbol, resolution } = panel;
     const land = (patch: Partial<PanelScript>): void => {
+      if (d.scriptDenial?.(script.item)) return;
       if (d.replayActive?.()) return;
       if (d.readScope) {
         const active = d.comparePanels().find((p) => p.id === id);

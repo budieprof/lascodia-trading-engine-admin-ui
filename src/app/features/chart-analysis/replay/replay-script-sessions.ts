@@ -46,7 +46,7 @@ export const MAX_REPLAY_STEP = 500;
 export class ReplayScriptSessions {
   private readonly held = new Map<string, Held>();
   /** An open or step can resolve after a layout switch, even under a reused script key. */
-  private readonly pending = new Map<string, symbol>();
+  private readonly pending = new Map<string, { local: boolean }>();
   /** Return from Focus is local. Hold only ids and owners until the
    * next maintenance tick, script operation or teardown. A late open
    * after that drain goes through the same reader check immediately. */
@@ -82,7 +82,7 @@ export class ReplayScriptSessions {
       this.stop(plan.key);
       held = undefined;
     }
-    const ticket = Symbol();
+    const ticket = { local: false };
     this.pending.set(plan.key, ticket);
     const current = () => this.pending.get(plan.key) === ticket;
     try {
@@ -91,7 +91,7 @@ export class ReplayScriptSessions {
           this.api.startReplay({ ...plan.request, startBar: plan.startBar }),
         );
         if (!current() || reader !== this.readScope?.()) {
-          this.release(start.sessionId, reader);
+          if (!ticket.local) this.release(start.sessionId, reader);
           return null;
         }
         const bars = start.frame.bars;
@@ -135,12 +135,14 @@ export class ReplayScriptSessions {
   }
 
   /** End `key`'s session (the script left the chart, or the head moved back). */
-  stop(key: string): void {
+  stop(key: string, local = false): void {
+    const ticket = this.pending.get(key);
+    if (ticket && local) ticket.local = true;
     this.pending.delete(key);
     const held = this.held.get(key);
     if (!held) return;
     this.held.delete(key);
-    this.release(held.sessionId, held.reader);
+    if (!local) this.release(held.sessionId, held.reader);
   }
 
   private release(id: string, reader: string | undefined): void {

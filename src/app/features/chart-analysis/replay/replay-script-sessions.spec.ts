@@ -53,6 +53,18 @@ function api(startBars = 10) {
 }
 
 describe('ReplayScriptSessions', () => {
+  it('retires an opening replay session locally when the grant disappears', async () => {
+    const a = api();
+    const reply = new Subject<PineReplayStartResponse>();
+    a.startReplay.mockReturnValueOnce(reply as never);
+    const s = new ReplayScriptSessions(a);
+    const step = s.step(plan(), result());
+    s.stop(plan().key, true);
+    reply.next({ sessionId: 'retired' } as PineReplayStartResponse);
+    await expect(step).resolves.toBeNull();
+    expect(a.stepReplay).not.toHaveBeenCalled();
+    expect(a.stopReplay).not.toHaveBeenCalled();
+  });
   it('opens a session at the run’s head and steps it to the new head, folding the frame in', async () => {
     const a = api();
     const s = new ReplayScriptSessions(a);

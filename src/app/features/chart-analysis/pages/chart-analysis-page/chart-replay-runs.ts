@@ -172,9 +172,10 @@ export class ChartReplayRuns {
   }
 
   /** Its replay session follows the run on the chart; an explicit run, or removing it, ends it. */
-  stop(key: string): void {
+  stop(key: string, local = false): void {
     this.stepping.delete(key);
-    this.host.replayScripts.stop(key);
+    if (local) this.host.replayScripts.stop(key, true);
+    else this.host.replayScripts.stop(key);
   }
 
   /** Replay ended, the series changed, or the page goes: every replay session ends. */

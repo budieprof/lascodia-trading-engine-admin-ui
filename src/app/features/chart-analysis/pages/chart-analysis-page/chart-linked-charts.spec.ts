@@ -184,7 +184,7 @@ describe('chart page — the other charts’ studies and scripts (CC-I5)', () =>
 describe('C39 · linked Pine runs', () => {
   const key = 'mine:7';
   const result = (title: string) => ({ title, error: null }) as ChartScriptResult;
-  function runs(enabled = true) {
+  function runs(enabled = true, scriptDenial?: () => string | null) {
     const reader = signal<string | null>('person@org');
     const mainRuns = signal<MainRun[]>([]);
     const requests: Subject<ChartScriptResult>[] = [];
@@ -197,6 +197,7 @@ describe('C39 · linked Pine runs', () => {
       {},
       {
         ...(enabled ? { readScope: reader } : {}),
+        scriptDenial,
         scriptRuns: mainRuns,
         chartScripts: { runOnChart },
       },
@@ -242,6 +243,24 @@ describe('C39 · linked Pine runs', () => {
       shared,
     };
   }
+
+  it('retires a linked request and releases it once after regrant', () => {
+    const denial = signal<string | null>(null);
+    const { linked, run, requests, script } = runs(true, denial);
+    run();
+    denial.set('Paused · needs access.viewer');
+    linked.pauseDeniedScripts();
+    expect(requests[0].observed).toBe(false);
+    expect(script().error).toContain('access.viewer');
+    run();
+    expect(requests).toHaveLength(1);
+    denial.set(null);
+    run();
+    run();
+    expect(requests).toHaveLength(2);
+    requests[1].next(result('resumed'));
+    expect(script().result?.title).toBe('resumed');
+  });
 
   it.each(['reader', 'organisation', 'same reader', 'flag off'])(
     'explains how to add the same script over a paused linked row (%s)',
