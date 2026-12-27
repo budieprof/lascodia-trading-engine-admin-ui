@@ -949,3 +949,24 @@ Independent review, by reading; no builds or tests were run for it. Items 26, 27
 - It ships as one set of its own, after the set accepted above, and never mixed with it.
 
 Order: finish the current work, 31, the design note, then the steps. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item or step, new commits only.
+
+## Review of the design note and three commits (27 December 2026)
+
+Independent review, by reading; no builds or tests were run for it. Item 31 is closed by `2d99c4f6`.
+
+**Accepted for the release after next:** `fda1f8c7`, `246e1c81` and `2d99c4f6` join the set. The set is now all 38 code commits after `31f863cf` up to `2d99c4f6`, in branch order, without the document commits. Nothing from the script-attachment steps joins it.
+
+**`SCRIPT-ATTACHMENTS.md` (`a07598c1`): accepted for step 1.** Correct the note on the points below before step 2.
+
+1. **Step 1, detached panes.** The retry record is one shared object today, so every copy of a pane row sees a change. Keep it that way: one private object carried by the row, or update `panels` and `heldPanels` together. Changing it must not start a calculation or a read by itself. The number and the retry record never reach a saved layout.
+    - **Tests:** a retry that fails, succeeds or is replaced by a newer save while the pane is detached in a second Focus; a copied item that must not take over the retry; a saved layout without the new fields.
+2. **Undo and stored results.** Undo may get a new number, but a stored result must be found by what it was calculated from: definition, inputs, properties, symbol, interval, chart basis, replay position and access. The number decides only whether a late answer may land. The `undo` and `Undo` cases that expect no new calculation stay unchanged.
+3. **Name every record.** Add `heldPinePlots`, `pausedScriptReader`, `waitingPine`, `awaitingClose`, `scriptUpdates` and `scriptFailures`, each with "goes in step X" or "stays, because".
+4. **Step 2 ends with one source.** At its end `restoringScripts`, `pendingScripts` and `scriptRuns` are read-only results of the list, and nothing else writes them. From then on, "removed" and "replaced" in `focusMain` also come from the list, or `focusMain` goes in step 2.
+5. **Tests.** Tests that write `scriptRuns` directly need one shared helper that fills the list. That is a change of setup, not of expectation; name it in the note and keep every expectation. List each expectation that changes because of the two decisions below, with its reason, before editing it.
+
+**Decided:**
+- A script added on the other symbol that is still calculating at Return stays. It is calculated once on the original chart. A strategy still replaces the earlier one only when it succeeds; if it fails, the earlier one stays and the failure is shown.
+- Inputs, display and strategy properties changed on the other symbol stay after Return. A result with other inputs or properties is not reused.
+
+Order: step 1 with point 1, then the corrected note, then steps 2 to 5. No other single fixes to the Focus rules. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per step, new commits only.
