@@ -2411,7 +2411,8 @@
         }
       } @else if (strategyRun(); as run) {
         <app-strategy-tester-panel
-          [result]="replayLimited() && testerSuspended() ? null : run.result"
+          [result]="testerResult()"
+          [versionNote]="testerVersionNote()"
           [replayCut]="replayLimited() ? informationCut().until : null"
           [inputs]="testerInputs()"
           [values]="run.values"

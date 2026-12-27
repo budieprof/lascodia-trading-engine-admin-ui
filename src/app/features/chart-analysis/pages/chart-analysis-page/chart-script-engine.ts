@@ -542,7 +542,9 @@ export class ChartScriptEngine {
                 return;
               }
               if (result.error) {
-                this.runFailed(key, explicit, update, failureOfResult(result, 'error', Date.now()));
+                const failure = failureOfResult(result, 'error', Date.now());
+                if (this.host.readability) failure.scriptError = true;
+                this.runFailed(key, explicit, update, failure);
                 if (update) {
                   // PC-06: the editor marks the diagnostics (a runtime error at its line too).
                   const report = editorReport(result);

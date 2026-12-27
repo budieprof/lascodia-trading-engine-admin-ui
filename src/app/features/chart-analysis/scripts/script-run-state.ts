@@ -10,6 +10,8 @@ import type { ChartScriptResult } from './chart-script.model';
 
 /** Why a script's latest run did not land on the chart. */
 export interface ScriptFailure {
+  /** Compile or runtime failure, including diagnostics without a source location. */
+  scriptError?: boolean;
   /**
    * `error`: its explicit run failed — added from the dialog, new inputs, a restored layout; it is
    * not on the chart, or not with those inputs. `stale`: a quiet re-run failed (a tick, the minute

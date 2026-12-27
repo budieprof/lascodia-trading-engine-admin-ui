@@ -187,6 +187,23 @@ describe('StrategyTesterPanelComponent — Inputs against the defaults the strat
 describe('StrategyTesterPanelComponent — Bar Replay (PC-08)', () => {
   afterEach(() => TestBed.resetTestingModule());
 
+  it('keeps the earlier version notice beside the report until the new result lands', () => {
+    const fixture = setup();
+    const cmp = fixture.componentInstance as any;
+    const note = signal<string | null>(
+      'Showing the version before the last save. Correct and save the script.',
+    );
+    cmp.versionNote = note;
+    cmp.result = signal({ title: 'MeanRev v5', inputs: SOURCE, strategy: null, error: null });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('MeanRev v5');
+    expect(host.querySelector('[data-testid="tester-version"]')?.textContent).toContain(note());
+    note.set(null);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="tester-version"]')).toBeNull();
+  });
+
   it('holds the report back while its run reaches past the replay head; the inputs stay', () => {
     const fixture = setup();
     const cmp = fixture.componentInstance as any;

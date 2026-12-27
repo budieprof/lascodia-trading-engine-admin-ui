@@ -147,6 +147,11 @@ const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
           </button>
         </header>
 
+        @if (versionNote(); as note) {
+          <div class="tester__error tester__muted" role="status" data-testid="tester-version">{{
+            note
+          }}</div>
+        }
         @if (result()?.error; as err) {
           <div class="tester__error" role="alert">{{ err }}</div>
         }
@@ -1239,6 +1244,7 @@ export class StrategyTesterPanelComponent implements OnDestroy {
 
   /** The run to show (null while the first run is in flight). */
   readonly result = input<ChartScriptResult | null>(null);
+  readonly versionNote = input<string | null>(null);
   /**
    * The strategy's inputs with the defaults it runs on (`ScriptSettings.inputsOf`, as its Settings
    * dialog shows them): an engine strategy's stored inputs in place of its source's. Null while

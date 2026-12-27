@@ -1135,6 +1135,96 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     else expect(layer.result).toBe(p.scriptRuns()[0].result);
   });
 
+  it.each([
+    'pending',
+    'success',
+    'compile',
+    'runtime',
+    'no line',
+    'network',
+    'revoked',
+    'returned',
+    'other reader',
+    'replay',
+    'flag off',
+  ])('labels the previous save on the main plot and Strategy Tester only (%s)', (stage) => {
+    const { p, requests, runOnChart, trigger, reader, permissions } = recoveringSavedScript(
+      'shared',
+      false,
+      true,
+    );
+    const key = 'mine:9';
+    const script = (source: string) => item(key, 'strategy', source);
+    p.scriptsUnavailable = () => null;
+    p.replayLimited = p.replayingTrade = signal(false);
+    p.knownRun = () => !p.replayLimited();
+    p.barsFor.set({ symbol: p.symbol(), resolution: p.resolution() });
+    p.strategyRun = computed(() => p.scriptRuns()[0]);
+    p.testerSuspended = computed(() => p.testerSuspension());
+    const layers = computed(() => p.pineLayers());
+    const report = () => p.testerResult();
+    const note = () => p.testerVersionNote();
+    requests[0].next(script('first'));
+    requests[0].complete();
+    TestBed.tick();
+    const previous = p.strategyRun().result;
+    expect(layers()[0].result).toBe(previous);
+    const latest = new Subject<ChartScriptResult>();
+    runOnChart.mockReturnValueOnce(latest);
+    trigger('push');
+    requests[1].next(script('second'));
+    requests[1].complete();
+    TestBed.tick();
+    if (stage === 'flag off') p.readability = false;
+    if (stage === 'success') latest.next(ok(script('second')));
+    if (stage === 'network') latest.error(new Error('Connection lost'));
+    if (stage === 'compile') latest.next(compileError(script('second')));
+    if (stage === 'runtime') latest.next(runtimeError(script('second')));
+    if (stage === 'no line') latest.next({ ...runtimeError(script('second')), errorAt: null });
+    if (stage === 'other reader') reader.set('other');
+    if (stage === 'replay') p.replayLimited.set(true);
+    if (stage === 'revoked' || stage === 'returned') permissions.set([]);
+    TestBed.tick();
+    if (stage === 'returned') {
+      permissions.set([Permission.AccessViewer]);
+      TestBed.tick();
+    }
+    if (['revoked', 'returned', 'other reader', 'replay'].includes(stage)) {
+      expect(layers().every((l: { suspended?: unknown }) => !!l.suspended)).toBe(true);
+      expect(report()).toBeNull();
+      expect(note()).toBeNull();
+      return;
+    }
+    if (stage === 'success' || stage === 'flag off') {
+      expect(note()).toBeNull();
+      expect(layers()[0].note).toBeNull();
+      expect(report()).toBe(layers()[0].result);
+      expect(report() === previous).toBe(stage === 'flag off');
+      return;
+    }
+    expect(layers()).toHaveLength(1);
+    expect(layers()[0].result).toBe(previous);
+    expect(layers()[0].suspended).toBeNull();
+    expect(layers()[0].note).toContain('version before the last save');
+    expect(report()).toBe(previous);
+    expect(note()).toContain('version before the last save');
+    expect(p.pinePauseRows().join(' ')).toContain('version before the last save');
+    expect(p.linked.panelLayerMap().get('p')).toEqual([]);
+    p.rerunQuietly(key, p.runScheduler.begin(key));
+    expect(runOnChart).toHaveBeenCalledTimes(2);
+    if (stage === 'pending') return;
+    const failure = p.scriptFailures().get(key);
+    expect(layers()[0].label.failure).toBe(failure);
+    for (const warning of [note(), p.pinePauseRows().join(' ')]) {
+      expect(warning).toContain(failure.message);
+      if (stage === 'network') expect(warning).toContain('Reload');
+      else {
+        expect(warning).toContain('Correct and save');
+        expect(warning).not.toContain('Reload');
+      }
+    }
+  });
+
   function candleGap(
     where: 'main' | 'layout' | 'shared' | 'shared layout' = 'main',
     strategy = false,

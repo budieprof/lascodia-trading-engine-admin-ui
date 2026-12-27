@@ -423,6 +423,7 @@ import { replayClipUtc } from '../../orderflow/orderflow-replay';
 import { orderFlowCount } from '../../orderflow/orderflow.types';
 
 const PAUSED_PINE = 'Paused; reload to update';
+const BEFORE_SAVE = 'Showing the version before the last save.';
 
 /** A Pine script's latest run on the chart. */
 export interface ChartScriptRun {
@@ -1121,7 +1122,9 @@ export class ChartAnalysisPageComponent {
     const reader = held.length ? this.secondaryReader() : null;
     const runs = reader ? held.filter((r) => r.reader === reader) : active;
     const layers = chartScriptLayers(
-      this.readability ? runs.filter((run) => this.canRestartScript(run)) : runs,
+      this.readability
+        ? runs.filter((run) => this.canRestartScript(run) || this.beforeSave(run))
+        : runs,
       {
         chart: { symbol: this.symbol(), resolution: this.resolution() },
         bars: this.barsFor(),
@@ -1137,7 +1140,11 @@ export class ChartAnalysisPageComponent {
       }),
     );
     // A note changes only the status line. Suspending the layer would erase the plot.
-    if (reader) for (const layer of layers) layer.note = PAUSED_PINE;
+    for (const layer of layers) {
+      if (reader) layer.note = PAUSED_PINE;
+      else if (this.readability && !layer.suspended && this.earlierPlots?.has(layer.result))
+        layer.note = [BEFORE_SAVE, layer.note].filter(Boolean).join(' ');
+    }
     return !this.replayLimited()
       ? layers
       : layers.map((layer) =>
@@ -1203,10 +1210,24 @@ export class ChartAnalysisPageComponent {
   readonly testerSuspended = computed(() => this.testerSuspension());
   private testerSuspension(): string | null {
     const run = this.strategyRun();
+    if (this.readability && run && !this.canRestartScript(run) && !this.beforeSave(run))
+      return 'Strategy report paused until the script is verified.';
     return run && (!this.knownRun(run.result, run) || replayLag(run, this.replayHead()) === 'ahead')
       ? this.replayingTrade()
         ? 'Trade replay uses loaded bars. The live report returns when you exit replay.'
         : REPLAY_AHEAD
+      : null;
+  }
+  protected testerResult(): ChartScriptResult | null {
+    return (this.readability || this.replayLimited()) && this.testerSuspended()
+      ? null
+      : (this.strategyRun()?.result ?? null);
+  }
+
+  protected testerVersionNote(): string | null {
+    const run = this.strategyRun();
+    return run && this.beforeSave(run) && !this.testerSuspended()
+      ? this.earlierResultMessage(run.item)
       : null;
   }
   /** Scripts with an explicit run in flight, by key, with its ticket — the engine's ({@link ChartScriptEngine}). */
@@ -4952,6 +4973,31 @@ export class ChartAnalysisPageComponent {
     return null;
   }
 
+  // A save leaves its last successful plots readable only under the
+  // uninterrupted grant that received the change. This never authorises
+  // a quiet rerun, a shared layer or a report after a permission change.
+  private earlierPlots?: WeakMap<ChartScriptResult, object>;
+
+  private beforeSave(run: ChartScriptRun): boolean {
+    if (!this.readability || !this.permissionPauses?.has(run.item)) return false;
+    const access = this.scriptAccess();
+    return (
+      !!access?.allowed &&
+      run.reader === access.reader &&
+      !this.scriptDenial(run.item) &&
+      this.earlierPlots?.get(run.result) === access
+    );
+  }
+
+  private earlierResultMessage(item: ChartScriptItem): string {
+    const failure = this.scriptFailures().get(item.key);
+    if (!failure) return BEFORE_SAVE;
+    const advice = failure.scriptError ? 'Correct and save the script.' : 'Reload to retry.';
+    return [BEFORE_SAVE, failure.message, this.recoveryCalculations?.has(item) ? advice : '']
+      .join(' ')
+      .trim();
+  }
+
   private permissionPauses?: Map<ChartScriptItem, string>;
   private permissionReads?: Map<ChartScriptItem, { item: ChartScriptItem; read: Subscription }>;
   // A settled failure stays paused until Reload, a new grant or a saved-script notification.
@@ -5088,6 +5134,9 @@ export class ChartAnalysisPageComponent {
     if (first) {
       const previous = this.scriptRuns().find((r) => r.item === held);
       if (previous) {
+        const access = this.scriptAccess();
+        if (access?.allowed && access.reader === reader)
+          (this.earlierPlots ??= new WeakMap()).set(previous.result, access);
         this.linked.withholdMain(previous.result);
         // Invalidate the main and linked projections of the old row.
         this.scriptRuns.update((rows) => [...rows]);
@@ -5226,14 +5275,17 @@ export class ChartAnalysisPageComponent {
       return [...this.scriptRuns(), ...this.pendingScripts().values()].flatMap((row) => {
         let reason = this.scriptDenial(row.item);
         if (!reason && this.permissionPauses?.has(row.item)) {
-          const failure = this.scriptFailures().get(row.item.key)?.message;
+          const failure = this.scriptFailures().get(row.item.key);
           const attempt = this.recoveryCalculations?.get(row.item);
-          if (attempt?.series === null) reason = 'Paused · waiting for the selected candles.';
+          if ('result' in row && this.beforeSave(row)) reason = this.earlierResultMessage(row.item);
+          else if (attempt?.series === null) reason = 'Paused · waiting for the selected candles.';
           else if (attempt)
             reason = failure
-              ? `Paused · ${failure} Reload to retry.`
+              ? failure.scriptError
+                ? `Paused · ${failure.message} Correct and save the script. If the update is missed, select Reload.`
+                : `Paused · ${failure.message} Reload to retry.`
               : 'Paused · calculating the saved script.';
-          else reason = failure ?? 'Paused · reading the saved script.';
+          else reason = failure?.message ?? 'Paused · reading the saved script.';
         }
         return reason && row.reader && row.reader === this.readerIdentity()
           ? [row.item.name + ' · ' + reason]
