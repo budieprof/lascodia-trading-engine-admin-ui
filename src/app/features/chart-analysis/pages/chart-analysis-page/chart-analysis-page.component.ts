@@ -4754,15 +4754,14 @@ export class ChartAnalysisPageComponent {
     const reader = reads ? this.secondaryReader() : undefined;
     if (reader === null) return;
     const main = reads ? this.scriptRuns().find((r) => r.item.key === key)?.item : null;
-    // Ticks replace panel objects, and a run can finish while this read
-    // is pending. The load, item and inputs survive both operations.
+    // Finishing or retrying a candle load replaces the panel's load
+    // state. The same attached script still needs the newly saved source.
     const copies = reads
       ? this.comparePanels().flatMap((panel) =>
           panel.scripts
             .filter((s) => s.item.key === key)
             .map((s) => ({
               id: panel.id,
-              load: panel.load,
               item: s.item,
               values: s.values,
             })),
@@ -4786,13 +4785,7 @@ export class ChartAnalysisPageComponent {
               (item) => refreshedItem(item, latest),
               false,
               (p, s) =>
-                copies.some(
-                  (c) =>
-                    c.id === p.id &&
-                    c.load === p.load &&
-                    c.item === s.item &&
-                    c.values === s.values,
-                ),
+                copies.some((c) => c.id === p.id && c.item === s.item && c.values === s.values),
             );
           } else this.linked.rerunChangedScript(key, (item) => refreshedItem(item, latest));
         },
