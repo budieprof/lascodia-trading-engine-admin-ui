@@ -4249,6 +4249,15 @@ export class ChartAnalysisPageComponent {
       if (this.returningFocus) return;
       untracked(() => {
         const changed = (row: SeriesId) => row.symbol !== symbol || row.resolution !== resolution;
+        // The displayed row can still describe the chart before an
+        // A → B → A switch. Compare the actual recovery request too.
+        if (this.readability && this.permissionPauses?.size) {
+          for (const row of [...this.scriptRuns(), ...this.pendingScripts().values()]) {
+            if (row.reader && row.reader === this.readerIdentity() && !this.scriptDenial(row.item))
+              this.moveSavedCalculation(row.item, row.reader, row.values);
+          }
+        }
+        // A synchronous recovery can already have replaced the old row.
         const runs = this.scriptRuns();
         if (runs.some(changed)) {
           for (const r of runs)
@@ -4912,7 +4921,10 @@ export class ChartAnalysisPageComponent {
   private failedPermissionReads?: WeakSet<ChartScriptItem>;
   // A detail response only verifies the source. Until its calculation
   // lands, the main row can still hold a result from before the grant.
-  private recoveryCalculations?: WeakMap<ChartScriptItem, ChartScriptItem>;
+  private recoveryCalculations?: WeakMap<
+    ChartScriptItem,
+    { item: ChartScriptItem; series: SeriesId | null }
+  >;
   private savedRefresh?: WeakSet<WorkspaceScript>;
 
   // Candle suspension replaces runs with layout definitions. Remember
@@ -4950,6 +4962,25 @@ export class ChartAnalysisPageComponent {
     }
   }
 
+  private moveSavedCalculation(
+    item: ChartScriptItem,
+    reader: string,
+    values: ScriptInputValues,
+  ): boolean {
+    const attempt = this.recoveryCalculations?.get(item);
+    if (
+      !attempt ||
+      (attempt.series?.symbol === this.symbol() && attempt.series.resolution === this.resolution())
+    )
+      return false;
+    if (this.waitingPine || !this.navigationReader()) {
+      if (attempt.series)
+        this.engine.pauseForPermission(item.key, 'Waiting for the selected candles.');
+      attempt.series = null;
+    } else this.calculateSavedScript(item, attempt.item, reader, values);
+    return true;
+  }
+
   private calculateSavedScript(
     item: ChartScriptItem,
     latest: ChartScriptItem,
@@ -4964,7 +4995,10 @@ export class ChartAnalysisPageComponent {
       this.permissionPauses?.set(held, reader);
       this.recoveryCalculations?.delete(item);
     }
-    (this.recoveryCalculations ??= new WeakMap()).set(held, latest);
+    (this.recoveryCalculations ??= new WeakMap()).set(held, {
+      item: latest,
+      series: { symbol: this.symbol(), resolution: this.resolution() },
+    });
     this.runScript(latest, values, true);
   }
 
@@ -5074,6 +5108,7 @@ export class ChartAnalysisPageComponent {
       } else if (held.has(item) && !this.waitingPine && this.navigationReader()) {
         const id = savedIdOfKey(item.key);
         if (id !== null) {
+          if (retry && this.moveSavedCalculation(item, reader, row.values)) continue;
           if (this.recoveryCalculations?.has(item) && (!retry || this.runningKeys().has(item.key)))
             continue;
           if (!retry && this.failedPermissionReads?.has(item)) continue;
@@ -5095,11 +5130,13 @@ export class ChartAnalysisPageComponent {
         let reason = this.scriptDenial(row.item);
         if (!reason && this.permissionPauses?.has(row.item)) {
           const failure = this.scriptFailures().get(row.item.key)?.message;
-          reason = this.recoveryCalculations?.has(row.item)
-            ? failure
+          const attempt = this.recoveryCalculations?.get(row.item);
+          if (attempt?.series === null) reason = 'Paused · waiting for the selected candles.';
+          else if (attempt)
+            reason = failure
               ? `Paused · ${failure} Reload to retry.`
-              : 'Paused · calculating the saved script.'
-            : (failure ?? 'Paused · reading the saved script.');
+              : 'Paused · calculating the saved script.';
+          else reason = failure ?? 'Paused · reading the saved script.';
         }
         return reason && row.reader && row.reader === this.readerIdentity()
           ? [row.item.name + ' · ' + reason]
@@ -5743,7 +5780,7 @@ export class ChartAnalysisPageComponent {
       : undefined;
     const calculating =
       row && this.recoveryCalculations?.has(row.item) && this.runningKeys().has(key)
-        ? this.recoveryCalculations.get(row.item)
+        ? this.recoveryCalculations.get(row.item)?.item
         : undefined;
     const recovering = row && this.permissionPauses?.has(row.item) && !calculating;
     const main = recovering ? null : row?.item;

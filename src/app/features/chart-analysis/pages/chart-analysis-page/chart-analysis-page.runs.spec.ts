@@ -1126,6 +1126,99 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     else expect(layer.result).toBe(p.scriptRuns()[0].result);
   });
 
+  describe.each(['main', 'layout'] as const)(
+    'series during the first recovered %s run',
+    (where) => {
+      it('does not schedule the old row again after an immediate result on the selected symbol', () => {
+        const { p, runOnChart, send } = recoveringSavedScript(where);
+        const first = new Subject<ChartScriptResult>();
+        runOnChart.mockReturnValueOnce(first);
+        TestBed.runInInjectionContext(() => p.watchScriptSeries());
+        TestBed.tick();
+        send(0, 'plot(low)');
+        p.symbol.set('USDJPY');
+        TestBed.tick();
+        expect(first.observed).toBe(false);
+        expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual([
+          'plot(low)',
+          'plot(low)',
+        ]);
+        expect(p.scriptRuns()).toMatchObject([
+          { item: { pineSource: 'plot(low)' }, symbol: 'USDJPY' },
+        ]);
+      });
+
+      it.each(['symbol', 'interval', 'return', 'waiting', 'reader', 'permission', 'same series'])(
+        'resumes verified text only on the selected series (%s)',
+        (stage) => {
+          const { p, requests, reader, permissions, send, runOnChart, values, display } =
+            recoveringSavedScript(where);
+          const first = new Subject<ChartScriptResult>();
+          const second = new Subject<ChartScriptResult>();
+          runOnChart.mockReturnValueOnce(first).mockReturnValueOnce(second);
+          TestBed.runInInjectionContext(() => p.watchScriptSeries());
+          TestBed.tick();
+          send(0, 'plot(low)');
+          TestBed.tick();
+          expect(first.observed).toBe(true);
+          let ready = stage !== 'waiting';
+          p.navigationReader = () => (ready ? reader() : null);
+          if (stage === 'reader') reader.set('other');
+          if (stage === 'permission') permissions.set([]);
+          if (stage === 'interval') p.resolution.set('240');
+          else if (stage !== 'same series') p.symbol.set('USDJPY');
+          TestBed.tick();
+          if (stage === 'same series') {
+            p.resumePine();
+            expect(first.observed).toBe(true);
+            expect(runOnChart).toHaveBeenCalledOnce();
+            return;
+          }
+          if (stage === 'reader' || stage === 'permission') {
+            first.next(ok(item('mine:9', 'indicator', 'plot(low)')));
+            TestBed.tick();
+            expect(runOnChart).toHaveBeenCalledOnce();
+            expect(requests).toHaveLength(1);
+            expect(p.scriptRuns().some((r: ChartScriptRun) => r.symbol === 'USDJPY')).toBe(false);
+            return;
+          }
+          expect.soft(first.observed).toBe(false);
+          if (stage === 'waiting') {
+            expect(runOnChart).toHaveBeenCalledOnce();
+            ready = true;
+          }
+          p.resumePine();
+          TestBed.tick();
+          expect(second.observed).toBe(true);
+          if (stage === 'return') {
+            p.symbol.set('EURUSD');
+            TestBed.tick();
+            expect(second.observed).toBe(false);
+          }
+          second.next(ok(item('mine:9', 'indicator', 'plot(low)')));
+          second.complete();
+          first.next(ok(item('mine:9', 'indicator', 'plot(low)')));
+          first.complete();
+          TestBed.tick();
+          p.resumePine();
+          expect(requests).toHaveLength(1);
+          expect(runOnChart).toHaveBeenCalledTimes(stage === 'return' ? 3 : 2);
+          expect(runOnChart.mock.calls.every(([it]) => it.pineSource === 'plot(low)')).toBe(true);
+          expect(p.scriptRuns()).toMatchObject([
+            {
+              item: { pineSource: 'plot(low)' },
+              symbol: p.symbol(),
+              resolution: p.resolution(),
+              values,
+              display,
+            },
+          ]);
+          expect(p.pinePauseRows()).toEqual([]);
+        },
+      );
+    },
+  );
+
   describe.each(['shared', 'layout'] as const)('failed first calculation on %s', (where) => {
     it.each([
       'Reload',
