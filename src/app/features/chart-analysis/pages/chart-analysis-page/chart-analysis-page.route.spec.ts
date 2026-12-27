@@ -2701,8 +2701,8 @@ describe('C26 main candle selection', () => {
     });
     const series = [-248, -4, 0, 4, 8].map(candle);
 
-    function jumping() {
-      const fixture = controlled();
+    function jumping(tickData?: ReplayDeps['tickData']) {
+      const fixture = controlled(true, tickData);
       const { p } = fixture;
       const timezone = signal('UTC');
       const host = {
@@ -2737,6 +2737,91 @@ describe('C26 main candle selection', () => {
         action === 'date' ? nav.goToDate('2026-09-18') : nav.startReplayAtMs(day);
       return { ...fixture, host, warning, nav, jump, timezone };
     }
+
+    const at = (h: number, m = 0) => day + h * hour + m * 60_000;
+    const stored = (...times: number[]) => times.map((time) => ({ ...bars[0], time }));
+    async function changeInterval(mode: string, shorter = false) {
+      const history = vi.fn(async () => ({ sources: [], message: null, truncated: false }));
+      const fixture = jumping({
+        history,
+        now: () => at(14),
+        symbol: () => 'EURUSD',
+        sourceId: () => null,
+      });
+      const { p, pending } = fixture;
+      const replay = p.replay;
+      p.resolution.set(shorter ? '60' : '15');
+      const initial = p.reload();
+      pending[0].resolve({
+        bars: shorter ? stored(at(8), at(9), at(10)) : stored(at(10), at(10, 15), at(10, 30)),
+      });
+      await initial;
+      replay.start(2);
+      if (mode === 'ticks') {
+        replay.setTickMode(true);
+        await replay.tick!.seek(at(10, 30));
+      }
+      const clock = replay.status()!.clockMs!;
+      p.resolution.set(shorter ? '15' : '60');
+      const loading = p.reload();
+      return { ...fixture, loading, clock, replay, history };
+    }
+
+    it.each(['bars', 'ticks'])('selects a closed hour on a longer interval in %s', async (mode) => {
+      const { p, replay, pending, loading, clock, feed } = await changeInterval(mode);
+      expect(clock).toBe(at(10, 30));
+      const replacement = stored(at(8), at(9), at(10), at(11));
+      pending[1].resolve({ bars: replacement });
+      await loading;
+      expect.soft(replay.closedHead()).toBe(replacement[1]);
+      expect.soft(replay.view()).toEqual(replacement.slice(0, 2));
+      expect.soft(p.replayHead()).toBe(at(9));
+      expect(replay.cut()).toEqual({ basis: 'bar', until: at(10) });
+      expect(feed.getBars).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['bars', 'ticks'])(
+      'keeps the original opening when switching to a shorter interval in %s',
+      async (mode) => {
+        const { p, replay, pending, loading, feed } = await changeInterval(mode, true);
+        pending[1].resolve({ bars: stored(at(8), at(9), at(9, 15), at(10), at(10, 15)) });
+        await loading;
+        expect(p.replayHead()).toBe(at(9));
+        expect(replay.cut()).toEqual({ basis: 'bar', until: at(9, 15) });
+        expect(feed.getBars).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it.each(['older', 'exhausted', 'failed', 'exit', 'reader'])(
+      'withholds the unfinished first hour until older bars arrive (%s)',
+      async (outcome) => {
+        const { p, replay, pending, loading, feed, identity, history, fetchIntrabar } =
+          await changeInterval('bars');
+        pending[1].resolve({ bars: stored(at(10), at(11)) });
+        await loading;
+        expect.soft(replay.view()).toEqual([]);
+        expect.soft(p.replayHead()).toBeNull();
+        expect(feed.getBars).toHaveBeenCalledTimes(3);
+        if (outcome === 'exit') replay.exit();
+        if (outcome === 'reader') identity.set('other');
+        if (outcome === 'failed') pending[2].reject({ status: 500 });
+        else pending[2].resolve({ bars: outcome === 'exhausted' ? [] : stored(at(8), at(9)) });
+        await vi.waitFor(() => expect(p.loading()).toBe(false));
+        if (outcome === 'older') {
+          expect(p.replayHead()).toBe(at(9));
+          expect(replay.view()).toEqual(stored(at(8), at(9)));
+          expect(replay.cut()).toEqual({ basis: 'bar', until: at(10) });
+        } else if (outcome === 'exit') expect(replay.active()).toBe(false);
+        else {
+          expect(replay.view()).toEqual([]);
+          expect(p.replayHead()).toBeNull();
+          expect(replay.tickHead()).toBe(at(10, 30));
+        }
+        expect(history).not.toHaveBeenCalled();
+        expect(fetchIntrabar).not.toHaveBeenCalled();
+        expect(feed.getBars).toHaveBeenCalledTimes(3);
+      },
+    );
 
     it.each(['date', 'replay'])(
       'keeps the requested UTC instant when the chart clock changes before a queued %s',
@@ -3083,7 +3168,7 @@ describe('C26 main candle selection', () => {
       pending[2].resolve({ bars: original.map((b) => ({ ...b })) });
       await retry;
       expect(p.session.barsFor()?.resolution).toBe(other);
-      expect(reanchorReplay).toHaveBeenCalledExactlyOnceWith(last.time);
+      expect(reanchorReplay).toHaveBeenCalledExactlyOnceWith(last.time, false, head);
       expect(feed.getBars).toHaveBeenCalledTimes(3);
       expect(history).toHaveBeenCalledTimes(2);
       expect(fetchIntrabar).not.toHaveBeenCalled();

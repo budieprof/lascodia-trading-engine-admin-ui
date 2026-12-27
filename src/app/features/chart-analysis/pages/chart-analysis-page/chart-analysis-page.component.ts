@@ -4207,6 +4207,12 @@ export class ChartAnalysisPageComponent {
     // Bar Replay stays at its instant across a symbol or timeframe switch (CC-I4).
     const replayAnchor = this.replayHead();
     const firstTick = this.readability && this.replayActive() ? this.replay.firstTickTime() : null;
+    // The opening identifies the old candle. Its clock separately limits
+    // how much of a wider replacement candle can be known.
+    const replayClock =
+      this.readability && replayAnchor !== null
+        ? (this.replay.tickHead() ?? this.replay.cut().until)
+        : null;
     // A series comparison alone admits a late A after A → B → A, or
     // an older refresh of A. Guard successes, refusals and loading cleanup.
     const requests = this.candleRequests;
@@ -4273,6 +4279,8 @@ export class ChartAnalysisPageComponent {
       this.syntheticNote.set(syn && build ? syntheticNotice(syn, build) : null);
       if (this.replayActive()) {
         if (firstTick !== null) void this.timeNav.reanchorReplay(firstTick, true);
+        else if (replayAnchor !== null && replayClock !== null)
+          void this.timeNav.reanchorReplay(replayAnchor, false, replayClock);
         else if (replayAnchor !== null) void this.timeNav.reanchorReplay(replayAnchor);
       }
       if (ticket && (synthetic?.waiting || synthetic?.gaps?.length))

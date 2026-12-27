@@ -256,11 +256,15 @@ export class ChartTimeNavigator {
   }
 
   /** The series changed in replay: history back to the head's instant, and the head on its bar there. */
-  async reanchorReplay(anchor: number, beforeFirstClose = false): Promise<void> {
+  async reanchorReplay(anchor: number, beforeFirstClose = false, clock?: number): Promise<void> {
     const d = this.deps;
     d.stopReplayRuns();
     if (beforeFirstClose) {
       d.replay.reanchorTick(anchor);
+      return;
+    }
+    if (clock !== undefined) {
+      await this.reanchorClosed(anchor, clock);
       return;
     }
     d.replay.reanchor(anchor);
@@ -270,6 +274,44 @@ export class ChartTimeNavigator {
       await this.loadBackTo(anchor, current);
       if ((!current || current()) && d.replay.active()) d.replay.reanchor(anchor);
     }
+  }
+
+  /** Use the old opening when its new candle is complete. Otherwise find
+   * the preceding close. Until then even the first bar can be in the future. */
+  private async reanchorClosed(anchor: number, clock: number): Promise<void> {
+    const d = this.deps;
+    const resolution = d.resolution();
+    const closed = () => {
+      const bars = d.bars();
+      if (!bars.length || bars[0].time > anchor) return null;
+      for (let i = indexAt(bars, anchor) - 1; i >= 0; i--)
+        if (barCloseMs(bars[i], resolution) <= clock) return bars[i].time;
+      return null;
+    };
+    const opening = closed();
+    if (opening !== null) {
+      d.replay.reanchor(opening);
+      return;
+    }
+    // Hold a paused clock without the previous tape. Never expose the
+    // first full candle just to satisfy bar mode's minimum of one.
+    d.replay.reanchorTick(clock);
+    const scope = d.captureHistoryScope?.();
+    const current = () => (!scope || scope()) && d.replay.active() && d.replay.tickHead() === clock;
+    // The accepted page still owns the loading flag until reload's finally.
+    await Promise.resolve();
+    for (let page = 0; current() && page < GO_TO_DATE_PAGES; page++) {
+      const oldest = d.bars()[0]?.time;
+      if (oldest === undefined || d.historyComplete()) break;
+      await d.loadOlder(current);
+      if (!current() || d.bars()[0]?.time === oldest) break;
+      const earlier = closed();
+      if (earlier !== null) {
+        d.replay.reanchor(earlier);
+        return;
+      }
+    }
+    if (current()) d.notify.warning('No closed candle is available at this replay time.');
   }
 
   exitReplay(): void {
