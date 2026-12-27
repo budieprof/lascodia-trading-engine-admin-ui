@@ -3502,24 +3502,7 @@ export class ChartAnalysisPageComponent {
       for (const s of this.warmSessions.all()) if (this.warmCovered(s.key)) this.resyncWarm(s.key);
     });
 
-    // TradingView behaviour: an indicator's last value sits on the forming bar and moves with it.
-    // Every change to the chart's newest bar (a tick, an M1 resync, a new period opening) re-runs
-    // the indicators on this chart with that bar as `liveBar` — never two in flight per script, at
-    // least 2 s apart and 4× the last run's round trip apart for a slow script (a heavy one ran
-    // back to back: 40 runs of ~600 KB in 98 s), and not at all while the tab is hidden: the ticks
-    // that arrive meanwhile collapse into one run when it is shown again.
-    effect(() => {
-      const bars = this.bars();
-      const last = bars[bars.length - 1];
-      // Track the newest bar's identity and values only.
-      const sig = last ? `${last.time}|${last.open}|${last.high}|${last.low}|${last.close}` : '';
-      untracked(() => {
-        // A hidden tab still requests: the scheduler holds them until it is visible.
-        if (!sig || this.replayActive() || this.returningFocus) return;
-        // PC-I1: a warm session's frames keep its script current: no run per tick for it.
-        rerunScripts((r) => r.result.kind !== 'strategy' && !this.warmCovered(r.item.key));
-      });
-    });
+    this.watchLivePine();
 
     // `chart.bg_color` / `chart.fg_color` answer with the theme a run was requested in (every run
     // sends it): a theme switch re-runs the scripts on the chart, quietly, so whatever they draw in
@@ -3985,6 +3968,47 @@ export class ChartAnalysisPageComponent {
     });
   }
 
+  private watchLivePine(): void {
+    // TradingView behaviour: an indicator's last value sits on the forming bar and moves with it.
+    // Every change to the chart's newest bar (a tick, an M1 resync, a new period opening) re-runs
+    // the indicators on this chart with that bar as `liveBar` — never two in flight per script, at
+    // least 2 s apart and 4× the last run's round trip apart for a slow script (a heavy one ran
+    // back to back: 40 runs of ~600 KB in 98 s), and not at all while the tab is hidden: the ticks
+    // that arrive meanwhile collapse into one run when it is shown again.
+    effect(() => {
+      const bars = this.bars();
+      const last = bars[bars.length - 1];
+      // Track the newest bar's identity and values only.
+      const sig = last ? `${last.time}|${last.open}|${last.high}|${last.low}|${last.close}` : '';
+      untracked(() => {
+        // A hidden tab still requests: the scheduler holds them until it is visible.
+        if (!sig || this.replayActive() || this.returningFocus) return;
+        const waiting = this.waitingPine;
+        if (waiting) {
+          // Consume the first nonempty join once, before starting a run.
+          // The live effect may race navigation, a refusal or a fresh load.
+          this.waitingPine = undefined;
+          if (
+            waiting.request !== this.session.requested ||
+            !sameSeries(waiting.request, {
+              symbol: this.symbol(),
+              resolution: this.resolution(),
+            }) ||
+            waiting.grant !== this.navigationReader() ||
+            !this.recoveryReader()
+          )
+            return;
+          if (this.pausedScriptReader !== undefined) {
+            this.resumePine();
+            return;
+          }
+        }
+        // PC-I1: a warm session's frames keep its script current: no run per tick for it.
+        this.rerunScripts((r) => r.result.kind !== 'strategy' && !this.warmCovered(r.item.key));
+      });
+    });
+  }
+
   private watchScriptHistory(): void {
     // A first run can land after a history page. Watch both, but don't
     // restart the debounce on every new price, plot value or eye toggle.
@@ -4423,7 +4447,14 @@ export class ChartAnalysisPageComponent {
       if (ticket && syn) this.restorePendingLegs(syn, synthetic?.seedThrough);
       // After the bars, so the calendar window matches what is on screen.
       this.loadEvents();
-      if (ticket && bars.length) this.resumePine();
+      if (ticket) {
+        const grant =
+          !bars.length && synthetic?.waiting && this.pausedScriptReader
+            ? this.navigationReader()
+            : null;
+        this.waitingPine = grant && load ? { request: load, grant } : undefined;
+        if (bars.length) this.resumePine();
+      }
       if (bars.length === 0 && !(ticket && synthetic?.waiting)) {
         // UD10: why there is nothing — "no data yet (no source enabled)" from the catalogue — never a blank chart.
         this.error.set(
@@ -4673,6 +4704,7 @@ export class ChartAnalysisPageComponent {
   // Keep the layout's source, inputs and display settings, without the
   // calculations, diagnostics or subscriptions for the previous candles.
   private pausedScriptReader?: string;
+  private waitingPine?: { request: SeriesId; grant: string };
   private pausedEdits?: Map<string, ChartScriptItem>;
 
   private pauseRun(item: ChartScriptItem, values: ScriptInputValues, update?: ScriptUpdate): void {

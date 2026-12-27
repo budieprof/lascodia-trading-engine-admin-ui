@@ -585,6 +585,90 @@ describe('C26 main candle selection', () => {
     };
   }
 
+  it.each(['spread', 'ratio', 'account', 'reader', 'refusal', 'replacement', 'session'])(
+    'resumes paused Pine only on the first accepted synthetic bars (%s)',
+    async (change) => {
+      const sessionGrid = change === 'session';
+      const { p, pending, identity, account, start, work, finish } = firstPair(
+        change === 'ratio' ? 'RATIO' : 'SPREAD',
+        sessionGrid ? '120' : '1',
+      );
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(start + 600_500);
+      onTestFinished(() => {
+        clock.mockRestore();
+      });
+      const runScript = vi.fn();
+      const rerunScripts = vi.fn();
+      Object.assign(p, {
+        bars: p.session.bars,
+        barsFor: p.session.barsFor,
+        chartScripts: { savedScripts: () => [] },
+        runScript,
+        rerunScripts,
+        destroyRef: { destroyed: false, onDestroy: () => () => undefined },
+      });
+      p['pausedScriptReader'] = identity();
+      p['restoringScripts'].set([
+        {
+          key: 'mine:9',
+          source: 'mine',
+          kind: 'indicator',
+          name: 'Length',
+          values: { len: 14 },
+          pineSource: 'plot(close)',
+        },
+      ]);
+      TestBed.runInInjectionContext(() => p['watchLivePine']());
+      const load = p.reload();
+      const waiting = { symbol: 'GBPUSD', time: sessionGrid ? start - 7_200_000 : start };
+      pending[0].resolve({
+        bars: [],
+        synthetic: {
+          bars: [],
+          lastA: 10,
+          lastB: null,
+          carriedA: 0,
+          carriedB: 0,
+          dropped: 0,
+          waiting,
+        },
+      });
+      await load;
+      TestBed.tick();
+      expect(p.session.waitingForLeg()).toContain('GBPUSD');
+      expect(runScript).not.toHaveBeenCalled();
+      if (sessionGrid) void p.session.syncFormingBars();
+      expect(work).toHaveLength(2);
+      await finish();
+      expect(p.session.bars().length).toBeGreaterThan(0);
+      // A denial or navigation can win before the live-bars effect runs.
+      if (change === 'reader') identity.set('org2');
+      if (change === 'refusal') p['revokeCandleAccess']('Access refused');
+      if (change === 'replacement') void p.reload();
+      if (change === 'account') {
+        account.set('7,9');
+        p['followCandleScope']();
+      }
+      TestBed.tick();
+      const resume = !['reader', 'refusal', 'replacement'].includes(change);
+      expect.soft(runScript).toHaveBeenCalledTimes(Number(resume));
+      if (resume)
+        expect
+          .soft(runScript)
+          .toHaveBeenCalledWith(
+            expect.objectContaining({ key: 'mine:9', pineSource: 'plot(close)' }),
+            { len: 14 },
+            true,
+          );
+      expect.soft(rerunScripts).not.toHaveBeenCalled();
+      identity.set('org1');
+      p.session.bars.update((rows) => [...rows]);
+      TestBed.tick();
+      expect(runScript).toHaveBeenCalledTimes(Number(resume));
+      if (resume) expect(rerunScripts).toHaveBeenCalledOnce();
+    },
+  );
+
   const grids = ['1', '60', '120'] as const;
   it.each(['SPREAD', 'RATIO'].flatMap((kind) => grids.map((res) => [kind, res] as const)))(
     'recovers independent %s prints on %s when both arrive before the first page',
