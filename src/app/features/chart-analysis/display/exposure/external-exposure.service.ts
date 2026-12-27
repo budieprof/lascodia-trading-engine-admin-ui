@@ -11,6 +11,44 @@ import type { ExposureAccount, ReadState } from './exposure-model';
 
 type AccountFeed = ReadState<ExposureAccount>;
 
+function lastRows(feed?: AccountFeed): readonly ExposureAccount[] | undefined {
+  if (feed?.kind === 'ready') return feed.rows;
+  return feed?.kind === 'unavailable' ? feed.previous : undefined;
+}
+
+/** Arrival order does not order broker observations. Compare each account
+ * independently. A missing account or a null snapshot is never carried over. */
+function accountRows(
+  page: readonly ExposureAccount[],
+  ids: ReadonlySet<number>,
+  last?: AccountFeed,
+): ExposureAccount[] {
+  const now = Date.now();
+  const time = (account?: ExposureAccount) => {
+    const snapshot = account?.externalExposure;
+    return snapshot &&
+      Array.isArray(snapshot.positions) &&
+      snapshot.asOfMs > 0 &&
+      snapshot.asOfMs <= now
+      ? snapshot.asOfMs
+      : 0;
+  };
+  const selected = new Map<number, ExposureAccount>();
+  for (const account of page) {
+    const { id, externalExposure } = account;
+    if (ids.has(id) && time(account) >= time(selected.get(id)))
+      selected.set(id, { id, externalExposure });
+  }
+  for (const previous of lastRows(last) ?? []) {
+    const { id, externalExposure } = previous;
+    const next = selected.get(id);
+    if (!next?.externalExposure || time(next) >= time(previous)) continue;
+    const { asOfMs, isStale } = next.externalExposure;
+    selected.set(id, { id, externalExposure, ignoredSnapshot: { asOfMs, isStale } });
+  }
+  return [...selected.values()];
+}
+
 /** Construct in the chart's injection context only when readability is enabled.
  * Visibility, position events and the account/symbol key are the only triggers.
  * A display setting never refreshes this resource. */
@@ -54,25 +92,17 @@ export function externalExposureFor(symbol: Signal<string>): Signal<AccountFeed>
               throw new Error('account list could not be read');
             // Keep only the requested account snapshots. Never cache balances, credentials
             // or any other accounts returned by an engine ignoring the filter.
-            const rows = page.data
-              .filter((a) => ids.has(a.id))
-              .map(({ id, externalExposure }) => ({ id, externalExposure }));
+            const rows = accountRows(page.data, ids, last);
             const capped = page.pager?.totalItemCount > page.data.length && rows.length < ids.size;
             return { kind: 'ready', rows, capped };
           }),
           catchError((err) => {
             if (err?.status === 401 || err?.status === 403 || last?.kind === 'hidden')
               return of<AccountFeed>({ kind: 'hidden' });
-            const rows =
-              last?.kind === 'ready'
-                ? last.rows
-                : last?.kind === 'unavailable'
-                  ? last.previous
-                  : undefined;
             return of<AccountFeed>({
               kind: 'unavailable',
               reason: 'account list could not be read',
-              previous: rows,
+              previous: lastRows(last),
             });
           }),
           map((feed) => {

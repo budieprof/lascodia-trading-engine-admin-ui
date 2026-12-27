@@ -1,6 +1,9 @@
 import type { ExternalBrokerPosition, TradingAccountDto } from '@core/api/api.types';
 
-export type ExposureAccount = Pick<TradingAccountDto, 'id' | 'externalExposure'>;
+export type ExposureAccount = Pick<TradingAccountDto, 'id' | 'externalExposure'> & {
+  /** A delayed response did not replace this account's last confirmed rows. */
+  readonly ignoredSnapshot?: { readonly asOfMs: number; readonly isStale: boolean };
+};
 export interface ExternalEntry {
   readonly accountId: number;
   readonly position: ExternalBrokerPosition;
@@ -129,6 +132,7 @@ export function exposureSummary(input: ExposureInputs): ExposureSummary {
   let stale = false;
   let ageMs = 0;
   let unknownAge = false;
+  let retained = false;
   let elsewhere = 0;
   const noStop = positions?.filter((row) => row.stopLoss == null || !(row.stopLoss > 0)).length;
   const positionCount =
@@ -176,9 +180,10 @@ export function exposureSummary(input: ExposureInputs): ExposureSummary {
     compact.push(text);
   }
   if (accounts) {
-    const byAccount = new Map(accounts.map((a) => [a.id, a.externalExposure]));
+    const byAccount = new Map(accounts.map((a) => [a.id, a]));
     for (const accountId of ids) {
-      const snapshot = byAccount.get(accountId);
+      const account = byAccount.get(accountId);
+      const snapshot = account?.externalExposure;
       if (!snapshot || !Array.isArray(snapshot.positions)) {
         warnings.push(
           'External exposure unavailable · account #' + accountId + ' snapshot not reported',
@@ -186,9 +191,28 @@ export function exposureSummary(input: ExposureInputs): ExposureSummary {
         continue;
       }
       validSnapshots++;
+      const ignored = account?.ignoredSnapshot;
+      if (ignored) {
+        retained = true;
+        const delay = input.nowMs - ignored.asOfMs;
+        const age =
+          Number.isFinite(delay) && ignored.asOfMs > 0 && delay >= 0
+            ? Math.floor(delay / 1000) +
+              ' s old' +
+              (ignored.isStale || delay > 60_000 ? ' · stale' : '')
+            : 'age unknown';
+        warnings.push(
+          'External snapshot ' + age + ' ignored · account #' + accountId + ' · showing last known',
+        );
+      }
       const age = input.nowMs - snapshot.asOfMs;
       const validAge = Number.isFinite(age) && snapshot.asOfMs > 0 && age >= 0;
-      const old = snapshot.isStale || !validAge || age > 60_000;
+      const old =
+        snapshot.isStale ||
+        !validAge ||
+        age > 60_000 ||
+        !!ignored ||
+        input.accounts.kind === 'unavailable';
       stale ||= old;
       if (validAge) ageMs = Math.max(ageMs, age);
       else {
@@ -239,7 +263,10 @@ export function exposureSummary(input: ExposureInputs): ExposureSummary {
       (stale ? warnings : messages).push(ageText + (stale ? ' · stale' : ''));
     } else if (stale) warnings.push('External data stale');
     const partial =
-      validSnapshots !== ids.size || input.accounts.kind !== 'ready' || input.accounts.capped;
+      retained ||
+      validSnapshots !== ids.size ||
+      input.accounts.kind !== 'ready' ||
+      input.accounts.capped;
     if (entries.length || !partial) {
       compact.push('EXT ' + entries.length);
       messages.push(
@@ -268,6 +295,7 @@ export function exposureSummary(input: ExposureInputs): ExposureSummary {
   if (hiddenOrders)
     warnings.push(hiddenOrders + (hiddenOrders === 1 ? ' order' : ' orders') + ' hidden on chart');
   const complete =
+    !retained &&
     validSnapshots > 0 &&
     validSnapshots === ids.size &&
     input.accounts.kind === 'ready' &&
