@@ -248,6 +248,7 @@ export class SecondaryRecovery {
         if (waiting) clock.since = Math.min(waiting.time, clock.since ?? Infinity);
         series.land(merged, waiting ? 'Waiting for ' + waiting.symbol + ' candles.' : undefined);
       }
+      if (result && result !== 'quiet') result.finish?.();
     } catch (error) {
       if (!current()) return;
       for (const owner of read.owners) {
@@ -270,6 +271,7 @@ interface Tail {
   resume?: number;
   waiting?: { symbol: string; time: number };
   merge(bars: Bar[], clock: SecondaryClock, now: number, from: number): Bar[];
+  finish?(): void;
 }
 
 async function recoverTail(
@@ -420,6 +422,9 @@ async function sessions(
 function sessionRecovery(tail: SessionBar[], since: number): Tail | null {
   const newest = tail.at(-1);
   if (!newest || tail[0].time > since || newest.time < since) return null;
+  // A cached last Bar shares its clock across panes. Resolve the pending
+  // print once per clock, then consume it only after every owner merged.
+  const prices = new Map<SecondaryClock, SecondaryClock['pending']>();
   return {
     through: newest.forming ? newest.time : (newest.closeTime ?? newest.time + 1),
     resume: newest.time,
@@ -431,16 +436,25 @@ function sessionRecovery(tail: SessionBar[], since: number): Tail | null {
         tail.filter((bar) => bar.time >= from),
         clock.at !== undefined && recent(clock.at),
       );
-      const pending = clock.pending;
-      if (pending && recent(pending.at)) {
+      if (!prices.has(clock)) {
+        const quote = clock.pending;
+        prices.set(clock, quote && recent(quote.at) ? quote : undefined);
+      }
+      const pending = prices.get(clock);
+      if (pending) {
         const bar = merged.find((b) => b.time === newest.time)!;
         bar.close = pending.price;
         bar.high = Math.max(bar.high, pending.range?.high ?? pending.price);
         bar.low = Math.min(bar.low, pending.range?.low ?? pending.price);
-        clock.at = pending.at;
       }
-      if (pending && pending.at < (newest.closeTime ?? newest.time)) clock.pending = undefined;
       return merged;
+    },
+    finish: () => {
+      for (const [clock, price] of prices) {
+        if (price) clock.at = price.at;
+        if (clock.pending && clock.pending.at < (newest.closeTime ?? newest.time))
+          clock.pending = undefined;
+      }
     },
   };
 }

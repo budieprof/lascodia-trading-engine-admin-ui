@@ -773,6 +773,69 @@ describe('C39 sharing different history depths', () => {
   });
 });
 
+describe('C39 cached session clocks', () => {
+  it.each(['current', 'following'])(
+    'publishes the pending price to both panels sharing the same cached bar in the %s response',
+    async (answer) => {
+      const { split, compare, catchUp, panel, work } = panes('120');
+      const cached = period(T, 10);
+      const prefix = period(T - 2 * H, 8);
+      split.panels.set([
+        { ...panel('a'), bars: [prefix, cached] },
+        { ...panel('b'), bars: [cached] },
+      ]);
+      await compare.loadBars(['GBPUSD'], '120');
+      vi.setSystemTime(T + 2 * H + M);
+      catchUp();
+      expect(work).toHaveLength(1);
+      // Only the split feed has delivered these pushes. An independent
+      // clock on the same read must still use its own prices.
+      const quote = (bid: number, ms: number) =>
+        split.applyTick({
+          symbol: 'GBPUSD',
+          bid,
+          low: bid - 1,
+          high: bid + 1,
+          timeUtc: Date.now() + ms,
+        });
+      quote(26, 0);
+      quote(14, 100);
+      quote(21, 200);
+      if (answer === 'following') {
+        work[0].resolve([period(T, 10)]);
+        await flush();
+        expect(split.panels().map((p) => p.bars.at(-1)?.close)).toEqual([10, 10]);
+        catchUp('visible');
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(work).toHaveLength(2);
+      }
+      work.at(-1)!.resolve([period(T, 10), period(T + 2 * H, 19, true)]);
+      await flush();
+      const [first, second] = split.panels();
+      const expected = {
+        ...bar(T + 2 * H, 19),
+        closeTime: T + 4 * H,
+        high: 27,
+        low: 13,
+        close: 21,
+      };
+      expect(first.bars.at(-1)).toEqual(expected);
+      expect(second.bars.at(-1)).toEqual(expected);
+      expect(first.bars.slice(1)).toEqual(second.bars);
+      expect(first.bars[0]).toBe(prefix);
+      expect(first.bars.at(-1)).not.toBe(second.bars.at(-1));
+      expect(compare.bars()['GBPUSD'].at(-1)).toEqual({
+        ...bar(T + 2 * H, 19),
+        closeTime: T + 4 * H,
+      });
+      expect(split['ticks'].clock(cached).pending).toBeUndefined();
+      expect(cached).toEqual(period(T, 10));
+      split.applyTick({ symbol: 'GBPUSD', bid: 70, timeUtc: T + 2 * H + M + 150 });
+      expect(split.panels().map((p) => p.bars.at(-1)?.close)).toEqual([21, 21]);
+    },
+  );
+});
+
 describe('C39 secondary recovery at the live reconnect boundary', () => {
   it.each(['before reconnect', 'during the read', 'after the read'])(
     'restores the whole gap and newer wick on Return %s',
