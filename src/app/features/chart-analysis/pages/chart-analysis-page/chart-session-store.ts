@@ -152,7 +152,8 @@ export class ChartSessionStore {
   private lastTickAt: number | null = null;
   /** A real session price can outlive the symbol's current quote in Focus. */
   private sessionDelayMinutes?: number;
-  /** Exclusive end of the newest closed M1 row recovered for these bars. */
+  /** Exclusive end of confirmed minutes. In a shared open bucket this
+   * only covers minutes confirmed by both legs. */
   private minuteThrough = -Infinity;
   private legCoverage?: { through: LegCoverage; latestOpens?: LegCoverage };
   private omittedFrom?: number;
@@ -617,12 +618,34 @@ export class ChartSessionStore {
     tickBefore: number | null,
     bucket: number | null,
     folded: Bar[],
-    through: number,
+    newestThrough: number,
     open: number[],
     live?: JoinedPrint | null,
     held = this.bars(),
   ): void {
-    if (through < this.minuteThrough) return;
+    if (newestThrough < this.minuteThrough) return;
+    // The page checks pushes against their own leg's coverage. Where
+    // both legs contribute to the last open bucket, the faster market
+    // cannot close the other one's minute. Keep the full cutoff for
+    // completed bars, missing legs and callers without per-leg checks.
+    const edge = folded.at(-1);
+    let through = newestThrough;
+    if (
+      live !== undefined &&
+      this.legCoverage &&
+      edge &&
+      open.includes(edge.time) &&
+      !this.missingLeg()
+    ) {
+      const shared = Math.min(...this.legCoverage.through);
+      if (shared > edge.time && shared < newestThrough) {
+        through = shared;
+        // A superseded push on the faster leg must not impose its
+        // timestamp on the slower leg's next independent delivery.
+        if (!live && this.lastTickAt !== null && this.lastTickAt < newestThrough)
+          this.lastTickAt = null;
+      }
+    }
     this.minuteThrough = through;
     // A tick arriving during the poll can still move the open bucket.
     // Closed buckets (including M1 itself) belong to the recovered rows.
