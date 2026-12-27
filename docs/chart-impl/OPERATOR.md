@@ -573,3 +573,29 @@ Add to 10:35 item 4 (switching to a longer interval):
 Small, older, after the items above: **stepping during a symbol switch can mix two symbols.** `fetchIntrabar` and `tickData.symbol` in the page component use the newly selected symbol while the previous symbol's candles are held.
   - Rule: finer bars and ticks are always read for the symbol of the held candles, or the step waits until the new candles arrive.
   - Test, failing without the fix: switch the symbol, load pending and load failed, step forward with finer bars and with Ticks on: no request for the new symbol is folded into the old candles.
+
+## 2026-12-27 11:17 · review of a8df0949..fc62c6d6, plus 6fd20ed1 and 03cdc973 (binding for the next turn; do not interrupt the running turn)
+
+Independent review, by reading. Paths are under `src/app/features/chart-analysis/`.
+
+**Accepted:** `b6284728`, `199352bb`, `3844202a`, `6f5a861e`, `e276732f`, `e02422a6`, `d556c674`, `32a8423c`, `6fd20ed1`. The hold on `6d6acf04`, `d58f6474` and `d28d84d4` is lifted. These twelve ship together. 10:35 items 1 to 5, the 10:36 item and the 10:45 items are closed; what is left of them is below. **Held: `03cdc973`**, because of item 1. New commits only; do not rewrite history.
+
+1. **Required before `03cdc973` ships: it turns off incremental Pine steps in replay.** `pages/chart-analysis-page/chart-replay-runs.ts` (line 82) returns false whenever a closed bar after the head is loaded, which is nearly always. Each step then runs every indicator in full. The engine executes chart bars only up to the head; the later part of the window matters only to scripts that request other series with lookahead.
+   - Rule: keep the session for scripts whose source is known and does not use `lookahead_on`. A script that uses it, or whose source is not known to the page, takes the full run ending at the replay clock. Keep the held-series check.
+   - Tests with readability on and later bars loaded: three forward steps of an ordinary indicator open one session, send three steps and no full run; a `lookahead_on` script and a script without known source open no session, and each run ends at the clock.
+
+2. **Small: repeated interval switches move replay backwards.** 15m at 10:45, to 1h: clock 10:00. Back to 15m: 09:15. To 1h again: 09:00. This replaces the earlier rule "a switch to a shorter interval stays as it is".
+   - Rule: after any interval switch, select the last bar closed at or before the clock held just before the new candles are accepted.
+   - Test, failing without the fix: from 1h at clock 10:00 to 15m gives the 09:45 bar and clock 10:00; back to 1h stays at 10:00. Update the shorter-interval and rewind cases to this rule.
+
+3. **Small: wrong reason while candles load.** During a switch in replay the script chip says "Pine needs a closed bar", although a bar is closed and the new candles are loading or failed.
+   - Rule: say that the script waits for the candles of the selected chart. Keep the present text for the first-bar case.
+
+4. **Small, older: paper trades use the new symbol's facts.** `symbolFacts` and `digits` in `createReplay` follow the selected symbol while the previous candles are held.
+   - Rule: use the held symbol's facts, or refuse new paper trades until the new candles arrive. Test with the load pending and failed.
+
+5. **Test only:** the tab-return cases pass their own `captureWakeMinute` callback. Add one case through the page's own `ChartCatchUp` construction, and one page-level case that a linked pane withholds a Pine result whose last bar closes after the clock.
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
+
+Order: 1, 2, 3, 4, 5, then the next chart item of the plan.
