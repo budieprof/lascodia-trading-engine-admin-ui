@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
 
 import { FeedAgeClock } from '../../datafeed/feed-age';
+import { SyntheticTicks, parseSynthetic } from '../../compare/synthetic';
+import { EPOCH_GRID } from '../../datafeed/aggregate';
+import { ChartSessionStore } from './chart-session-store';
 import { ChartAnalysisPageComponent } from './chart-analysis-page.component';
 
 // Chart live v2 on the page (built from its prototype, as the other page specs do): what a catch-up re-reads, and
@@ -170,6 +173,92 @@ describe('C39 push delivery', () => {
     expect(session.applyPrice).toHaveBeenCalledExactlyOnceWith(1.1829, time, null);
     expect(p.feedAge.ageMs(now)).toBe(900000);
     expect(p.quoteDelay()).toBe(15);
+  });
+
+  it('uses B at now-300 after A at now-100 and places the spread at the later print', () => {
+    const { p, now } = readable();
+    const symbol = 'SPREAD(EURUSD,GBPUSD)';
+    const syntheticTicks = new SyntheticTicks();
+    syntheticTicks.reset(parseSynthetic(symbol), 3, 2);
+    const store = new ChartSessionStore({
+      feed: {
+        invalidate: vi.fn(),
+        getBars: vi.fn(),
+        gridOf: () => EPOCH_GRID,
+        sessionOf: () => null,
+        minuteBarsSince: vi.fn(),
+        sessionTail: vi.fn(),
+      },
+      recovery: { scope: () => symbol, live: () => true, failed: vi.fn() },
+      replay: () => ({ shift: vi.fn() }),
+      host: () => null,
+      loadEvents: vi.fn(),
+      extendCompareBars: vi.fn(),
+    });
+    const start = Math.floor((now - 1000) / 3600000) * 3600000;
+    store.symbol.set(symbol);
+    store.resumeHeld(
+      symbol,
+      '60',
+      [{ time: start - 3600000, open: 1, high: 1, low: 1, close: 1, volume: 0 }],
+      null,
+    );
+    const applied = vi.spyOn(store, 'applyPrice');
+    Object.assign(p, {
+      symbol: store.symbol,
+      session: store,
+      syntheticTicks,
+      synthetic: () => parseSynthetic(symbol),
+    });
+    p.applyTick({ symbol: 'EURUSD', bid: 5, timeUtc: now - 100 });
+    p.applyTick({ symbol: 'GBPUSD', bid: 3, timeUtc: now - 300 });
+    expect(store.bars().at(-1)?.close).toBe(2);
+    expect(applied).toHaveBeenLastCalledWith(2, now - 100, null);
+    expect(p.feedAge.ageMs(now)).toBe(100);
+    p.applyTick({ symbol: 'gbpusd', bid: 1, timeUtc: now - 301 });
+    p.applyTick({ symbol: 'EURUSD', bid: 6, timeUtc: now - 90 });
+    expect(applied.mock.calls).toEqual([
+      [3, now - 100, null],
+      [2, now - 100, null],
+      [3, now - 90, null],
+    ]);
+    expect(store.bars().at(-1)?.close).toBe(3);
+  });
+
+  it('keeps an unseeded ratio’s first print while waiting for the other leg', () => {
+    const { p, session, now } = readable();
+    const symbol = 'RATIO(EURUSD,GBPUSD)';
+    const syntheticTicks = new SyntheticTicks();
+    syntheticTicks.reset(parseSynthetic(symbol));
+    Object.assign(p, {
+      symbol: () => symbol,
+      syntheticTicks,
+      synthetic: () => parseSynthetic(symbol),
+    });
+    p.applyTick({ symbol: 'GBPUSD', bid: 2, timeUtc: now - 100 });
+    p.applyTick({ symbol: 'EURUSD', bid: 8, timeUtc: now - 500 });
+    expect(session.applyPrice).toHaveBeenCalledExactlyOnceWith(4, now - 100, null);
+    p.applyTick({ symbol: 'EURUSD', bid: 9, timeUtc: now - 400 });
+    expect(session.applyPrice).toHaveBeenLastCalledWith(4.5, now - 100, null);
+  });
+
+  it('keeps the original leg timestamps with readability disabled', () => {
+    const { p, session, now } = readable();
+    const symbol = 'SPREAD(EURUSD,GBPUSD)';
+    const syntheticTicks = new SyntheticTicks();
+    syntheticTicks.reset(parseSynthetic(symbol), 3, 2);
+    Object.assign(p, {
+      readability: false,
+      symbol: () => symbol,
+      syntheticTicks,
+      synthetic: () => parseSynthetic(symbol),
+    });
+    p.applyTick({ symbol: 'EURUSD', bid: 5, timeUtc: now - 100 });
+    p.applyTick({ symbol: 'GBPUSD', bid: 3, timeUtc: now - 300 });
+    expect(session.applyPrice.mock.calls).toEqual([
+      [3, now - 100, null],
+      [2, now - 300, null],
+    ]);
   });
 
   it('does not seed a synthetic leg with an out-of-order price', () => {
