@@ -45,6 +45,8 @@ export interface HostTimes {
 
 /** What a script's drawing needs of the chart it is on (chart-host). */
 export interface ScriptHost {
+  /** Only the primary chart with chart-readability owns the mark inspector. */
+  readable?(): boolean;
   /** Unset on legacy charts. Only governs layers sharing the candle scale. */
   fitMode?(): FitMode | null;
   chart(): IChartApi | null;
@@ -189,6 +191,12 @@ export class ScriptRenderer {
     suspended = false,
   ): void {
     if (this.disposed) return;
+    // The primitive publishes hits on paint, after setData. Do not let a
+    // click on the old pixels select a reused trade number in this run.
+    if (this.host.readable?.()) {
+      this.mainLayers.hits = [];
+      if (this.pane) this.pane.layers.hits = [];
+    }
     this.result = result;
     this.model = model && model.bars.time.length ? model : null;
     this.display = display;

@@ -430,6 +430,18 @@ describe('readable price pane', () => {
     },
   );
 
+  it('rejects a queued Pine hit when the host has received a replacement before the display effect', () => {
+    const { layer, tester } = pinnedTester();
+    layer.close();
+    const next = { ...data, tester: { ...tester, strategy: { ...tester.strategy } } };
+    layer.inspectTester(tester.key, [7], undefined, next);
+    expect(layer.inspection()).toBeNull();
+    layer.update(next, [], 1);
+    layer.inspectTester(tester.key, [7], undefined, next);
+    expect(layer.inspection()?.page.rows[0].tester?.tradeIndex).toBe(7);
+    layer.destroy();
+  });
+
   it('withdraws a Tester pin on a corrected report row even within one run', () => {
     const { layer, id, tester } = pinnedTester();
     layer.update({ ...data, tester: { ...tester } }, [], 1);
