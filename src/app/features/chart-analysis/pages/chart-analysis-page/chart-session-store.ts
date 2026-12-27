@@ -35,6 +35,7 @@ import {
 } from '../../datafeed/session-calendar';
 import { sameSeries, type SeriesId } from '../../scripts/live-bar';
 import { widenLastBar } from '../../datafeed/live-tick';
+import { MinutePrints } from '../../datafeed/minute-prints';
 import {
   ChartHistoryPager,
   type ChartHistoryPagerDeps,
@@ -157,6 +158,7 @@ export class ChartSessionStore {
   /** The pending main request owns this bit. Its ticket still has to
    * pass the page's selection and permission checks before acceptance. */
   private catchUpOnAccept = false;
+  private pendingPrices?: MinutePrints;
   /** One request per bar change when ticks pass the newest session bar's close (`SessionRollover`). */
   private rollover = new SessionRollover(() => Date.now());
 
@@ -249,8 +251,12 @@ export class ChartSessionStore {
     // rather than from whatever tick happens to arrive first. (The session grid's came with it.)
     if (this.catchUpOnAccept) {
       this.catchUpOnAccept = false;
+      this.restorePendingPrices();
       void this.syncFormingBars(true);
-    } else if (!isSessionResolution(resolution)) void this.syncFormingBars();
+    } else {
+      this.pendingPrices = undefined;
+      if (!isSessionResolution(resolution)) void this.syncFormingBars();
+    }
     this.repairs.remember(gaps);
   }
 
@@ -268,6 +274,7 @@ export class ChartSessionStore {
   cancelLiveRecovery(): void {
     if (!this.deps.recovery) return;
     this.catchUpOnAccept = false;
+    this.pendingPrices = undefined;
     this.repairAbort?.abort();
     this.repairAbort = undefined;
     this.tailInFlight?.abort?.abort();
@@ -280,6 +287,16 @@ export class ChartSessionStore {
     const recovery = this.deps.recovery;
     if (!recovery) return `${this.symbol()}|${this.resolution()}`;
     return this.accepted && recovery.live() ? recovery.scope() : null;
+  }
+
+  private awaitingLivePage(): boolean {
+    const request = this.requested;
+    return (
+      !!request &&
+      this.loading() &&
+      this.isCurrent(request.symbol, request.resolution) &&
+      !!this.deps.recovery?.live()
+    );
   }
 
   /** Built on first use. */
@@ -321,13 +338,7 @@ export class ChartSessionStore {
       // The previous bars may still be on screen. Wait for the initial
       // page to give us the right cursor, even on M1 and the session grid
       // where there would normally be no follow-up read.
-      if (
-        this.loading() &&
-        this.requested &&
-        this.isCurrent(this.requested.symbol, this.requested.resolution) &&
-        this.deps.recovery.live()
-      )
-        this.catchUpOnAccept = true;
+      if (this.awaitingLivePage()) this.catchUpOnAccept = true;
       return;
     }
     const session = isSessionResolution(this.resolution());
@@ -683,6 +694,42 @@ export class ChartSessionStore {
     )
       return;
     this.bars.set(merged);
+    if (this.pendingPrices && tail.length) {
+      this.restorePendingPrices(tail[tail.length - 1]);
+      this.tailMergedAt = this.ticksApplied;
+    }
+  }
+
+  /** Only a real instrument's own prints can be replayed here. A synthetic
+   * price depends on both legs and must come through their reconciliation.
+   * Never open a session from an estimated boundary or revise a stored bar. */
+  private restorePendingPrices(sessionAnswer?: SessionBar): void {
+    const prices = this.pendingPrices;
+    if (!prices) return;
+    this.pendingPrices = undefined;
+    const last = this.bars().at(-1);
+    if (!last || !this.liveScope()) return;
+    const now = this.deps.recovery?.feedNow?.();
+    const prints = prices.ordered().filter((p) => now === undefined || p.at >= now - 60_000);
+    const latest = prints.at(-1);
+    if (!latest) return;
+    const session = isSessionResolution(this.resolution());
+    if (session) {
+      if (last.closeTime !== undefined && latest.at >= last.closeTime) {
+        this.pendingPrices = prices;
+        return;
+      }
+      if (sessionAnswer && (!sessionAnswer.forming || sessionAnswer.time !== last.time)) return;
+    }
+    for (const print of prints) {
+      if (session && !isCurrentPeriod(last, print.at)) continue;
+      // The first range can straddle the start of a newly discovered period.
+      this.applyPrice(
+        print.price,
+        print.at,
+        sessionAnswer && print === prints[0] ? null : print.range,
+      );
+    }
   }
 
   /**
@@ -690,6 +737,11 @@ export class ChartSessionStore {
    * tick's own time on the engine's clock) onto the newest bar.
    */
   applyPrice(price: number, at: number, range: { high: number; low: number } | null = null): void {
+    if (this.deps.recovery && !this.accepted) {
+      if (this.awaitingLivePage() && !parseSynthetic(this.symbol()))
+        (this.pendingPrices ??= new MinutePrints()).observe({ price, at, range });
+      return;
+    }
     // Right after a switch the bars on screen are still the previous series': not this tick's.
     if (!sameSeries(this.barsFor(), { symbol: this.symbol(), resolution: this.resolution() }))
       return;
@@ -706,7 +758,12 @@ export class ChartSessionStore {
 
     if (isSessionResolution(this.resolution())) {
       const applied = this.applyTickOnSessionGrid(current, price, at);
-      if (this.deps.recovery && !applied) return;
+      if (this.deps.recovery && !applied) {
+        const close = current.at(-1)?.closeTime;
+        if (close !== undefined && at >= close && !parseSynthetic(this.symbol()))
+          (this.pendingPrices ??= new MinutePrints()).observe({ price, at, range });
+        return;
+      }
       this.widenWick(current, range);
       return;
     }

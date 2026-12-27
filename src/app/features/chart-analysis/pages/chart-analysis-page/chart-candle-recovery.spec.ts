@@ -145,6 +145,134 @@ function sessionGrid(readable = true) {
   return value;
 }
 
+describe('C39 prices delivered before the main history page', () => {
+  it.each(['1', '60', '120'])(
+    'keeps the current minute on %s when the first response is behind the push',
+    async (res) => {
+      const { store, access, feed, held } = setup();
+      const session = res === '120';
+      const last = session ? period(2) : bar(2);
+      store.resolution.set(res);
+      store.beginLoad('EURUSD', res);
+      access.now = 6 * H + 5_000;
+      store.applyPrice(9, access.now - 6_000);
+      store.applyPrice(1.15, access.now, { high: 7, low: 0.1 });
+      await store.syncFormingBars(true);
+      store.applyPrice(1.41, access.now + 100);
+      store.applyPrice(0.82, access.now + 200);
+      store.applyPrice(1.19, access.now + 300, { low: 1.12, high: 1.23 });
+      store.applyPrice(6, access.now + 150);
+      expect(store.bars()).toBe(held);
+      feed.minuteBarsSince.mockResolvedValue([bar(3), bar(4), bar(5)]);
+      feed.sessionTail.mockResolvedValue([
+        { ...period(2), forming: false },
+        { ...period(4), forming: false },
+        period(6),
+      ]);
+      store.acceptBars('EURUSD', res, [last]);
+      store.resetFormingState([last], res);
+      await store.syncFormingBars();
+      await Promise.resolve();
+      expect(store.bars().at(-1)).toMatchObject({
+        time: 6 * H,
+        open: session ? bar(6).open : 1.15,
+        high: 1.41,
+        low: 0.82,
+        close: 1.19,
+      });
+      expect(store.bars().map((b) => b.time)).toEqual(
+        (session ? [2, 4, 6] : [2, 3, 4, 5, 6]).map((i) => i * H),
+      );
+      expect(feed.minuteBarsSince).toHaveBeenCalledTimes(session ? 0 : 1);
+      expect(feed.sessionTail).toHaveBeenCalledTimes(session ? 1 : 0);
+    },
+  );
+
+  it('keeps a newer print when the first session is still unknown during the follow-up', async () => {
+    const { store, feed, access } = sessionGrid();
+    store.beginLoad('EURUSD', '120');
+    access.now = 6 * H + 500;
+    await store.syncFormingBars(true);
+    store.applyPrice(1.31, access.now);
+    const response = hold<SessionBar[]>();
+    feed.sessionTail.mockReturnValueOnce(response.promise);
+    store.acceptBars('EURUSD', '120', [period(2)]);
+    store.resetFormingState([period(2)], '120');
+    const done = store.syncFormingBars();
+    store.applyPrice(1.24, access.now + 100);
+    response.finish([
+      { ...period(2), forming: false },
+      { ...period(4), forming: false },
+      period(6),
+    ]);
+    await done;
+    expect(store.bars().at(-1)).toMatchObject({ time: 6 * H, high: 1.31, close: 1.24 });
+    expect(feed.sessionTail).toHaveBeenCalledOnce();
+  });
+
+  it.each(['cancel', 'refresh', 'stale', 'normal', 'replay', 'closed'])(
+    'never replays an ineligible initial print on %s',
+    async (why) => {
+      const { store, access, feed } = setup();
+      store.resolution.set('1');
+      store.beginLoad('EURUSD', '1');
+      access.now = 4 * H + 500;
+      if (why !== 'normal') await store.syncFormingBars(true);
+      if (why === 'replay') access.replay = true;
+      store.applyPrice(9, access.now);
+      access.replay = false;
+      if (why === 'cancel') store.cancelLiveRecovery();
+      if (why === 'refresh') store.beginLoad('EURUSD', '1');
+      if (why === 'stale') access.now += 121_000;
+      const last = bar(why === 'closed' ? 4 : 3);
+      feed.minuteBarsSince.mockResolvedValue([]);
+      store.acceptBars('EURUSD', '1', [last]);
+      store.resetFormingState([last], '1');
+      await Promise.resolve();
+      expect(store.bars()).toEqual([last]);
+    },
+  );
+});
+
+describe('C39 unconfirmed main session opening', () => {
+  it.each(['fresh', 'cancel', 'stale', 'closed', 'later'])(
+    'checks a %s first push during the session read',
+    async (kind) => {
+      const { store, feed, access } = sessionGrid();
+      access.now = 6 * H + 500;
+      const response = hold<SessionBar[]>();
+      feed.sessionTail.mockReturnValueOnce(response.promise);
+      store.beginLoad('EURUSD', '120');
+      await store.syncFormingBars(true);
+      const page = [period(2)];
+      store.acceptBars('EURUSD', '120', page);
+      store.resetFormingState(page, '120');
+      const done = store.syncFormingBars();
+      store.applyPrice(1.31, access.now, { high: 9, low: 0.01 });
+      if (kind === 'cancel') store.cancelLiveRecovery();
+      if (kind === 'stale') access.now += 120_000;
+      const previous = [
+        { ...period(2), forming: false },
+        { ...period(4), forming: false },
+      ];
+      const current = { ...period(6), forming: kind !== 'closed' };
+      response.finish(kind === 'later' ? previous : [...previous, current]);
+      await done;
+      if (kind === 'cancel') expect(store.bars()).toBe(page);
+      if (kind === 'later') {
+        expect(store.bars().at(-1)?.close).toBe(period(4).close);
+        feed.sessionTail.mockResolvedValue([current]);
+        await store.syncFormingBars();
+      }
+      if (kind === 'fresh' || kind === 'later')
+        expect(store.bars().at(-1)).toMatchObject({ time: 6 * H, high: 1.31, low: 1, close: 1.31 });
+      if (kind === 'stale' || kind === 'closed')
+        expect(store.bars().at(-1)).toMatchObject({ time: 6 * H, high: 1.2, low: 1, close: 1.11 });
+      expect(feed.sessionTail).toHaveBeenCalledTimes(kind === 'later' ? 2 : 1);
+    },
+  );
+});
+
 describe('C39 forming candles', () => {
   it('replaces a pre-gap session close on wake and keeps a print arriving during recovery', async () => {
     const { store, feed, access } = sessionGrid();
