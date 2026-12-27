@@ -1,6 +1,32 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 53 · current candidate `e3355896`
+## Turn 54 · current candidate `8162b0ff`
+
+Pushed in this order to `origin/wip/feat/chart-readability`. Earlier combined filters still apply. The 08:45 operator note assigns the remaining real-instrument Return issue to turn 55. It holds the group starting at `d746e299`.
+
+1. `3f5d234e4aef1c4fbe0e39ce73f47cd34419fadb` · 334/334 across 6 files.
+2. `0617a58a89fd2d7e2198f29cc8e5bed8edfee773` · 527/527 across 16 files.
+3. `8162b0ff283cd48ed042415735cf78f707f1e98c` · 644/644 across 21 files.
+
+| Finding | Commit | Test name and reverse proof |
+| --- | --- | --- |
+| [Missing numerator](READY-C39-missing-numerator.md) | `3f5d234e` | `chart-synthetic-recovery.spec.ts` · `removes a tick-only M1 with a zero divisor before the numerator catches up` and `withdraws a 2h ratio with a missing numerator as soon as the divisor reaches zero`. On `540ce4ad`, 2/95 failed. In `chart-analysis-page.route.spec.ts`, `withdraws an unbounded hourly ratio even while the numerator is late` failed 1/112. All three retained an invalid provisional candle. |
+| [First price at rollover](READY-C39-first-interval.md) | `0617a58a` | `chart-analysis-page.route.spec.ts` · `opens a %sm spread with the late leg arriving %s` and `joins a late hourly ratio price at the other venue’s half-hour opening`. On `3f5d234e`, 7/120 failed. At 15m and 1h, the prior 6 or a provisional 7 survived instead of 11. At 10:30 UTC the ratio stayed at 2 instead of 3. The calendar-closed control already passed. |
+| [Synthetic Focus and Return](READY-C39-focus-legs.md) | `8162b0ff` | `chart-analysis-page.route.spec.ts` · `returns to the latest %sm spread when the slower leg ticks %s`, `keeps the latest %sm ratio and both print clocks across Focus`, `rechecks the %s before resuming a spread after Focus`. On `0617a58a`, 7/128 failed. The reader control passed. Saving only candles still failed 6/128, including an old print admitted at 98 and a ratio restored to 5 instead of 3. |
+| Preserve a failed spread refresh | `8162b0ff` | `chart-analysis-page.route.spec.ts` · `keeps the displayed spread on Return if its refresh had already failed`. Deferring every synthetic snapshot in the intermediate fix failed 1/129, leaving USDJPY 240 instead of the spread on 60. An unaccepted pair retains its entry snapshot. |
+
+**Checks** · 20 new cases across two files. The runs overlap. Each READY note lists the filters for its own commit.
+
+**644/644** targeted tests passed across 21 files. Each ran separately with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>`. Paths are relative to `src/app/features/chart-analysis/`. Both `tsc --noEmit` checks passed with `tsconfig.app.json` and `tsconfig.spec.json` before the commit.
+
+- `pages/chart-analysis-page/` · `chart-analysis-page.route.spec.ts` 129, `chart-analysis-page.live.spec.ts` 30, `chart-synthetic-recovery.spec.ts` 95, `chart-candle-recovery.spec.ts` 131, `chart-session-store.spec.ts` 9, `chart-catch-up.spec.ts` 9, `chart-secondary-recovery.spec.ts` 78, `chart-analysis-page.history.spec.ts` 4, `secondary-candle-reader.spec.ts` 3, `chart-analysis-page.compare.spec.ts` 20.
+- `datafeed/` · `session-bars.spec.ts` 32, `aggregate.spec.ts` 10, `minute-prints.spec.ts` 3, `candle-recovery-pages.spec.ts` 16, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `feed-age.spec.ts` 10, `session-calendar.spec.ts` 20, `candle-reader.spec.ts` 21.
+- `workspace/` · `modes/focus-session.spec.ts` 3.
+- `compare/` · `synthetic.spec.ts` 7.
+
+In the combined mocked check, stagger the markets across an interval change and a venue opening. Switch symbols in Focus before the slower market supplies history. Verify the prior close, missing-market label, first live price, cancellation, reader and account guards, and zero additional candle requests from Return. Confirm that no history answer writes a quote. Keep both flags at the operator’s defaults and retain the order-safety, visual, hash and performance gates.
+
+## Turn 53 · included candidate `e3355896`
 
 Pushed in order to `origin/wip/feat/chart-readability`. The first commit implements the 08:05 instruction and supersedes the 07:26 answer-time policy. The second fixes a separate conflict between the displayed candle and a valid leg price. Earlier gate filters still apply.
 

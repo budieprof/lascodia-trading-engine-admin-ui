@@ -697,10 +697,30 @@ The [measurement record](evidence/p0-acceptance.json) includes Git revisions, co
 
 **In progress and blocked** · Turn 52 and 53 candidates await operator review. The integrator owns combined builds, component tests, mocked browsers, accessibility, visuals, hashes and performance. No new measurements for those gates. Both flags still require 100% recoverable history and external counts, visible exposure, unchanged prices, UTC anchors and Pine hashes, zero unapproved requests, grabs or tickets, zero serious or critical axe findings, exact visuals and p95 frame/placement/inspector ≤20/3/100 ms. The last compiled page measurement of 21,492 bytes against 28 kB predates the recovery menu. HEAP owns the outstanding growth check after +617,716 bytes in 20 minutes against no monotonic growth. Full P0 and P1 evidence and approval remain open.
 
+## Turn 54 · C39 interval changes and Focus for spreads and ratios · 27 December 2026
+
+**Done for review** · Pushed through `8162b0ff283cd48ed042415735cf78f707f1e98c` on `origin/wip/feat/chart-readability`. Changes remain behind `chart-readability`. No changes to defaults, flag-off behaviour, liveQuote, ticket, ladder, order lines, endpoints, storage, styles or Pine. [REPORT](REPORT.md) has exact names and failure evidence.
+
+1. [Missing numerator](READY-C39-missing-numerator.md) · `3f5d234e` removes a provisional ratio as soon as its divisor reaches or crosses zero, even if the numerator is still late. Previously 2/95 synthetic recovery cases and 1/112 page cases failed.
+2. [First live interval](READY-C39-first-interval.md) · `0617a58a` accepts the slower market’s first valid price at an interval change, including a venue opening on the half-hour. Completed candles and each instrument’s own coverage stay protected. Previously 7/120 page cases failed.
+3. [Focus and Return](READY-C39-focus-legs.md) · `8162b0ff` saves the latest accepted pair and its price clocks when switching away. A failed synthetic refresh keeps the displayed entry snapshot. Previously 7/128 page cases failed and saving the candles alone still failed 6/128.
+
+**Tests** · 644/644 in 21 files, including 20 new cases. The 334 and 527 passes for earlier commits overlap this set. Each ran alone under the 23:58 rule. Both TypeScript configs passed before each code commit.
+
+- `pages/chart-analysis-page/` · `chart-analysis-page.route.spec.ts` 129, `chart-analysis-page.live.spec.ts` 30, `chart-synthetic-recovery.spec.ts` 95, `chart-candle-recovery.spec.ts` 131, `chart-session-store.spec.ts` 9, `chart-catch-up.spec.ts` 9, `chart-secondary-recovery.spec.ts` 78, `chart-analysis-page.history.spec.ts` 4, `secondary-candle-reader.spec.ts` 3, `chart-analysis-page.compare.spec.ts` 20.
+- `datafeed/` · `session-bars.spec.ts` 32, `aggregate.spec.ts` 10, `minute-prints.spec.ts` 3, `candle-recovery-pages.spec.ts` 16, `live-tick.spec.ts` 7, `live-tick.wick.spec.ts` 7, `feed-age.spec.ts` 10, `session-calendar.spec.ts` 20, `candle-reader.spec.ts` 21.
+- `workspace/` · `modes/focus-session.spec.ts` 3.
+- `compare/` · `synthetic.spec.ts` 7.
+
+**Measurements** · At 15m and 1h the prior spread stayed at 6, the first new price was 11, the next was 9 and confirmed history gave 8. The 10:30 venue opening moved the ratio from 2 to 3 without changing the 10:00 close of 2.5. A calendar-closed market allowed confirmation. A late market kept its waiting text. On 1m and 2h, Return retained the 350 ms older-leg age. Return added zero candle reads in the pair cases and the two cancelled responses changed neither candles nor quote.
+
+**In progress and blocked** · The 08:45 operator note accepts `1374d1b7`, `648efbc2`, `50c7eb45` and `e3355896` subject to the real-instrument Return fix for `d746e299` in turn 55. Turn 54 awaits review. The integrator owns combined builds, component tests, mocked browsers, accessibility, visuals, hashes and performance. No new combined measurements. Both flags still require 100% recoverable history and external counts, visible exposure, unchanged prices, UTC anchors and Pine hashes, zero unapproved requests, grabs or tickets, zero serious or critical axe findings, exact visuals and p95 frame/placement/inspector ≤20/3/100 ms. The last compiled page measurement was 21,492 bytes against 28 kB before the recovery menu. HEAP owns the outstanding +617,716 bytes in 20 minutes against no monotonic growth. Full P0 and P1 evidence and approval remain open.
+
+
 ## Next
 
 1. Read [OPERATOR.md](OPERATOR.md) first. Address any routed failures and retain the [turn 45 filters](REPORT.md#turn-45-checks) and earlier combined checks. Use the 23:58 single-file command and run `tsc --noEmit` with both `tsconfig.app.json` and `tsconfig.spec.json` before every commit under the 05:27 rule. The integrator owns `chart-keyboard.ts` and the combined gates.
-2. Carry the [turn 46–53 filters](REPORT.md) into the combined gate. Unless the operator routes a new failure, continue C39 with unequal market coverage across interval boundaries. Check a 15m and 1h pair crossing into a new bucket, different venue opens, a late leg after Focus and a missing or closed market. Verify prior candles, the first new price and quote isolation. Leave the flag-off path, liveQuote, ticket, ladder, order lines, P1-E, HEAP and P2 untouched.
+2. **Turn 55 first** · Follow the 08:45 operator instruction for real instruments on 120 and 240. Reproduce an HTTP 500 refresh before Focus, switch symbols, let the new series load and Return through the page. Include the already passing control with the failure inside Focus. Keep a `holdBars` fallback at entry without pending prices and replace it once with the later accepted state. Verify the symbol, interval, `barsFor`, original candles and zero new reads. When restoration is impossible, clear the bars and show the reload message. Preserve synthetic snapshots and reader and account checks. Retain the [turn 46–54 filters](REPORT.md) in the combined gate. Leave the flag-off path, liveQuote, ticket, ladder, order lines, P1-E, HEAP and P2 untouched.
 3. Keep DONE.md absent until every P0 and P1 exit has evidence and the operator authorises it. The operator reviews and ships.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
