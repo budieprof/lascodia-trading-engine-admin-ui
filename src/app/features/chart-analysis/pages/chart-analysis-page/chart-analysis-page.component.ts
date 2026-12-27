@@ -3150,20 +3150,7 @@ export class ChartAnalysisPageComponent {
         // Symbol and interval already reload the book in reload(). Subscribe
         // here only to identity/scope, including while replay hides live data.
         this.readerIdentity();
-        const scope = untracked(this.candleScope);
-        // The account can change before the first candles arrive. Replace
-        // only that pending load. An already loaded chart needs no new POST.
-        if (this.candleRequests?.current && this.candleRequests.current !== scope) {
-          // A pending history page shares the busy bit, but only a pending
-          // main load needs to be reissued for the new selection.
-          untracked(() => this.session.cancelRecovery());
-          if (untracked(this.loading)) {
-            untracked(() => void this.reload());
-            return;
-          }
-          this.candleRequests.select(scope);
-          this.candleAbort?.abort();
-        }
+        if (untracked(() => this.followCandleScope())) return;
       }
       if (!this.returningFocus) untracked(() => this.loadTradingOverlays());
     });
@@ -4116,6 +4103,50 @@ export class ChartAnalysisPageComponent {
         this.host()?.historyLoaded();
       }
     }
+  }
+
+  /** The account can change before the first candles arrive, and its list
+   * fills just after the page opens. Replace only that pending load: a loaded
+   * chart needs no new POST. True when the load was started again. */
+  private followCandleScope(): boolean {
+    const scope = this.candleScope();
+    if (!this.candleRequests?.current || this.candleRequests.current === scope) return false;
+    // A pending history page shares the busy bit, but only a pending
+    // main load needs to be reissued for the new selection.
+    this.session.cancelRecovery();
+    if (this.loading()) {
+      void this.reload();
+      return true;
+    }
+    this.candleRequests.select(scope);
+    this.candleAbort?.abort();
+    this.relearnSession();
+    return false;
+  }
+
+  /** The abort also cancels a pending lookup of the main symbol's session, and
+   * nothing else on the stored grid asks for it. The session does not depend on
+   * the account, only on the reader. The feed sends nothing if it is known. */
+  private relearnSession(): void {
+    const symbol = this.symbol();
+    const resolution = this.resolution();
+    const reader = this.readerIdentity();
+    if (
+      isSessionResolution(resolution) ||
+      parseSynthetic(symbol) ||
+      reader !== this.exportReader() ||
+      !this.canReadCandles()
+    )
+      return;
+    this.candleAbort = new AbortController();
+    void this.feed.learnSession(
+      symbol,
+      this.candleAbort.signal,
+      () =>
+        this.session.isCurrent(symbol, resolution) &&
+        reader === this.readerIdentity() &&
+        this.canReadCandles(),
+    );
   }
 
   private canReadCandles(): boolean {

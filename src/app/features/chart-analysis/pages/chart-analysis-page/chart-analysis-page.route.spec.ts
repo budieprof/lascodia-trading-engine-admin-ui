@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { signal } from '@angular/core';
+import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { convertToParamMap } from '@angular/router';
+import { Subject } from 'rxjs';
 
 import { RequestSequencer } from '../../datafeed/quality/request-sequencer';
 import { LIVE_CUT } from '../../replay/cut/information-cut';
 import { Permission } from '@core/auth/permissions.generated';
-import { ScriptingApiError } from '@core/services/scripting.service';
+import { MarketDataService } from '@core/services/market-data.service';
+import { ScriptingApiError, ScriptingService } from '@core/services/scripting.service';
+import { CandleFeedService } from '../../datafeed/candle-feed.service';
 import { ChartAnalysisPageComponent } from './chart-analysis-page.component';
 import { ChartSessionStore, type ChartSessionFeed } from './chart-session-store';
 
@@ -449,6 +452,73 @@ describe('C26 main candle selection', () => {
     expect(p['exportReader']()).toBe('org3');
     market.set(false);
     expect(review()).toBeNull();
+  });
+
+  describe('when the account list fills after the page has opened', () => {
+    /** The page on 1h with the real feed: the lookup of the session is still pending. */
+    async function opened() {
+      const c = controlled();
+      const answers: Subject<unknown>[] = [];
+      const chartBars = vi.fn(() => {
+        const answer = new Subject<unknown>();
+        answers.push(answer);
+        return answer;
+      });
+      const injector = Injector.create({
+        providers: [
+          { provide: MarketDataService, useValue: {} },
+          { provide: ScriptingService, useValue: { chartBars } },
+          { provide: CandleFeedService, useClass: CandleFeedService },
+        ],
+      });
+      const real = runInInjectionContext(injector, () => injector.get(CandleFeedService));
+      Object.assign(c.feed, { learnSession: real.learnSession.bind(real) });
+      c.p.resolution.set('60');
+      c.account.set('');
+      const load = c.p.reload();
+      c.pending[0].resolve({ bars });
+      await load;
+      expect(chartBars).toHaveBeenCalledTimes(1);
+      const answer = async (i: number) => {
+        answers[i].next({ session: '0930-1600', timeZone: 'America/New_York', bars: [] });
+        for (let n = 0; n < 5; n++) await Promise.resolve();
+        return real.sessionOf(c.p.symbol())?.timeZone;
+      };
+      return { ...c, chartBars, answer };
+    }
+
+    it('asks again for the main symbol’s pending session, and keeps the loaded candles', async () => {
+      const { p, account, feed, chartBars, answer } = await opened();
+      account.set('7,8');
+      expect(p['followCandleScope']()).toBe(false);
+      expect(chartBars).toHaveBeenCalledTimes(2);
+      expect(await answer(1)).toBe('America/New_York');
+      expect(p['session'].bars()).toEqual(bars);
+      expect(feed.getBars).toHaveBeenCalledTimes(1);
+      // Known now: another change sends nothing.
+      account.set('7');
+      p['followCandleScope']();
+      expect(chartBars).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks nothing for another reader or after a loss of permission', async () => {
+      const { p, account, identity, chartBars } = await opened();
+      identity.set('org2');
+      p['followCandleScope']();
+      identity.set('org1');
+      p['displayAuth'].hasPermission = () => false;
+      account.set('9');
+      p['followCandleScope']();
+      expect(chartBars).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops the repeated lookup when the reader changes before it answers', async () => {
+      const { p, account, identity, answer } = await opened();
+      account.set('7');
+      p['followCandleScope']();
+      identity.set('org2');
+      expect(await answer(1)).toBeUndefined();
+    });
   });
 
   it('only reports an entitlement refusal for the newest refresh, and clears it on retry', async () => {
