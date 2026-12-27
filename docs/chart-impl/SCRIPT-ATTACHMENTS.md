@@ -1,51 +1,90 @@
-# Script attachments
+# Script attachments · integration handoff
 
-The [operator decision](OPERATOR.md#script-attachments-one-record-per-script-ordered-27-december-2026) starts a separate release set after item 31 (`2d99c4f6`). Keep the `chart-readability` gate and existing workspace fields.
+The [closing review](OPERATOR.md#closing-review-of-the-script-attachments-27-december-2026) accepted all 15 code commits through `31900ff7` as one set. The previous 38 commits through `2d99c4f6` ship separately. The existing `chart-readability` switch, its default and the workspace schema are unchanged.
 
-## Ownership
+## What owns a script
 
-Each pane owns an ordered list. Each attachment has a process-wide increasing number, never reused. A key identifies a library script. The number identifies this occurrence across Settings, candle changes and first success. Removal deletes the row. Replacement, re-addition and Undo allocate a new number. A layout change discards the list, subscriptions, held results and queued restores.
+Each pane has an ordered list. A library key identifies the script. A process-wide increasing number identifies one occurrence across Settings, candle changes and first success. Removal drops the row. Replacing, re-adding or restoring a removed script allocates a new number. A layout change retires the previous rows, subscriptions, held results and queued work.
 
-The row owns accepted text and version, inputs, display, strategy properties, reader, last result and one state among **current**, **reading**, **calculating** and **failed**. Access and available candles determine whether work can proceed. An editor proposal targets a number and replaces the accepted definition only on success. A competing strategy keeps its own row while calculating. Only accepted definitions enter a saved layout. A new addition first enters it on success. Until then the incumbent strategy stays in the layout.
+`MainScriptAttachments` supplies the page, engine, Settings, replay and Undo with projections of the same rows. Each row owns its accepted definition, inputs, display, strategy properties, reader, result, proposed change, failure and retry as applicable. Its state is current, reading, calculating or failed. A pending editor Update targets an existing number. Until success its accepted definition survives. A new addition, including an editor script with no target, enters the layout only on success. A competing strategy leaves the incumbent in the layout until then.
 
-An editor script without a target is an addition, not an Update. On Return, drop an unfinished editor Update, keep the accepted definition and leave the editor text intact. Calculate a pending addition once on the original series. A failed addition keeps its own error until dismissed, with no retry on Return. An accepted script whose last calculation failed on the other symbol gets one original-series calculation.
+Each linked row owns its execution state. Copies of a row share its confirmation and retry object under the same number and grant. A copied library item by itself carries no permission. Neither the number nor the confirmation is serialized.
 
-**Result reuse** requires matching definition and effective text revision, inputs, strategy properties, symbol, interval, chart basis, live or replay state, last closed candle, reader and uninterrupted grant. A tick rewind within that candle boundary preserves the result. The chart still limits visibility to the full information cut. The history watcher extends a short window once. Undo can reuse an exact match under a new number. Preserve current display settings over that result. Never reuse a result from later bars or a different grant. **Late publication** requires the live attachment number, current requested text version and request generation as well as the same calculation context.
+## What stays outside the row
 
-## Commit order
+- **Candle availability** belongs to the chart. `waitingPine` identifies the outstanding candle request and reader grant for a synthetic first bar. Only accepted candles can release work. An individual script can still wait for its first replay close.
+- **Replay sessions** own the engine session, stepping and cancellation. A session handle cannot restore a removed attachment. A late answer has to match the live number, requested version, generation and calculation context.
+- **Saved text** belongs to one shared entry per saved id, reader and grant. Main, linked panes and Undo share its one outstanding read. A newer save supersedes the answer for every consumer. An echo preserves the effective text revision. A verified change and change back advances it. Loss of the reader or grant invalidates private answers.
+- **Focus results** belong to the departing candles. `focusResults` captures the accepted results at entry and refreshes them before leaving that series. The current list determines what comes back. A removed script cannot return from this cache. Return, layout replacement and destruction release it.
+- **Held panes** belong to the split controller. A refusal can replace a detached pane and copy its scripts. Save and reconnect notifications use the current `focusPanels` so the actual returning row receives verification. The page keeps no duplicate list.
 
-1. **Linked rows** (`1ca20f67`, additional tests `e06012fa`). Replace linked symbols with numbers and remove the item-keyed `returningPanes` map. Visible and held copies share one private confirmation and retry object bound to the row number. Copying the item preserves ownership. Reusing it on another row grants none. Setting or clearing the record schedules no work. Neither field is serialized.
-2. **Main list.** Fold `acceptedDefinition`, `pausedProperties`, `pausedScriptReader` and `savedRefresh` into the row. Replace `scriptUpdates` and `pausedEdits` with the editor proposal targeting the accepted number, including while waiting for candles. Delete `focusMain` and the `removed` mark on `focusScripts`. Derive removal and re-addition solely from list membership and number. List membership and order decide what returns, including additions still calculating. At this commit `restoringScripts`, `pendingScripts` and `scriptRuns` are read-only projections. Migrate every writer together, including the page, engine, Settings, Undo and replay. Entering Focus and leaving the original series retain results for matching. Return keeps the user’s list, inputs, display and properties. Reuse exact matches or schedule one original-series calculation per missing result after render. Never run Pine synchronously from Return.
-3. **One saved entry per saved id within a reader and grant.** Move `savedScriptReads`, `permissionReads`, pane detail requests and step 1’s confirmation source into it. It owns the newest verified text, requested revision and single in-flight read. A new save supersedes the old answer for every consumer at once. Main, visible and detached panes and Undo reference the version. No row owns a read or a copy of its answer. Reader or grant change invalidates private answers immediately.
-4. **State and result.** Move `scriptFailures`, `heldPinePlots`, `permissionPauses`, `failedPermissionReads`, `recoveryCalculations`, `earlierPlots` and linked refresh sets into the row’s state, proposal, failure and last result. Replace `awaitingClose` with the pending definition and replay close check. `waitingPine` stays because it tracks the chart-wide candle request and grant. Scheduler tickets and session handles serve cancellation only.
-5. **Focus cleanup.** Remove the remaining `focusScripts` metadata and `returnedReplacements` callbacks. Keep only the result cache and normal list scheduler. Discard held results when the session ends. Verify repeated Focus, rewind, reader and layout changes with the shared entry.
+## Return and reuse
 
-Each step deletes the old owner when the new one takes over. Each commit must work independently. Ship the redesign together after review.
+Changes to membership, order, inputs, display and properties survive Focus, including additions on another symbol. An unfinished Update leaves the accepted definition and the editor text intact. A failed addition keeps its error. A pending addition starts once after render when eligible. Return itself starts zero synchronous calculations.
 
-## Test migration before step 2
+Reuse requires matching definition, effective revision, inputs, properties, symbol, interval, chart basis, live or replay state, last closed candle, reader and uninterrupted grant. Current display settings apply over the result. A tick rewind within the same closed boundary can reuse Pine output. The full information cut still limits what is visible. A rewind across a close hides the later result. The history watcher extends a short window once. A refused Return clears the candles before resolving the replay position. See the [request counts and controls](SCRIPT-ATTACHMENTS-5.md#counts-to-preserve).
 
-Use one `seedScriptAttachments` helper in `chart-analysis-page.engine.testing.ts` for direct `scriptRuns` writes in `chart-analysis-page.runs.spec.ts` (24), `chart-analysis-page.route.spec.ts` (9), `chart-analysis-page.editor.spec.ts` (3) and `chart-analysis-page.dock.spec.ts` (5). The helper also supplies all page fixtures currently providing their own `scriptRuns`, `pendingScripts` or `restoringScripts`, including the strategy page setup. Independent class fixtures can stay. Keep all expectations except the decision changes below. In particular, preserve the no-calculation checks for `undo` and `Undo`, the held replay head and authorised reselection subject to the array checks below. Report any other necessary change before editing.
+## Accepted commits in branch order
 
-In **chart-analysis-page.runs.spec.ts** the following switched cases implement the [Return decisions](OPERATOR.md#review-of-the-design-note-and-three-commits-27-december-2026).
+| Commit | Change |
+| --- | --- |
+| `1ca20f67` | Numbered linked rows and confirmations |
+| `e06012fa` | Detached retry and serialization tests |
+| `7835d8d5` | Ordered main list and read-only projections |
+| `b2d3c1a1` | Additions, replacement order and accepted definitions across series changes |
+| `0af27ebd` | Shared saved text and one outstanding read |
+| `e26ff95c` | Reader ownership of saved reads and Undo without candles |
+| `10ba6143` | Refusal and retry of failed reads |
+| `939797a4` | Row state, result context and shared Reload reads |
+| `30461de9` | Concurrent calculation and confirmation |
+| `283250b3` | Retirement of history when the reader changes |
+| `64126c92` | Shared verification before Undo and Redo |
+| `f86d4d72` | Verified calculations and restored inputs during pending reads |
+| `3e63a9de` | Focus result reuse and reconciliation against the current list |
+| `9b6c871f` | Refused candle cleanup before replay restoration |
+| `31900ff7` | Script history, held pane notifications and pending additions during Reload and Focus |
 
-- `retains the chosen script and its layout after Focus (switched=true, unrelated addition)` keeps indicator `mine:11` in rows and layout and expects one original-series calculation for it. The strategy is unchanged. The switched `failure` case keeps the error with no calculation.
-- `returns the surviving script attachments and layout after a Focus symbol switch (temporary)` includes `mine:13` in both layout assertions, returned keys and one original-series calculation. Both indicators were added on the other symbol and now survive. Also test removing A and adding B there.
-- `handles competing first runs still pending at Focus Return (switched=true, %s)` keeps a pending addition. Keep the saved-layout assertion immediately after Return. Preserve the existing `edit accepted`, `edit rejected` and loaded-copy `Focus pending` expectations because the Update did not succeed before Return. Drive a fresh original-series subject once after render and reject late foreign replies. In `accepted`, `later fails` and `indicator`, the successful first choice now wins with length 22 in rows and layout. Keep the extra indicator. In `rejected` keep the original and assert the PC-05 failure and pending chip until dismissed, then check cleanup. In `earlier first`, `later first`, `busy` and `second before Return` the successful last strategy still wins. Preserve Undo, later editor and removal outcomes. An unaccepted editor Update is a proposal. In `different viewer` keep the reader change after dispatch. Expect the one original-series request before the change, no calls afterwards and no publication. Add a change before dispatch with zero requests.
+## Regression evidence
 
-In **chart-analysis-page.route.spec.ts** keep all session, cancellation, feed and replay limits.
+The following test names are in `chart-analysis-page.runs.spec.ts`. The [individual handoffs](REPORT.md) record the prior failures and controls.
 
-- `retires temporary Pine work locally on Return (%s)` seeds different inputs (`{ len: 12 }` versus `{}`). For queued, opening, stepping, reselected, failed reselect and warm, both saved-array assertions must retain the changed definition and reject the old-input result. Expect one original-series calculation when the watcher runs, zero synchronous calls and no resumed foreign work. Count a subsequent explicit run separately. Warm reselect has an explicit request with `{}` on the original series. Keep its ownership and check the effective definition.
-- In `warm landed` and `warm failed reload` change only the two saved-array comparisons. Reuse the result already calculated with the new inputs on the original series. Expect no further calculation.
-- `restores the Pine result at the held replay head` and `drops a temporary history extension on Focus Return` currently check array identity. Only if the projection cannot preserve it, compare the same rows in order and require each identical result object. Preserve every other assertion.
+| Case | Test |
+| --- | --- |
+| 26 · same-series re-addition | `follows only the new attachment saved inside same-series Focus` |
+| 27 · switch and change membership | `returns the surviving script attachments and layout after a Focus symbol switch` |
+| 28 · unread save | `keeps a live indicator running after an unread same-series Focus save` |
+| 29 · pending strategy | `preserves a returning strategy through a second Focus before its first result` |
+| 30 · layout replacement | `retires the Focus return point and old lookups when applying the next layout` |
+| 31 · failed editor Update | `keeps the loaded … copy as fallback until Update succeeds` |
+| 32 · a read lands in a second Focus, a newer save arrives, pane inputs change or main fails | `never runs a superseded detached answer after the second Return` failed in both cases on `b2d3c1a1`. [Step 3](READY-SCRIPT-ATTACHMENTS-3.md) used three reads including setup, zero older results and one newest calculation for changed inputs. |
+| Detached retry and reused keys | `keeps detached retry ownership on one numbered row without scheduling work` and `does not hand a Focus read to a new attachment reusing the panel item` |
+| Reader or grant change | `retires a shared save when the %s changes during a main-only refusal` |
+| Rewind, first close and request bounds | `keeps saved revisions behind the restored replay head after Focus`, `does not reuse a live result for replay before the first candle closes at Return` and `never sends a live Pine run before the first replay close` |
 
-Add dedicated tests for input and property changes, display-only reuse and failed replacements.
+## Open risks
 
-## Step 4 test impact
+- Only the `rerun` mark distinguishes an interrupted rerun from a fresh addition with the same key and inputs. Keep the matching-input and busy reselection controls together.
+- If Reload fails while Undo waits for a saved script, the row stays paused until a successful Reload. Its message still says it is reading.
+- U185 remains open in the engine. Keep the shared replay restriction for unknown source or raw text containing `request`, `security` or `import`.
+- The [refused Return tests](READY-SCRIPT-ATTACHMENTS-51.md) reload after at least one close. The first-tick permission-loss test stops at Return. Check Reload before the first close too. With empty bars the bar cursor defaults to one and the discarded recording no longer supplies a tick clock.
+- No browser, picture or sustained memory run covers this set yet.
 
-The page prototype fixtures must read failures and held plots from `seedScriptAttachments` once the engine and page stop owning those signals. Remove the separate signals in `chart-analysis-page.runs.spec.ts`, `chart-analysis-page.route.spec.ts`, `chart-analysis-page.editor.spec.ts`, `chart-analysis-page.strategy.spec.ts` and `chart-linked-charts.spec.ts` where present. Supply the same list to the linked fixtures in the runs and linked specs. In the route test `retries a failed saved-script read once when Reload accepts candles`, request a fresh read on that row instead of seeding `permissionPauses`.
+## Combined run for the integrator
 
-In `chart-linked-charts.spec.ts`, check `needsSavedRefresh` with the second pane's whole row. Its item alone can be shared by multiple rows. The expected value stays true. Keep every existing assertion, including read and calculation counts, retry boundaries, identity checks, errors, held plots and first-close behaviour. Add checks for reuse of an item on a different numbered row and retirement of the old state.
+Use `31900ff7` or later. Run the production build, both type checks and the full unit suite. The [last targeted run](READY-SCRIPT-ATTACHMENTS-49-50-52-53.md#tests) passed 2,215 cases across 13 files. Include those files and the changed dock spec. Paths start at `src/app/features/chart-analysis/`.
 
-## Open evidence
+| Directory | Required specs |
+| --- | --- |
+| `pages/chart-analysis-page/` | `chart-analysis-page.runs.spec.ts`, `chart-analysis-page.route.spec.ts`, `chart-analysis-page.editor.spec.ts`, `chart-analysis-page.strategy.spec.ts`, `chart-analysis-page.dock.spec.ts`, `chart-undo-controller.spec.ts`, `chart-linked-charts.spec.ts`, `chart-secondary-recovery.spec.ts`, `saved-script-entries.spec.ts` |
+| `compare/` | `split-panels.spec.ts`, `split-panel-recovery.spec.ts` |
+| `scripts/` | `script-changes.spec.ts` |
+| `workspace/` | `chart-panels.spec.ts`, `workspace-sync.service.spec.ts` |
 
-Item 32 belongs to step 3. Reproduce a Return read that lands during a second Focus and a newer save before the next Return. Change pane inputs while main still calculates, then repeat with a failed main calculation. First prove the changed-inputs case fails before step 3. Neither path may run or show the earlier answer. Keep regressions 26–31, the detached retry tests, replay rewind before first close, changed reader or grant, reused keys, replaced layouts and exact request boundaries in the combined run.
+Use mocked engine traffic for these browser journeys.
+
+1. Add, change, remove, Undo and Redo a script. Repeat in Focus on a different symbol and Return.
+2. Save from another tab during Focus and during Reload.
+3. Lose candle access in Focus, Return and Reload in bar and tick replay. Include a spread through the same sequence.
+4. Share a script across two linked charts and refuse candle access to one.
+
+Check one calculation per eligible change, zero candles or Pine requests beyond the replay position and zero order requests in every journey. Check the keyboard path, accessibility, chart pictures, page size and the behaviour with `chart-readability` off.
