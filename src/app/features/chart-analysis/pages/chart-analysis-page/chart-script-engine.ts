@@ -66,6 +66,12 @@ export type RunOutcome = ChartScriptResult | { error: string };
 /** Told to whoever waits on a run that a newer run of the same script replaced. */
 export const SUPERSEDED = 'A newer run of this script replaced this one.';
 
+function replayWaitMessage(hasClosedBar: boolean): string {
+  return hasClosedBar
+    ? 'Pine is waiting for the selected chart’s candles.'
+    : 'Pine needs a closed bar. Advance replay or exit replay to run the script.';
+}
+
 /** "Update on chart" (PC-06): the run of the editor's text and the chart script it was edited from. */
 export interface ScriptUpdate {
   /** The script on the chart it replaces once it lands; null for a new script. */
@@ -183,7 +189,7 @@ export class ChartScriptEngine {
   readonly runningKeys: WritableSignal<ReadonlyMap<string, number>>;
   /** Each script's last failed run, by key (PC-05, PC-13): never one line for all of them. */
   readonly scriptFailures: WritableSignal<ReadonlyMap<string, ScriptFailure>>;
-  /** Explicit scripts waiting only for the first replay close. A first
+  /** Explicit scripts waiting for a closed bar on the selected series. A first
    * run may have no chart entry yet, or a replacement may have new inputs. */
   private readonly awaitingClose = new Map<string, Pick<PendingScript, 'item' | 'values'>>();
   /**
@@ -257,6 +263,16 @@ export class ChartScriptEngine {
     }
     if (this.host.replayActive() && this.stepReplayRun(run, ticket)) return;
     this.runScript(run.item, run.values, true, undefined, ticket);
+  }
+
+  /** A close on the held series or an arrival with no close can change
+   * why we are waiting without making any script eligible to run. */
+  refreshReplayWait(hasClosedBar: boolean): void {
+    const message = replayWaitMessage(hasClosedBar);
+    for (const key of this.awaitingClose.keys()) {
+      const failure = this.scriptFailures().get(key);
+      if (failure && failure.message !== message) this.setFailure(key, { ...failure, message });
+    }
   }
 
   /** Resume once on the selected series. Keep these keys out of the
@@ -362,7 +378,7 @@ export class ChartScriptEngine {
         // replay head effect will resume existing runs at the first close.
         const current = finish();
         this.runScheduler.settle(key, ticket);
-        const message = 'Pine needs a closed bar. Advance replay or exit replay to run the script.';
+        const message = replayWaitMessage(!!head);
         if (current && explicit) {
           this.runFailed(
             key,

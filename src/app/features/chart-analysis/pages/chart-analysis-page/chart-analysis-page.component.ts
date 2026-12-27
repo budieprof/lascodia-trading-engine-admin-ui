@@ -4038,6 +4038,7 @@ export class ChartAnalysisPageComponent {
           (held && !sameSeries(held, { symbol: this.symbol(), resolution: this.resolution() }))
         ) {
           replayedTo = undefined;
+          untracked(() => this.engine.refreshReplayWait(head !== null));
           return;
         }
       }

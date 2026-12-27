@@ -1123,9 +1123,16 @@ describe('C24 page effects when no replay candle has closed', () => {
   it('waits for the selected candles even when the previous series closes during loading', async () => {
     const { p, replay, runOnChart } = await beforeClose();
     p.symbol.set('USDJPY');
+    TestBed.tick();
+    expect(p.scriptFailures().get(existing.key)?.message).toBe(
+      'Pine needs a closed bar. Advance replay or exit replay to run the script.',
+    );
     await replay.tick!.seek(at(11));
     TestBed.tick();
     vi.advanceTimersByTime(5000);
+    expect(p.scriptFailures().get(existing.key)?.message).toBe(
+      'Pine is waiting for the selected chart’s candles.',
+    );
     expect(runOnChart).not.toHaveBeenCalled();
     p.bars.set([candle(at(9)), candle(at(10)), candle(at(11))]);
     p.barsFor.set({ symbol: 'USDJPY', resolution: '60' });
@@ -1136,6 +1143,43 @@ describe('C24 page effects when no replay candle has closed', () => {
     expect(optsOf(runOnChart, 1).toMs).toBe(at(11));
     expect(p.scriptFailures().size).toBe(0);
   });
+
+  it.each(['symbol', 'interval'])(
+    'explains a pending %s switch on both script chips',
+    async (kind) => {
+      const { p, replay, runOnChart } = await beforeClose(false);
+      await replay.tick!.seek(at(11));
+      TestBed.tick();
+      vi.advanceTimersByTime(5000);
+      runOnChart.mockClear();
+      if (kind === 'symbol') p.symbol.set('USDJPY');
+      else p.resolution.set('15');
+      TestBed.tick();
+      p.runScript(pending, { len: 3 });
+      vi.advanceTimersByTime(5000);
+      for (const script of [existing, pending]) {
+        expect
+          .soft(p.scriptFailures().get(script.key)?.message)
+          .toBe('Pine is waiting for the selected chart’s candles.');
+      }
+      expect(runOnChart).not.toHaveBeenCalled();
+      // The new series arrived, but now even its first bar is in progress.
+      p.bars.set([candle(at(11)), candle(at(12))]);
+      p.barsFor.set({ symbol: p.symbol(), resolution: p.resolution() });
+      replay.reanchorTick(at(11));
+      TestBed.tick();
+      expect(runOnChart).not.toHaveBeenCalled();
+      for (const script of [existing, pending]) {
+        expect(p.scriptFailures().get(script.key)?.message).toBe(
+          'Pine needs a closed bar. Advance replay or exit replay to run the script.',
+        );
+      }
+      replay.exit();
+      TestBed.tick();
+      expect(runOnChart).toHaveBeenCalledTimes(2);
+      expect(p.scriptFailures().size).toBe(0);
+    },
+  );
 
   it('resumes the latest inputs once and leaves an unanswered run in flight', async () => {
     const { p, replay, answers, runOnChart } = await beforeClose(false);
