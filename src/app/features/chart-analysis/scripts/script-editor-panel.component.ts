@@ -647,6 +647,7 @@ export class ScriptEditorPanelComponent {
   }
 
   private loadedOnce = false;
+  private loadedKey: string | null = null;
 
   /**
    * Loads what the page points the editor at and binds it to the saved script it is (by key, else
@@ -655,13 +656,28 @@ export class ScriptEditorPanelComponent {
    */
   private load(src: string | null, name: string | null, key: string | null): void {
     if (!this.ownsBuffer()) return;
-    // Two saved scripts may have byte-identical source. Only keep a
-    // binding for an echo of this script, never for a different saved id.
-    const changedId = this.access && key?.startsWith('mine:') && key !== 'mine:' + this.bound()?.id;
-    if (this.loadedOnce && src !== null && src === this.source() && !changedId) return;
+    // Source equality cannot identify a script. Update on chart does
+    // give the edited buffer a new editor key when its run lands.
+    const sameTarget = this.loadedKey === key;
+    const editedCopy =
+      key?.startsWith('editor:') && !this.loadedKey?.startsWith('editor:') && this.dirty();
+    this.loadedKey = key;
+    if (
+      this.loadedOnce &&
+      src !== null &&
+      src === this.source() &&
+      (!this.access || sameTarget || editedCopy)
+    )
+      return;
     if (this.access) {
       this.autosaver.flush();
       this.cancelHistory();
+      this.savedNote.set(null);
+      this.error.set(null);
+      // Never emit the previous script as a new target's draft while
+      // waiting for an engine strategy's source.
+      if (src === null) this.source.set(key ? '' : STARTER);
+      if (!name) this.name.set('My script');
     }
     this.loadedOnce = true;
     if (src !== null) this.source.set(src);
@@ -674,7 +690,7 @@ export class ScriptEditorPanelComponent {
     else if (name) this.name.set(name);
     this.loaded.set({ source: b?.source ?? this.source(), name: this.name() });
     this.result.set(null);
-    this.sourceChange.emit(this.source());
+    if (!this.access || !key || src !== null) this.sourceChange.emit(this.source());
     this.offerLocalDraft();
   }
 
@@ -689,6 +705,9 @@ export class ScriptEditorPanelComponent {
       const byKey = list.find((s) => s.id === id);
       if (byKey) return byKey;
     }
+    // An explicit key is authoritative, even before the catalog arrives
+    // or after a saved script was unshared. Only unkeyed loads infer by text.
+    if (this.access && key) return null;
     const same = list.filter((s) => /^\d+$/.test(s.id) && s.source === src);
     if (same.length === 0) return null;
     return same.find((s) => s.name.trim() === (name ?? '').trim()) ?? same[0];

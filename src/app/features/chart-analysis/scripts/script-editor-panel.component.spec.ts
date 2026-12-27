@@ -135,6 +135,63 @@ describe('ScriptEditorPanelComponent', () => {
 
   const version = { id: 2, versionNumber: 2, createdAt: '2026-11-01T00:00:00Z', action: 'Saved' };
 
+  it.each(['mine:93', 'mine:draft-example', 'strategy:9', 'example:ema'])(
+    'never guesses a different saved id from the source of %s',
+    async (key) => {
+      const { cmp } = mounted();
+      const list = new Subject<unknown>();
+      scripts['versions'].mockReturnValueOnce(list);
+      const old = cmp.toggleHistory();
+      cmp.scriptKey.set(key);
+      cmp.initialName.set('A different item');
+      fixture.detectChanges();
+      expect(cmp.bound()).toBeNull();
+      expect(cmp.historyOpen()).toBe(false);
+      expect(list.observed).toBe(false);
+      await old;
+      await cmp.toggleHistory();
+      expect(scripts['versions']).toHaveBeenCalledExactlyOnceWith(SAVED.id);
+      await cmp.save();
+      expect(scripts['saveScript'].mock.calls[0][0]).not.toHaveProperty('target');
+    },
+  );
+
+  it('opens a separately keyed copy without borrowing a matching saved script', () => {
+    const { cmp, second } = mounted();
+    cmp.scriptKey.set('editor:separate');
+    cmp.initialSource.set(second.source);
+    fixture.detectChanges();
+    expect(cmp.source()).toBe(second.source);
+    expect(cmp.bound()).toBeNull();
+  });
+
+  it('keeps a dirty binding when Update on chart echoes the edited source under a fresh key', () => {
+    const { cmp } = mounted();
+    cmp.onEdit('plot(low)');
+    cmp.scriptKey.set('editor:copy');
+    cmp.initialSource.set(cmp.source());
+    fixture.detectChanges();
+    expect(cmp.bound()?.id).toBe(SAVED.id);
+    expect(cmp.dirty()).toBe(true);
+  });
+
+  it('does not publish the previous text as the next strategy draft while its source loads', () => {
+    const { cmp } = mounted();
+    const edit = vi.fn();
+    cmp.sourceChange.subscribe(edit);
+    cmp.scriptKey.set('strategy:9');
+    cmp.initialName.set('Other');
+    cmp.initialSource.set(null);
+    fixture.detectChanges();
+    expect(cmp.bound()).toBeNull();
+    expect(cmp.source()).not.toBe(SAVED.source);
+    expect(edit).not.toHaveBeenCalledWith(SAVED.source);
+    cmp.initialSource.set(SAVED.source);
+    fixture.detectChanges();
+    expect(cmp.source()).toBe(SAVED.source);
+    expect(cmp.bound()).toBeNull();
+  });
+
   it.each([
     'list',
     'list error',
