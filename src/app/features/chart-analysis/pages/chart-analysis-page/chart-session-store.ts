@@ -1,6 +1,8 @@
 import { computed, signal } from '@angular/core';
 
 import type { Bar, SessionBar } from '../../datafeed/candle-feed.service';
+import { parseSynthetic } from '../../compare/synthetic';
+import { syntheticSessionTail } from '../../datafeed/synthetic-recovery';
 import {
   applyStoredTick,
   bucketStartFor,
@@ -270,7 +272,10 @@ export class ChartSessionStore {
       : this.fetchMinutes(current, abort?.signal);
     const guarded = this.deps.recovery
       ? read.catch((error: unknown) => {
-          if (current()) this.deps.recovery?.failed(error);
+          const active = current();
+          // A refusal on either leg releases its sibling immediately.
+          abort?.abort();
+          if (active) this.deps.recovery?.failed(error);
         })
       : read;
     const done: Promise<void> = guarded.finally(() => {
@@ -367,12 +372,12 @@ export class ChartSessionStore {
         ? this.ticksApplied
         : null;
     const cancellation: [AbortSignal, () => boolean] | [] = signal ? [signal, current] : [];
-    const tail = await this.deps.feed.sessionTail(
-      symbol,
-      resolution,
-      held[held.length - 1].time,
-      ...cancellation,
-    );
+    const since = held[held.length - 1].time;
+    const spec = signal && parseSynthetic(symbol);
+    const tail =
+      signal && spec
+        ? await syntheticSessionTail(this.deps.feed, spec, resolution, since, signal, current)
+        : await this.deps.feed.sessionTail(symbol, resolution, since, ...cancellation);
     // A failed request leaves the chart as it is; a switch made meanwhile has bars of its own.
     if (!current() || !tail || !onScreen()) return;
     const ticked = this.ticksApplied !== this.tailMergedAt && this.ticksApplied !== staleTicks;
