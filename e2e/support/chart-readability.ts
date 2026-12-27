@@ -1,4 +1,5 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { DENSE_SHARED_IDS } from '../../src/app/features/chart-analysis/overlays/__fixtures__/eurusd-h1-dense';
 import { observeChartLabels } from '../../tools/visual-review/chart-dense-measure';
 import { chartDenseEngine } from './chart-dense-engine';
 
@@ -108,6 +109,36 @@ export async function closeOverlaysAfterIsolation(page: Page) {
   await expect(page.getByRole('dialog', { name: 'Chart overlays' })).toHaveCount(0);
 }
 
+// How many marks share a group follows the font and the left edge of the view: the exit of an older trade can join the
+// 14 entries. So the group is known by its members, never by their number.
+const SHARED_ENTRIES = DENSE_SHARED_IDS.map((id) => `paper:paper:${id}:entry`);
+
+/** The painted label of the group with the 14 shared entries. */
+export const sharedClusterLabel = (labels: PaintedLabel[]) =>
+  labels.find((l) => l.visible && /^14▲(?: |$)/.test(l.text));
+
+/** Every shared trade has its own row, and the list holds as many rows as its heading says. Returns that number. */
+export async function expectSharedTrades(dialog: Locator, ids: readonly number[] = DENSE_SHARED_IDS) {
+  const read = () =>
+    dialog.evaluate((el) => ({
+      heading: Number.parseInt(el.querySelector('header strong')?.textContent ?? ''),
+      rows: [...el.querySelectorAll('article')].map((row) =>
+        Number(/Focus #(\d+)/.exec(row.textContent ?? '')?.[1]),
+      ),
+    }));
+  await expect
+    .poll(async () => {
+      const { heading, rows } = await read();
+      return {
+        wrong: ids.filter((id) => rows.filter((row) => row === id).length !== 1),
+        unlisted: heading - rows.length,
+      };
+    })
+    .toEqual({ wrong: [], unlisted: 0 });
+  return (await read()).rows.length;
+}
+
+/** Steps to the group with the 14 shared entries and returns how many marks it announces. */
 export async function stepToSharedCluster(page: Page) {
   const announcement = page.getByTestId('mark-announcement');
   const seen: string[] = [];
@@ -115,7 +146,17 @@ export async function stepToSharedCluster(page: Page) {
     await page.keyboard.press('Alt+BracketLeft');
     await page.evaluate(() => new Promise(requestAnimationFrame));
     const text = (await announcement.textContent()) ?? '';
-    if (text.startsWith('14 marks ·')) return;
+    const ids = await page.evaluate(() => {
+      const ng = (window as unknown as { ng: { getComponent(el: Element): unknown } }).ng;
+      const host = ng.getComponent(document.querySelector('app-chart-host')!) as {
+        readable(): { inspection(): { ids: string[] } | null } | null;
+      };
+      return host.readable()?.inspection()?.ids ?? [];
+    });
+    if (SHARED_ENTRIES.every((id) => ids.includes(id))) {
+      expect(text).toMatch(new RegExp(`^${ids.length} marks ·`));
+      return ids.length;
+    }
     if (seen.length && seen[0] === text && text) break;
     seen.push(text);
   }

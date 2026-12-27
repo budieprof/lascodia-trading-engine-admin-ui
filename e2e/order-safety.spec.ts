@@ -2,8 +2,10 @@ import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {
   closeOverlaysAfterIsolation,
+  expectSharedTrades,
   openReadableChart,
   paintedLabels,
+  sharedClusterLabel,
   watchDisplayRequests,
 } from './support/chart-readability';
 import { signIn } from './support/console-session';
@@ -590,10 +592,10 @@ test.describe('chart readability order safety', () => {
     const { strip, dialog, errors } = await openReadableChart(page, baseURL!);
     const assertRequests = await watchDisplayRequests(page);
     const labels = await paintedLabels(page);
-    const cluster = labels.find((l) => l.visible && l.text === '14▲');
+    const cluster = sharedClusterLabel(labels);
     expect(cluster, JSON.stringify(labels)).toBeDefined();
     await page.mouse.click(cluster!.clientX, cluster!.clientY);
-    await expect(dialog.getByRole('article')).toHaveCount(14);
+    await expectSharedTrades(dialog);
     await dialog.getByRole('button', { name: 'Focus #7001' }).click();
     await expect(dialog.getByRole('article')).toHaveCount(1);
     await expect(dialog).toContainText('#7001');

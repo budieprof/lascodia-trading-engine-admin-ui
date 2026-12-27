@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { openReadableChart, paintedLabels } from './support/chart-readability';
+import { expectSharedTrades, openReadableChart, paintedLabels, sharedClusterLabel } from './support/chart-readability';
 
 /**
  * C19 · compare alternative exits, end to end on the mocked dense chart: a paper mark → the P0 mark inspector → "Open
@@ -119,10 +119,10 @@ async function openAlternativeExit(page: Page, baseURL: string) {
     if (r.method() !== 'GET') nonGets.push(r.method() + ' ' + r.url());
   });
   const labels = await paintedLabels(page);
-  const cluster = labels.find((l) => l.visible && l.text === '14▲');
+  const cluster = sharedClusterLabel(labels);
   expect(cluster, JSON.stringify(labels.map((l) => l.text))).toBeDefined();
   await page.mouse.click(cluster!.clientX, cluster!.clientY);
-  await expect(dialog.getByRole('article')).toHaveCount(14);
+  await expectSharedTrades(dialog);
   await dialog.getByRole('button', { name: 'Focus #7001' }).click();
   await expect(dialog.getByRole('article')).toHaveCount(1);
   await expect(dialog).toContainText('#7001');

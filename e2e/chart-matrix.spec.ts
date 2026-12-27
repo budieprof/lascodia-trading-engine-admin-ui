@@ -18,6 +18,7 @@ import {
 import { chartDenseEngine, denseRun } from './support/chart-dense-engine';
 import { expect, test, type Locator } from '@playwright/test';
 import {
+  expectSharedTrades,
   openReadableChart,
   paintedLabels,
   stepToSharedCluster,
@@ -349,7 +350,7 @@ test('readability keyboard selection remains reachable across a resize', async (
   expect(preview.errors).toEqual([]);
   expect(preview.selected, 'the keyboard preview is gone after the resize').toBeTruthy();
   await page.keyboard.press('Enter');
-  await expect(dialog.locator('article')).toHaveCount(14);
+  await expectSharedTrades(dialog);
   await page.setViewportSize(viewports[0]);
   const pinned = await snapshot(probe);
   expect(pinned.selected).toBe(preview.selected);
@@ -652,7 +653,7 @@ test('readability C39 refreshes a pinned fill and withdraws it on a mocked permi
   await plot.focus();
   await stepToSharedCluster(page);
   await page.keyboard.press('Enter');
-  await expect(dialog.getByRole('article')).toHaveCount(14);
+  await expectSharedTrades(dialog);
   denyPermission('strategies.read');
   await probe.evaluate(async ({ chartPage, settle }) => {
     const { displayAuth } = chartPage as unknown as { displayAuth: { refreshSession(): Promise<unknown> } };
@@ -717,7 +718,7 @@ test('readability C39 reconciles repeated fills and intercepts a withdrawn histo
   await plot.focus();
   await stepToSharedCluster(page);
   await page.keyboard.press('Enter');
-  await expect(dialog.getByRole('article')).toHaveCount(14);
+  await expectSharedTrades(dialog);
   const row = dialog.getByRole('article').filter({ hasText: 'Focus #7001' });
   await expect(row).toContainText('0.73 lots');
   await row.getByRole('button', { name: 'Focus #7001', exact: true }).click();
@@ -756,10 +757,19 @@ test('readability C39 reconciles repeated fills and intercepts a withdrawn histo
   await probe.dispose();
 });
 
+// Within 500 ms of a click the chart library takes the next one for a double click and sends no click event at all.
+// Its timer runs in the page and was set first, so it has fired when ours does.
+const testerClicks = new WeakSet<import('@playwright/test').Page>();
+const separateClick = async (page: import('@playwright/test').Page) => {
+  if (testerClicks.has(page)) await page.evaluate(() => new Promise(done => setTimeout(done, 501)));
+  testerClicks.add(page);
+};
+
 async function openTesterMark(
   page: import('@playwright/test').Page,
   probe: Awaited<ReturnType<typeof instrumentChart>>,
 ) {
+  await separateClick(page);
   const target = await probe.evaluate(async ({ host, settle }) => {
     await settle();
     const bounds = document.querySelector('app-chart-host .chart-host')!.getBoundingClientRect();
@@ -1019,7 +1029,7 @@ test.describe('readability C37 touch inspection', () => {
         const { point } = await geometry();
         expect(point).toBeTruthy();
         await page.touchscreen.tap(point!.x, point!.y);
-        await expect(dialog.getByRole('article')).toHaveCount(14);
+        await expectSharedTrades(dialog);
         await expect(close).toBeFocused();
         await expect(close).toBeInViewport({ ratio: 1 });
         expect((await geometry()).pinned).toBe(true);
@@ -1084,7 +1094,10 @@ test('readability isolates from the cluster marker in two actions and restores i
     const marker = await snapshot(probe);
     expect(marker.point).toBeTruthy();
     await page.mouse.click(marker.point!.x, marker.point!.y);
-    await expect(dialog.getByRole('article')).toHaveCount(ids.length ? 6 : 14);
+    await expectSharedTrades(
+      dialog,
+      DENSE_PAPER.slice(0, 14).filter(row => !ids.length || ids.includes(row.strategyId)).map(row => row.id),
+    );
     const row = dialog.getByRole('article').filter({
       has: page.getByRole('button', { name: 'Focus #7001', exact: true }),
     });
@@ -1484,10 +1497,14 @@ test('readability C23 replays one paper execution from the 14-entry cluster', as
   const guard = await watchDisplayRequests(page);
   const plot = page.locator('app-chart-host .chart-host[tabindex="0"]').first();
   await plot.focus();
-  await stepToSharedCluster(page);
+  const announced = await stepToSharedCluster(page);
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Chart mark details' });
-  await expect(dialog.getByRole('button', { name: 'Replay this trade' })).toHaveCount(14);
+  expect(await expectSharedTrades(dialog)).toBe(announced);
+  await expect(dialog.getByRole('button', { name: 'Replay this trade' })).toHaveCount(announced);
+  for (const { id } of DENSE_PAPER.slice(0, 14))
+    await expect(dialog.getByRole('article').filter({ hasText: 'Focus #' + id })
+      .getByRole('button', { name: 'Replay this trade' })).toHaveCount(1);
   const row = dialog.getByRole('article').filter({ hasText: 'Focus #7013' });
   await row.getByRole('button', { name: 'Replay this trade' }).click();
   await expect(page.getByTestId('replay-trade-focus')).toContainText('Replaying Trade #7013');
@@ -1574,11 +1591,13 @@ test('readability INSP opens the announced trade and highlights the mismatched H
   await expect(plot).toHaveAttribute('aria-keyshortcuts', 'Shift+Enter');
   await plot.focus();
   await stepToSharedCluster(page);
-  await expect(announcement).toContainText('#7001');
+  // The oldest mark of the group is announced: the first entry, or an older exit that shares the group.
+  await expect(announcement).toContainText(/#70\d\d$/);
+  const announced = Number((await announcement.textContent())!.trim().slice(-4));
   await page.keyboard.press('Shift+Enter');
   await expect(inspector.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
-  expect(await subject()).toBe(7001);
-  await expect.poll(() => reads).toContain(7001);
+  expect(await subject()).toBe(announced);
+  await expect.poll(() => reads).toContain(announced);
   await scan('Trade inspector');
   await page.keyboard.press('Escape');
   await expect(inspector).toHaveCount(0);
@@ -2140,6 +2159,91 @@ test('readability C11 toolbar pickers fit under wrapped rows at 390 px', async (
   expect(errors).toEqual([]);
   await probe.dispose();
 });
+
+test('readability Escape closes the palette over an open menu first, then the menu', async ({ page, baseURL }) => {
+  const { errors } = await openReadableChart(page, baseURL!);
+  const guard = await watchDisplayRequests(page);
+  const button = page.getByTestId('overlays-button');
+  await button.press('Enter');
+  const menu = page.getByRole('dialog', { name: 'Chart overlays', exact: true });
+  await expect.poll(() => menu.evaluate(el => el.contains(document.activeElement))).toBe(true);
+  await button.focus();
+  await page.keyboard.press('Control+Shift+K');
+  const commands = page.getByRole('combobox', { name: 'Search chart commands' });
+  await expect(commands).toBeFocused();
+  await expect(menu).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('app-chart-palette')).toHaveCount(0);
+  await expect(menu).toBeVisible();
+  await expect(button).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await guard();
+  expect(errors).toEqual([]);
+});
+
+// 200% text three ways: the browser's zoom of a 1280 x 720 window (half the CSS pixels), and doubled fonts on a phone and
+// on a laptop. The chart keeps 200 px and the page scrolls to whatever no longer fits.
+for (const [name, size, doubled] of [
+  ['zoomed laptop', { width: 640, height: 360 }, false],
+  ['phone', { width: 390, height: 700 }, true],
+  ['laptop', { width: 1280, height: 720 }, true],
+] as const) {
+  test('readability keeps the chart, its order lines and every button in reach at 200% text: ' + name, async ({
+    page, baseURL,
+  }, info) => {
+    test.setTimeout(90000);
+    const { strip, errors } = await openReadableChart(page, baseURL!, true);
+    const scroller = page.locator('.chart-page');
+    // Nothing to scroll at the ordinary size.
+    expect(await scroller.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+    const probe = await instrumentChart(page, true);
+    const guard = await watchDisplayRequests(page);
+    await page.setViewportSize(size);
+    if (doubled)
+      await scroller.evaluate(el => {
+        const texts = [...el.querySelectorAll<HTMLElement | SVGElement>('*')].filter(node => !node.closest('app-chart-host'));
+        const sizes = texts.map(node => parseFloat(getComputedStyle(node).fontSize));
+        texts.forEach((node, i) => node.style.setProperty('font-size', sizes[i] * 2 + 'px', 'important'));
+      });
+    await probe.evaluate(({ settle }) => settle());
+    const body = page.locator('.chart-page > .chart-body');
+    expect((await body.boundingBox())!.height).toBeGreaterThanOrEqual(200);
+    expect(await scroller.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await body.scrollIntoViewIfNeeded();
+    await info.attach(name, { body: await page.screenshot({ path: info.outputPath(name + '.png') }), contentType: 'image/png' });
+    // Every account and external level still has its line or its mark at the edge.
+    const levels = await probe.evaluate(({ host }) => {
+      const { lastFrame, hits } = host.readable();
+      return {
+        overflow: lastFrame.requiredOverflow.map(r => r.id),
+        prices: [...hits.lines.filter(h => h.box).map(h => h.line.price), ...hits.edges.map(h => h.indicator.line.price)].sort(),
+      };
+    });
+    expect(levels).toEqual({ overflow: [], prices: [1.1468, 1.14832, 1.14845, 1.14849, 1.16645] });
+    // Reached by scrolling, and what is there takes the pointer.
+    const reached = async (control: Locator, label: string) => {
+      await control.scrollIntoViewIfNeeded();
+      expect(await control.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          (Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2,
+          (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2,
+        );
+        return !!hit && (el.contains(hit) || hit.contains(el));
+      }), label).toBe(true);
+    };
+    for (const part of ['header.toolbar', 'app-exposure-strip', 'app-chart-drawing-rail', 'app-chart-bottom-bar', 'app-chart-studies-strip'])
+      for (const button of await page.locator(`.chart-page > ${part} button:visible, .chart-page > .chart-body > ${part} button:visible`).all())
+        await reached(button, part + ' ' + (await button.getAttribute('aria-label') ?? await button.innerText()));
+    await strip.getByRole('button', { name: 'Collapse exposure' }).click();
+    await expect(strip.getByRole('button', { name: 'Expand exposure' })).toBeVisible();
+    await guard();
+    expect(errors).toEqual([]);
+    await probe.dispose();
+  });
+}
 
 test('readability C11 keyboard shortcuts stay inside the chart palette at 390 px', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
