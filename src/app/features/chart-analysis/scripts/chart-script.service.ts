@@ -48,9 +48,10 @@ import {
 } from './chart-script.model';
 import { appStorage, storageNamespace } from '@core/storage/app-storage';
 import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 
-type ScriptReader = string | null | undefined;
+type ScriptReader = { namespace: string; library: boolean } | null | undefined;
 
 export { detectScriptKind } from './chart-script.model';
 
@@ -199,16 +200,33 @@ export class ChartScriptService {
   private readonly auth = inject(FeatureFlagsService, { optional: true })?.isOn('chart-readability')
     ? inject(AuthService)
     : null;
-  private readonly reader = computed<ScriptReader>(() => {
+  private readonly namespace = computed(() => {
     if (!this.auth) return undefined;
     const id = this.auth.storageIdentity();
     return id ? storageNamespace(id) : null;
+  });
+  // Like the chart's revision comparison, saved source and history require
+  // strategies.read. Compare the effective grant, so a token refresh with
+  // unchanged access keeps the editor, drafts and in-flight reads intact.
+  private readonly canRead = computed(
+    () => !this.auth || this.auth.hasPermission(Permission.StrategiesRead),
+  );
+  private readonly session = computed<ScriptReader>(() => {
+    const namespace = this.namespace();
+    return namespace == null ? namespace : { namespace, library: false };
+  });
+  private readonly reader = computed<ScriptReader>(() => {
+    const session = this.session();
+    if (!session) return session;
+    return this.canRead() ? { ...session, library: true } : null;
   });
 
   private owns(reader: ScriptReader): boolean {
     return (
       reader === undefined ||
-      (!!reader && this.reader() === reader && reader === appStorage.namespace)
+      (!!reader &&
+        (reader.library ? this.reader() : this.session()) === reader &&
+        reader.namespace === appStorage.namespace)
     );
   }
 
@@ -255,32 +273,43 @@ export class ChartScriptService {
       examples: [],
       strategiesError: null,
     };
-    if (!this.owns(reader)) return of(empty);
-    const strategies$ = this.strategies
-      .list({ currentPage: 1, itemCountPerPage: 500, sortBy: 'name', sortDirection: 'asc' })
-      .pipe(
-        map((res) => ({
-          items: (res?.data?.data ?? []).filter(isPineStrategy).map(strategyItem),
-          error: res?.status === false ? res.message || 'Strategies could not be loaded.' : null,
-        })),
-        catchError(() =>
-          of({ items: [] as ChartScriptItem[], error: 'Strategies could not be loaded.' }),
-        ),
-      );
+    if (!this.owns(this.session())) return of(empty);
+    const examples = EXAMPLE_STRATEGIES.map((e) => ({
+      key: `example:${e.id}`,
+      source: 'example' as const,
+      name: e.name,
+      description: e.description,
+      kind: 'strategy' as const,
+      pineSource: e.source,
+    }));
+    if (!this.owns(reader)) {
+      const message = 'Saved scripts and strategies need strategies.read.';
+      return of({ ...empty, examples, strategiesError: message, mineError: message });
+    }
+    const strategies$ = this.forReader(
+      this.strategies.list({
+        currentPage: 1,
+        itemCountPerPage: 500,
+        sortBy: 'name',
+        sortDirection: 'asc',
+      }),
+      reader,
+    ).pipe(
+      map((res) => ({
+        items: (res?.data?.data ?? []).filter(isPineStrategy).map(strategyItem),
+        error: res?.status === false ? res.message || 'Strategies could not be loaded.' : null,
+      })),
+      catchError(() =>
+        of({ items: [] as ChartScriptItem[], error: 'Strategies could not be loaded.' }),
+      ),
+    );
     return forkJoin({ s: strategies$, mine: this.loadSaved() }).pipe(
       map(({ s, mine }) =>
         this.owns(reader)
           ? {
               mine: mine.map(savedItem),
               strategies: s.items,
-              examples: EXAMPLE_STRATEGIES.map((e) => ({
-                key: `example:${e.id}`,
-                source: 'example' as const,
-                name: e.name,
-                description: e.description,
-                kind: 'strategy' as const,
-                pineSource: e.source,
-              })),
+              examples,
               strategiesError: s.error,
               mineError: this.savedScriptsError(),
             }
@@ -441,7 +470,9 @@ export class ChartScriptService {
     const toMs = opts.toMs ?? null;
     // A validation refusal can trigger two more requests inside this
     // service, before the chart gets a chance to discard the old run.
-    const reader = this.reader();
+    // Local editor text and examples need no saved source lookup.
+    const reader =
+      item.strategyId != null || savedScriptId(item) !== null ? this.reader() : this.session();
     const run = (overrides: ScriptInputValues | undefined): Observable<ChartScriptResult> => {
       const req: ScriptRunRequest = {
         symbol,
@@ -710,6 +741,10 @@ export class ChartScriptService {
 
   /** Deletes a saved script (engine, or a not-yet-migrated local one). */
   deleteScript(id: string): Observable<void> {
+    if (!this.owns(this.reader()))
+      return throwError(
+        () => new ScriptingApiError('The script reader changed. Reload the chart.'),
+      );
     const drop = () => this.savedScripts.update((list) => list.filter((s) => s.id !== id));
     if (id.startsWith('draft-')) {
       writeDrafts(readDrafts().filter((s) => s.id !== id));

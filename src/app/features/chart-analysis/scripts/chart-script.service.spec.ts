@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Injector, signal, type Signal } from '@angular/core';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { appStorage, type StorageIdentity } from '@core/storage/app-storage';
 import {
   DraftAutosaver,
@@ -54,7 +55,9 @@ function legacy(id: string, name: string, source = `//@version=6\nindicator("${n
 function make(
   scripting: Partial<Record<keyof ScriptingService, unknown>>,
   identity?: Signal<StorageIdentity | null>,
+  permissions = signal<string[]>([Permission.StrategiesRead]),
 ) {
+  const list = vi.fn(() => of({ status: true, data: { data: [] } }));
   const notify = { error: vi.fn(), success: vi.fn(), warning: vi.fn() };
   const theme = { current: 'light' as Theme };
   const injector = Injector.create({
@@ -62,7 +65,7 @@ function make(
       { provide: ScriptingService, useValue: { listChartScripts: () => of([]), ...scripting } },
       {
         provide: StrategiesService,
-        useValue: { list: () => of({ status: true, data: { data: [] } }) },
+        useValue: { list },
       },
       { provide: NotificationService, useValue: notify },
       { provide: ThemeService, useValue: { theme: () => theme.current } },
@@ -72,13 +75,19 @@ function make(
               provide: FeatureFlagsService,
               useValue: { isOn: (flag: string) => flag === 'chart-readability' },
             },
-            { provide: AuthService, useValue: { storageIdentity: identity } },
+            {
+              provide: AuthService,
+              useValue: {
+                storageIdentity: identity,
+                hasPermission: (key: string) => permissions().includes(key),
+              },
+            },
           ]
         : []),
       { provide: ChartScriptService, useClass: ChartScriptService },
     ],
   });
-  return { svc: injector.get(ChartScriptService), notify, theme };
+  return { svc: injector.get(ChartScriptService), notify, theme, list };
 }
 
 describe('ChartScriptService — engine-backed "My scripts"', () => {
@@ -662,6 +671,40 @@ describe('ChartScriptService — overrides made for an earlier version of the sc
     expect(r.error).toBeNull();
   });
 
+  it.each(['saved', 'strategy', 'example', 'editor'])(
+    'allows only local text and examples to run without strategies.read (%s)',
+    async (kind) => {
+      const identity = signal({ userKey: 'u12', tenantId: 2 });
+      appStorage.setIdentity(identity());
+      try {
+        const sent = vi.fn(() => of(result('local')));
+        const { svc } = make(
+          { run: () => defer(sent) },
+          identity,
+          signal<string[]>([Permission.MarketdataRead]),
+        );
+        const item: ChartScriptItem =
+          kind === 'saved'
+            ? ITEM
+            : kind === 'strategy'
+              ? { ...ITEM, key: 'strategy:20', strategyId: 20, source: 'strategy' }
+              : kind === 'example'
+                ? { ...ITEM, key: 'example:ema', source: 'example' }
+                : { ...ITEM, key: 'editor:current' };
+        const run = firstValueFrom(svc.runOnChart(item, 'EURUSD', '60'));
+        if (kind === 'example' || kind === 'editor') {
+          await expect(run).resolves.toMatchObject({ title: 'local' });
+          expect(sent).toHaveBeenCalledOnce();
+        } else {
+          await expect(run).rejects.toThrow('reader changed');
+          expect(sent).not.toHaveBeenCalled();
+        }
+      } finally {
+        appStorage.setIdentity(null);
+      }
+    },
+  );
+
   it.each(['refusal', 'defaults', 'late result', 'cold', 'same reader'])(
     'keeps each step of input recovery with the original reader (%s)',
     async (stage) => {
@@ -766,6 +809,117 @@ describe('ChartScriptService · boundaries of the saved script catalog', () => {
     appStorage.clear();
   });
   afterEach(() => select(null));
+
+  it.each([
+    'versions',
+    'detail',
+    'restore',
+    'defaults',
+    'cold',
+    'regrant',
+    'same grant',
+    'flag off',
+  ])(
+    'keeps history and default writes with the original strategies.read grant (%s)',
+    async (stage) => {
+      const permissions = signal<string[]>([Permission.StrategiesRead]);
+      const reply = new Subject<unknown>();
+      const sent = vi.fn(() => reply);
+      const read = () => defer(sent);
+      const updateChartScript = vi.fn(() => of(dto(7, 'Updated')));
+      const { svc } = make(
+        {
+          listChartScriptVersions: read,
+          getChartScriptVersion: read,
+          getChartScript: read,
+          restoreChartScriptVersion: read,
+          updateChartScript,
+        },
+        stage === 'flag off' ? undefined : identity,
+        permissions,
+      );
+      const access = svc.editorAccess();
+      const request =
+        stage === 'detail'
+          ? svc.version('7', 3)
+          : stage === 'restore'
+            ? svc.restore('7', 3, 'v1')
+            : stage === 'defaults'
+              ? svc.saveDefaultInputs('7', { x: 1 })
+              : svc.versions('7');
+      if (stage === 'cold') permissions.set([Permission.MarketdataRead]);
+      const result = firstValueFrom<unknown>(request);
+      permissions.set(
+        stage === 'same grant'
+          ? [Permission.StrategiesRead, Permission.OrdersRead]
+          : [Permission.MarketdataRead],
+      );
+      const allowed = stage === 'same grant' || stage === 'flag off';
+      expect.soft(access?.() ?? true).toBe(allowed);
+      if (stage === 'regrant') {
+        permissions.set([Permission.StrategiesRead]);
+        expect.soft(access?.()).toBe(false);
+        expect.soft(svc.editorAccess()?.()).toBe(true);
+      }
+      reply.next(dto(7, 'Private'));
+      reply.complete();
+      expect.soft(sent).toHaveBeenCalledTimes(stage === 'cold' ? 0 : 1);
+      expect.soft(updateChartScript).not.toHaveBeenCalled();
+      if (allowed) await expect(result).resolves.toMatchObject({ name: 'Private' });
+      else await expect(result).rejects.toThrow('reader changed');
+      expect(svc.savedScripts()).toEqual([]);
+    },
+  );
+
+  it.each(['before open', 'loaded', 'pending', 'late error', 'regrant', 'same grant'])(
+    'retires the saved catalog and its fallback without losing bundled examples (%s)',
+    async (stage) => {
+      const permissions = signal<string[]>(
+        stage === 'before open' ? [] : [Permission.StrategiesRead],
+      );
+      const old = new Subject<ChartIndicatorScriptDto[]>();
+      const listChartScripts = vi
+        .fn()
+        .mockReturnValueOnce(old)
+        .mockReturnValue(of([dto(7, 'New')]));
+      const { svc, list, notify } = make({ listChartScripts }, identity, permissions);
+      const pending = firstValueFrom(svc.loadSaved());
+      if (stage === 'loaded' || stage === 'same grant') {
+        old.next([dto(7, 'Private')]);
+        old.complete();
+        expect(svc.savedScripts()[0]?.name).toBe('Private');
+      }
+      permissions.set(
+        stage === 'same grant'
+          ? [Permission.StrategiesRead, Permission.MarketdataRead]
+          : [Permission.MarketdataRead],
+      );
+      if (stage === 'same grant') {
+        expect(svc.savedScripts()[0]?.name).toBe('Private');
+        return;
+      }
+      expect.soft(svc.savedScripts()).toEqual([]);
+      if (stage === 'late error') old.error(new Error('old refusal'));
+      else {
+        old.next([dto(7, 'Private')]);
+        old.complete();
+      }
+      if (stage !== 'loaded') expect.soft(await pending).toEqual([]);
+      const menu = await firstValueFrom(svc.listItems());
+      expect.soft(list).not.toHaveBeenCalled();
+      expect.soft(listChartScripts).toHaveBeenCalledTimes(stage === 'before open' ? 0 : 1);
+      expect.soft(menu.mine).toEqual([]);
+      expect.soft(menu.strategiesError).toContain('strategies.read');
+      expect(menu.examples.length).toBeGreaterThan(0);
+      expect.soft(svc.savedScriptsError()).toBeNull();
+      expect.soft(notify.error).not.toHaveBeenCalled();
+      if (stage === 'regrant') {
+        permissions.set([Permission.StrategiesRead]);
+        expect(svc.savedScripts()).toEqual([]);
+        expect((await firstValueFrom(svc.loadSaved()))[0]?.name).toBe('New');
+      }
+    },
+  );
 
   it.each(['versions', 'detail', 'import', 'compile'] as const)(
     'rejects a stale editor %s result and does not subscribe to an old request again',
