@@ -1,5 +1,58 @@
 # Chart integration handoff · 27 December 2026
 
+## Turn 79 · current candidate `aeec99df`
+
+**Done** · Nine code commits through `aeec99dfe158f27b6208be6a8e6f50126f393cf9` on `origin/wip/feat/chart-readability`. C24, C25 and C39 now keep a single strategy and its inputs through Focus Return, competing replies, editor Updates, Undo and the first replay close. After a symbol switch, Return discards an unfinished calculation from the temporary symbol. A successful replacement keeps the user’s chosen definition on the original series. Same-series failures leave a working main indicator live and give a waiting linked copy a retry. All changes use `chart-readability`. Flag defaults, live order paths, styles, layout schema, recorded prices, UTC and Pine calculation rules are unchanged.
+
+**Operator review** · The [turn 78 review](OPERATOR.md#review-of-turn-78-27-december-2026) closed 23–25 for their reported cases. It accepted the nine turn 78 commits as a set with turn 76 from `24fd0fd8` onward and turn 77 for the release after next. That set requires 26 (`a9aea70f`), 27 (`40c92306`) and `872de315` once reviewed. Item 28 (`7f8a1579`) may follow later. Turn 79 awaits review. The combined release list remains closed at `31f863cf`.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [Respect a later strategy while the first result is pending](READY-C25-C39-returning-strategy.md) | `872de315f4c51a2b29f2adc64cfb8cdb127ed1e5` | 1374/1374 in 5 files |
+| [Keep the target and settings of an editor Update](READY-C25-C39-returning-update.md) | `3cf08555f7f6ec85e94a98a5b7e1e3f7b950febf` | 1384/1384 in 5 files |
+| [Keep a successful editor copy through a same-key Update](READY-C25-C39-returning-editor-copy.md) | `c6636fd2f74a3fbd5eeecd56abe8287322058cd5` | 1399/1399 in 4 files |
+| [26 · Keep a save with the new same-series attachment](READY-C25-C39-focus-same-series-reattach.md) | `a9aea70f097740df28d6b1fdb1d9297c18db8470` | 1414/1414 in 3 files |
+| [27 · Keep only the surviving scripts after a symbol switch](READY-C25-C39-focus-switch-attachments.md) | `40c92306718e974ee32acbcb063d9902155eea11` | 1437/1437 in 5 files |
+| [28 · Keep the main indicator live after a failed read](READY-C25-C39-focus-read-retry.md) | `7f8a157935e7a42bb32ea288b831ee10f468e603` | 1471/1471 in 4 files |
+| [Preserve explicit strategy choices across the first replay close](READY-C25-C39-focus-first-close.md) | `533cc4ee9486b212dd4a57f9b565eddf60367631` | 1459/1459 in 4 files |
+| [Keep the later successful strategy across competing first runs](READY-C25-C39-focus-pending-choice.md) | `1f7d1fc4b8190472cf224bcae208aa59be6f496f` | 1513/1513 in 5 files |
+| [Keep saves with scripts added to the original series in Focus](READY-C25-C39-focus-captured-revision.md) | `aeec99dfe158f27b6208be6a8e6f50126f393cf9` | 1533/1533 in 4 files |
+
+### Turn 79 reverse proof
+
+- `872de315` · `keeps a later strategy when the returning replacement has no result yet`. At `219ec1ae`, `chart-analysis-page.runs.spec.ts` failed 7/849 cases. An older calculation could put the earlier strategy back, a failed strategy could remain in the layout or Undo could choose the wrong definition.
+- `3cf08555` · `keeps exactly one definition through Update on a returning strategy`. At `872de315`, `chart-analysis-page.runs.spec.ts` failed 6/859 cases. The editor lost precision or inputs, or a late first Update overwrote the next edit or strategy.
+- `c6636fd2` · `keeps the last successful editor copy until its next Update succeeds`. At `3cf08555`, `chart-analysis-page.runs.spec.ts` failed 8/879 cases. An early Update was lost or a rejected one left no result. Undo could restore an unaccepted proposal. The operator added the turn 78 review in `e1884e9f` during verification.
+- `a9aea70f` · `follows only the new attachment saved inside same-series Focus`. At `c6636fd2`, `chart-analysis-page.runs.spec.ts` failed 14/897 cases. A save announced after reattachment could leave the main chart paused. A failed read could leave its linked pane waiting.
+- `40c92306` · `returns the surviving script attachments and layout after a Focus symbol switch`. At `a9aea70f`, `chart-analysis-page.runs.spec.ts` failed 11/912 cases. A re-added script disappeared, a removed replacement or draft returned, or the old draft text won.
+- `7f8a1579` · `keeps a live indicator running after an unread same-series Focus save`, `keeps the independent Focus pane retryable when its shared detail fails`, `checks only the newest same-series save across the Return render`. At `40c92306`, `chart-analysis-page.runs.spec.ts` failed 14/930 cases. Failed or empty reads stopped the main indicator. During development 7/937 cases exposed a missed retry or extra read on another series and 5/949 exposed a lost confirmation after another save or reconnect.
+- `533cc4ee` · `honours a later strategy through the returning chart’s first replay close`. At `7f8a1579`, `chart-analysis-page.runs.spec.ts` failed 3/960 cases. Both response orders and Undo lost the correct previous strategy because replay treated every waiting addition as a rerun.
+- `1f7d1fc4` · `handles competing first runs still pending at Focus Return`. At `533cc4ee`, `chart-analysis-page.runs.spec.ts` failed 5/988 cases. An earlier first run or busy retry could overwrite a successful strategy or editor Update, even after Undo. The fixture also checks the existing PC-05 error chip for a rejected first run and its explicit removal.
+- `aeec99df` · `remembers the saved strategy that joined the original series during Focus`, `leaves a pre-switch reattachment independent of a retired save`. At `1f7d1fc4`, `chart-analysis-page.runs.spec.ts` failed 4/999 cases. A save during the symbol switch could leave a newly attached strategy with the previous text or the wrong calculation. In development 8/1,011 cases showed that a save before removal could still pause a re-added script captured on departure.
+
+### Turn 79 checks
+
+**1,606/1,606 passed** across 6 distinct unit files at their latest tested revisions. Counts by increment overlap. Each file ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 operator rule. App and spec `tsc --noEmit` passed before every code commit.
+
+| Spec | Runner | Passed |
+| --- | --- | ---: |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.editor.spec.ts` | Unit | 47 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.route.spec.ts` | Unit | 447 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.runs.spec.ts` | Unit | 1011 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-analysis-page.strategy.spec.ts` | Unit | 5 |
+| `src/app/features/chart-analysis/pages/chart-analysis-page/chart-linked-charts.spec.ts` | Unit | 70 |
+| `src/app/features/chart-analysis/workspace/workspace-state.spec.ts` | Unit | 26 |
+
+**Measurements** · The chart-run spec grew from 839 to 1,011 cases. In the targeted fixtures, Return started zero synchronous calculations. A later successful choice left one strategy in the chart and layout. Undo restored the previous inputs, precision and session properties. The editor round trip retained its submitted text, inputs and precision. A rejected first addition kept its PC-05 error chip until removal. An interrupted editor Update retained the original definition as fallback. No old viewer or foreign series installed a result in the tested cases.
+
+For 26, a save after re-adding a script required one read. A prior attachment’s late answer caused zero main calculations. For 27, the chart and workspace retained the chosen definition before, across and after a symbol switch. The removed strategy or draft stayed absent. For 28, a failed read allowed the main indicator to run once on the next price. The linked pane retained its Reload message. Retry shared one read, with zero new calculations for matching confirmed text. A different series ran once with its own inputs. Replay issued zero calculations before the first close. The first eligible requests ended at the closed bar’s exact end time.
+
+**Combined run** · Carry [turn 78 checks](#turn-78-checks), earlier filters and the U185 replay-source guard forward. Use the mocked engine and the display request guard in both flag states. Delay strategy and editor replies across Return on the same and a different series. Reverse the response order. Exercise a busy retry, a failed replacement, a second Update, Undo, removal, a lost grant, a changed reader, interrupted candles and layout save and reload. Check the chart, Strategy Tester, settings and editor against the saved definition.
+
+For 26 and 27, remove and re-add the same script before, across and after a switch. Include the same item object, a replaced strategy, an unsaved editor copy, a linked pane and a late reply. For 28, fail or empty the detail read before and after Return. Check the next tick, a closed market, a different pane series, a second notification, a reconnect and a retry after the first retry fails. Verify one fresh lookup and no unverified linked result. In replay, add another strategy before the first close and verify the winning text, Undo and every request boundary. Confirm zero display writes and zero future results.
+
+**Blocked** · The integrator owns the combined checks. No combined result or owner approval is recorded for this candidate. No build, browser or visual run was started here. The last reported chart page size was 21,492 bytes before the recovery menu against 28 kB. No SCSS changed this turn. HEAP’s previous +617,716 bytes over 20 minutes leaves the 30-minute run with no monotonic growth and subscriptions back at baseline outstanding. The [acceptance bars](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits) still require zero future marks, disallowed non-GET requests, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. History recovery and external counts must be 100%, price, UTC and Pine hashes unchanged, and p95 frame, placement and inspector times ≤20/3/100 ms. The operator reviews and ships.
+
 ## Turn 78 · current candidate `56e18cd0`
 
 **Done** · Nine code commits through `56e18cd0380856044bb285e6b3900d635198feaf` on `origin/wip/feat/chart-readability`. C25 and C39 now recover saved Pine scripts across Focus, Undo, permission changes, a second notification, independent pane inputs and interrupted calculations. C24 coverage includes a rewind while a newer save is pending. After a successful strategy replacement or editor Update, the user’s chosen definition and inputs stay in the chart layout. A confirmed result can return to a linked pane without a price tick. These changes use `chart-readability`. Flag defaults, live order paths, global styles, workspace format, prices, UTC and Pine calculation rules are unchanged.
