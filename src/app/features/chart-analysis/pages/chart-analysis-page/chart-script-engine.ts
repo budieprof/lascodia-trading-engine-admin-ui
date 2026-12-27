@@ -53,6 +53,7 @@ import {
 import type { WorkspaceScript } from '../../workspace/workspace-state';
 import type { ChartScriptRun } from './chart-analysis-page.component';
 import { ChartReplayRuns } from './chart-replay-runs';
+import type { ChartScheduler } from './chart-scheduler';
 import { MAX_SCRIPT_BARS, PAGE_BARS } from './chart-page.config';
 
 /**
@@ -107,6 +108,8 @@ export interface ScriptEngineHost {
   pauseRun?(item: ChartScriptItem, values: ScriptInputValues, update?: ScriptUpdate): void;
   /** Session cleanup can outlive the chart's navigation grant. */
   readonly sessionReader?: () => string | null;
+  readonly scheduler?: Pick<ChartScheduler, 'every'>;
+  readonly returningFocus?: boolean;
   /** The Pine runs on the chart — the engine lands, folds and retires runs here. */
   readonly scriptRuns: WritableSignal<ChartScriptRun[]>;
   readonly symbol: () => string;
@@ -227,6 +230,7 @@ export class ChartScriptEngine {
   /** A display-only Return must not unsubscribe on the hub or DELETE
    * sessions. Detached ids cannot accept frames or schedule resyncs. */
   private readonly retiredWarm = new Map<string, string | undefined>();
+  private readonly cancelMaintenance?: () => void;
 
   constructor(
     private readonly host: ScriptEngineHost,
@@ -255,6 +259,13 @@ export class ChartScriptEngine {
     this.scriptRepaints = state.scriptRepaints ?? signal<ReadonlyMap<string, string>>(new Map());
     this.formingByKey = state.formingByKey ?? new Map();
     this.resyncing = state.resyncing ?? new Map();
+    // Session maintenance uses the existing visible-page clock. No timer
+    // or network operation is started by a display control. Return is
+    // still restoring the chart until its after-render callback completes.
+    if (host.readability)
+      this.cancelMaintenance = host.scheduler?.every('pine-sessions', 1000, () => {
+        if (!host.returningFocus) this.releaseRetired();
+      });
     this.replayRuns = new ChartReplayRuns(host, {
       scheduler: () => this.runScheduler,
       runScript: (item, values, replace, done, quiet) =>
@@ -1025,6 +1036,16 @@ export class ChartScriptEngine {
   /** Access loss retires local state without sending session commands. */
   suspendForAccess(): void {
     this.resetRuns(ACCESS_CHANGED, true);
+    // A reader switch can also occur in a hidden tab, where the clock
+    // sleeps. Drop all foreign rooms locally, including earlier retirements.
+    if (this.host.readability && this.host.sessionReader) {
+      const current = this.host.sessionReader();
+      for (const [id, reader] of this.retiredWarm) {
+        if (reader && reader === current) continue;
+        this.host.scriptHub.forget(id);
+        this.retiredWarm.delete(id);
+      }
+    }
   }
 
   /** Discard the temporary chart's work without sending a request from Return. */
@@ -1081,6 +1102,7 @@ export class ChartScriptEngine {
   /** Destroying the page also cancels explicit busy retries. During backoff
    * there is no active HTTP subscription for takeUntilDestroyed to cancel. */
   disposeRuns(): void {
+    this.cancelMaintenance?.();
     if (this.host.readability) this.releaseRetired();
     this.awaitingClose.clear();
     for (const run of this.runsInFlight.values()) run.sub.unsubscribe();

@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { computed, signal } from '@angular/core';
+import { computed, signal, Injector, runInInjectionContext } from '@angular/core';
+import { HubConnectionState } from '@microsoft/signalr';
+import { AuthService } from '@core/auth/auth.service';
+import { RUNTIME_CONFIG } from '@core/config/runtime-config';
+import { ScriptingRealtimeService } from '@core/realtime/scripting-realtime.service';
+import { browserSchedulerEnv, ChartScheduler } from './chart-scheduler';
 import { TestBed } from '@angular/core/testing';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 import { of, Subject, throwError, type Observable } from 'rxjs';
@@ -1067,6 +1072,111 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
       expect(current.result).toBe(result);
       expect(p.scriptRepaints().size).toBe(0);
     }
+  });
+
+  it.each([
+    'refusal',
+    'return',
+    'reader',
+    'access lost',
+    'late open',
+    'reader after detach',
+    'hidden switch',
+  ])('releases idle Pine sessions on the first settled maintenance tick (%s)', async (stage) => {
+    vi.useFakeTimers();
+    const hidden = stage === 'hidden switch';
+    const scheduler = new ChartScheduler({ ...browserSchedulerEnv(), hidden: () => hidden });
+    const injector = Injector.create({
+      providers: [
+        { provide: AuthService, useValue: { isAuthenticated: () => false } },
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: '' } },
+      ],
+    });
+    onTestFinished(() => {
+      scheduler.dispose();
+      injector.destroy();
+    });
+    const hub = runInInjectionContext(injector, () => new ScriptingRealtimeService());
+    const stop = vi.fn(async () => undefined);
+    const invoke = vi.fn(async (_method: string, _id: string) => ({ seq: 3 }));
+    Object.assign(hub, { connection: { state: HubConnectionState.Connected, invoke, stop } });
+    const m = item('average', 'indicator', 'plot(close)');
+    const { p, api, frame, result, runOnChart } = incremental(m);
+    const reader = signal<string | null>('user@first');
+    const runReader = signal<string | null>(reader());
+    Object.assign(p, {
+      scheduler,
+      scriptHub: hub,
+      runReader,
+      sessionReader: reader,
+      replayScripts: new ReplayScriptSessions(api, reader),
+    });
+    attachScriptEngine(p);
+    const end = vi.spyOn(p.scriptingApi, 'endSession');
+    const open = new Subject<{ sessionId: string; frame: ReturnType<typeof frame> }>();
+    const step = new Subject<ReturnType<typeof frame>>();
+    if (stage === 'late open') api.startReplay.mockReturnValueOnce(open);
+    else api.stepReplay.mockReturnValueOnce(step);
+    p.scriptRuns.set([{ ...p.scriptRuns()[0], reader: reader() }]);
+    const original = p.scriptRuns();
+    p.rerunQuietly(m.key, p.runScheduler.begin(m.key));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stage === 'late open' ? open.observed : step.observed).toBe(true);
+    p.engine.attachWarm(m.key, {
+      ...result,
+      session: {
+        id: 'live',
+        warm: true,
+        seq: 3,
+        barIndex: 9,
+        fromBar: 0,
+        lastBarForming: true,
+        delta: false,
+      },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(invoke).toHaveBeenCalledWith('SubscribeScriptSessionPatches', 'live');
+    invoke.mockClear();
+    if (stage === 'reader' || hidden) reader.set('user@second');
+    if (stage === 'access lost') reader.set(null);
+    if (stage === 'return') {
+      p.returningFocus = true;
+      p.engine.retireForFocus(true, []);
+      await vi.advanceTimersByTimeAsync(1000);
+      p.returningFocus = false;
+    } else {
+      runReader.set(null);
+      p.engine.suspendForAccess();
+    }
+    expect(end).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+    expect(api.stopReplay).not.toHaveBeenCalled();
+    if (stage === 'reader after detach') reader.set('user@second');
+    const same = reader() === 'user@first';
+    const late = {
+      ...frame(10, 1, 77),
+      sessionId: 'live',
+      seq: 4,
+      fromBar: 10,
+      lastBarForming: true,
+    };
+    p.onScriptFrame(late);
+    step.next(frame(10, 2, 45));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect.soft(stop).toHaveBeenCalledOnce();
+    expect.soft(hub['standing'].size).toBe(0);
+    expect.soft(invoke.mock.calls).toEqual(same ? [['UnsubscribeScriptSession', 'live']] : []);
+    expect.soft(end.mock.calls).toEqual(same ? [['live']] : []);
+    open.next({ sessionId: 's', frame: frame(0, 10) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect.soft(api.stopReplay.mock.calls).toEqual(same ? [['s']] : []);
+    p.onScriptFrame(late);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(p.scriptRuns()).toBe(original);
+    expect(runOnChart).not.toHaveBeenCalled();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(end).toHaveBeenCalledTimes(Number(same));
+    expect(api.stopReplay).toHaveBeenCalledTimes(Number(same));
   });
 
   it.each([

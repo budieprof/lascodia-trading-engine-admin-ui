@@ -32,6 +32,8 @@ export class ScriptingRealtimeService {
 
   private connection: HubConnection | null = null;
   private starting: Promise<void> | null = null;
+  /** An outstanding BFF ticket belongs to the rooms that requested it. */
+  private roomGeneration = 0;
   private readonly frames = new Subject<ScriptSessionFrame>();
   private readonly reconnects = new Subject<void>();
   private readonly standing = new Map<string, (() => boolean) | undefined>();
@@ -119,19 +121,31 @@ export class ScriptingRealtimeService {
 
   /** Drop an old reader's room without invoking a hub method under new credentials. */
   forget(sessionId: string): void {
-    if (this.standing.delete(sessionId) && !this.standing.size) void this.stop();
+    if (this.standing.delete(sessionId) && !this.standing.size) void this.closeRooms();
+  }
+
+  private closeRooms(): Promise<void> {
+    this.roomGeneration++;
+    this.starting = null;
+    return this.stop();
   }
 
   /** Leaves the room and stops re-joining it; the last one out closes the connection. */
   async unsubscribe(sessionId: string): Promise<void> {
+    const guarded = this.standing.get(sessionId);
     if (!this.standing.delete(sessionId)) return;
     await this.invoke('UnsubscribeScriptSession', sessionId);
-    if (this.standing.size === 0) await this.stop();
+    if (this.standing.size === 0) await (guarded ? this.closeRooms() : this.stop());
   }
 
   private async ensureConnected(): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) return;
-    this.starting ??= this.start().finally(() => (this.starting = null));
+    if (!this.starting) {
+      const request = this.start().finally(() => {
+        if (this.starting === request) this.starting = null;
+      });
+      this.starting = request;
+    }
     await this.starting;
   }
 
@@ -141,7 +155,10 @@ export class ScriptingRealtimeService {
     const base = this.runtime.apiBaseUrl.replace(/\/$/, '');
     // As the trading hub does it (hub-auth.ts): legacy = token per attempt + SignalR's reconnect;
     // BFF = one single-use ticket per connection, reconnects through scheduleRestart().
+    const generation = this.roomGeneration;
+    const current = () => generation === this.roomGeneration;
     const plan = await hubConnectPlan(this.auth, `${base}/api/hubs/scripting`);
+    if (!current()) return;
     if (!plan) {
       this.state.set(HubConnectionState.Disconnected);
       this.scheduleRestart();
@@ -155,25 +172,33 @@ export class ScriptingRealtimeService {
     }
     const connection = builder.configureLogging(LogLevel.Warning).build();
     connection.on(SCRIPT_FRAME_EVENT, (payload: unknown) => {
-      if (isFrame(payload)) this.frames.next(payload);
+      if (current() && isFrame(payload)) this.frames.next(payload);
     });
-    connection.onreconnecting(() => this.state.set(HubConnectionState.Reconnecting));
+    connection.onreconnecting(() => {
+      if (current()) this.state.set(HubConnectionState.Reconnecting);
+    });
     connection.onreconnected(() => {
+      if (!current()) return;
       this.state.set(HubConnectionState.Connected);
-      void this.rejoin().then(() => this.reconnects.next());
+      void this.rejoin().then(() => {
+        if (current()) this.reconnects.next();
+      });
     });
     connection.onclose(() => {
+      if (!current()) return;
       this.state.set(HubConnectionState.Disconnected);
       this.scheduleRestart();
     });
     this.connection = connection;
     try {
       await connection.start();
+      if (!current()) return;
       this.state.set(connection.state);
       this.restartAttempt = 0;
       this.unusableUntil = 0;
       await this.rejoin();
     } catch {
+      if (!current()) return;
       this.state.set(HubConnectionState.Disconnected);
       this.unusableUntil = Date.now() + ScriptingRealtimeService.RETRY_AFTER_MS;
       this.scheduleRestart();
@@ -188,8 +213,9 @@ export class ScriptingRealtimeService {
     this.restartTimer = setTimeout(() => {
       this.restartTimer = null;
       this.connection = null;
+      const generation = this.roomGeneration;
       void this.start().then(() => {
-        if (this.isConnected()) this.reconnects.next();
+        if (generation === this.roomGeneration && this.isConnected()) this.reconnects.next();
       });
     }, backoffMs(this.restartAttempt++));
   }

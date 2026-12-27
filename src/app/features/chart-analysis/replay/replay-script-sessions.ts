@@ -47,8 +47,9 @@ export class ReplayScriptSessions {
   private readonly held = new Map<string, Held>();
   /** An open or step can resolve after a layout switch, even under a reused script key. */
   private readonly pending = new Map<string, symbol>();
-  /** Return from Focus is local. Hold only session ids until the next
-   * script operation or teardown, including opens that answer late. */
+  /** Return from Focus is local. Hold only ids and owners until the
+   * next maintenance tick, script operation or teardown. A late open
+   * after that drain goes through the same reader check immediately. */
   private retired: Map<string, string | undefined> | null = null;
   /** Signatures whose engine window did not line up with the chart's: full runs for them. */
   private readonly unaligned = new Set<string>();

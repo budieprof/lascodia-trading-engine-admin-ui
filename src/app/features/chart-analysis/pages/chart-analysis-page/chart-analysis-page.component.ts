@@ -5163,6 +5163,10 @@ export class ChartAnalysisPageComponent {
         : undefined,
       sessionReader: this.readability ? () => this.secondaryReader() : undefined,
       pauseRun: (item, values, update) => this.pauseRun(item, values, update),
+      scheduler: this.scheduler,
+      get returningFocus() {
+        return page.returningFocus;
+      },
       get replayActive() {
         return page.replayActive;
       },
