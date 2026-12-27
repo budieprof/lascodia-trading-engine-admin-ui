@@ -457,6 +457,7 @@ import {
   type StyleChoice,
 } from './chart-page.config';
 import { ChartSessionStore } from './chart-session-store';
+import type { JoinedPrint, RecoveredLegs } from '../../datafeed/synthetic-recovery';
 import { ChartTimeNavigator } from './chart-time-navigator';
 import { ChartOverlaySettings } from './chart-overlay-settings';
 import { ChartDrawingTools } from './chart-drawing-tools';
@@ -904,6 +905,7 @@ export class ChartAnalysisPageComponent {
           live: () => !this.replayActive() && !document.hidden,
           feedNow: () => this.serverClock.now() - Math.max(0, this.quoteDelay() ?? 0) * 60_000,
           failed: (error) => this.recoveryFailed(error),
+          reconcileLegs: (legs, staleBefore) => this.reconcileLegs(legs, staleBefore),
         }
       : undefined,
     feed: this.feed,
@@ -1692,7 +1694,7 @@ export class ChartAnalysisPageComponent {
   private candleAccessVersion = 0;
   private readonly liveSourceId = signal<string | null>(null);
   private latestPrint?: number;
-  private legPrints?: Map<string, number>;
+  private legPrints?: Map<string, { time: number; tick: boolean }>;
   private readonly quoteDelay = signal<number | null>(null);
   readonly strategiesOnChart = this.readability ? strategyCatalogueFor(this.liveSymbol) : null;
   private readonly externalAccounts = this.readability
@@ -4147,6 +4149,32 @@ export class ChartAnalysisPageComponent {
     }
   }
 
+  /** Replace only prices superseded by closed minutes. A surviving print
+   * must join with the recovered opposite price, even on rollover. */
+  private reconcileLegs(legs: RecoveredLegs, staleBefore = -Infinity): JoinedPrint | null {
+    const spec = this.synthetic();
+    if (!spec) return null;
+    const before = this.syntheticTicks.value();
+    const prints = (this.legPrints ??= new Map());
+    let at = -Infinity;
+    for (const [i, symbol] of [spec.a, spec.b].entries()) {
+      const seen = prints.get(symbol);
+      const through = legs.coverage[i];
+      if (seen?.tick && seen.time >= through && seen.time >= staleBefore) {
+        at = Math.max(at, seen.time);
+      } else {
+        this.syntheticTicks.price(symbol, legs.prices[i]);
+        // An exclusive cutoff rejects older pushes, but is not a quote
+        // timestamp and must never advance the other leg's print.
+        prints.set(symbol, { time: Math.max(seen?.time ?? -Infinity, through), tick: false });
+      }
+    }
+    const price = this.syntheticTicks.value();
+    return price !== null && Number.isFinite(at)
+      ? { price, at, corrected: price !== before }
+      : null;
+  }
+
   private holdSyntheticTicks(): () => void {
     const ticks = this.syntheticTicks;
     const resume = ticks.holdForFocus();
@@ -4218,7 +4246,7 @@ export class ChartAnalysisPageComponent {
     const now = this.serverClock.now();
     let observed = this.readability ? quoteClientMs(tick, 0, now) : undefined;
     const legKey = syntheticLeg ? tick.symbol.toUpperCase() : null;
-    const previous = legKey ? this.legPrints?.get(legKey) : this.latestPrint;
+    const previous = legKey ? this.legPrints?.get(legKey)?.time : this.latestPrint;
     const late = observed !== undefined && previous !== undefined && observed < previous;
     const stale =
       observed !== undefined &&
@@ -4233,8 +4261,9 @@ export class ChartAnalysisPageComponent {
         // The two clocks advance independently. Only this leg's previous
         // print can rule it out, and the join belongs to the later instant.
         const prints = (this.legPrints ??= new Map());
-        prints.set(legKey, observed);
-        observed = Math.max(...prints.values());
+        prints.set(legKey, { time: observed, tick: true });
+        for (const print of prints.values())
+          if (print.tick) observed = Math.max(observed, print.time);
       }
       const price = this.syntheticTicks.price(tick.symbol, leg);
       if (price === null) return;

@@ -7,6 +7,17 @@ import type { TvResolution } from './resolution';
  * bar only the opening instant is known. */
 export type LegCoverage = readonly [number, number];
 
+export interface RecoveredLegs {
+  coverage: LegCoverage;
+  prices: readonly [number, number];
+}
+
+export interface JoinedPrint {
+  price: number;
+  at: number;
+  corrected: boolean;
+}
+
 function sessionThrough(bar: SessionBar): number {
   return bar.forming ? bar.time : (bar.closeTime ?? bar.time + 1);
 }
@@ -21,7 +32,7 @@ export async function syntheticSessionTail(
   since: number,
   signal: AbortSignal,
   current: () => boolean,
-): Promise<{ bars: SessionBar[]; coverage: LegCoverage } | null> {
+): Promise<({ bars: SessionBar[] } & RecoveredLegs) | null> {
   const read = (leg: string) => feed.sessionTail(leg, resolution, since, signal, current);
   const [a, b] = await Promise.all([read(spec.a), read(spec.b)]);
   // Both reads must reach the held bar. Otherwise a missing predecessor
@@ -34,6 +45,7 @@ export async function syntheticSessionTail(
   return {
     bars: bars.map((bar) => ({ ...bar, forming: forming && bar === newest })),
     coverage: [sessionThrough(a[a.length - 1]), sessionThrough(b[b.length - 1])],
+    prices: [a[a.length - 1].close, b[b.length - 1].close],
   };
 }
 
@@ -64,7 +76,7 @@ export async function syntheticMinuteTail(
   stored: number,
   signal: AbortSignal,
   current: () => boolean,
-): Promise<{ folded: Bar[]; coverage: LegCoverage; open: number[] } | null> {
+): Promise<({ folded: Bar[]; open: number[] } & RecoveredLegs) | null> {
   const join = { current, now: Date.now() };
   const read = (symbol: string) => feed.minuteBarsSince(symbol, stored + 1, signal, join);
   const [a, b] = await Promise.all([read(spec.a), read(spec.b)]);
@@ -89,5 +101,26 @@ export async function syntheticMinuteTail(
     return null;
   const folded = syntheticBars(spec, left.bars, right.bars).bars.filter((bar) => bar.time > stored);
   if (!folded.length) return null;
-  return { folded, coverage: [left.through, right.through], open };
+  return {
+    folded,
+    coverage: [left.through, right.through],
+    prices: [left.bars[left.bars.length - 1].close, right.bars[right.bars.length - 1].close],
+    open,
+  };
+}
+
+/** A tick delivered during the read may have used an old price for the
+ * other leg. Correct the provisional close and its wick together, using
+ * the recovered bounds. The merge functions own these new arrays. */
+export function rejoinClose(merged: Bar[], recovered: Bar[], live: JoinedPrint): void {
+  const last = merged.at(-1);
+  if (!last || last.close === live.price) return;
+  const fresh = recovered.at(-1);
+  const base = live.corrected && fresh?.time === last.time ? fresh : last;
+  merged[merged.length - 1] = {
+    ...last,
+    high: Math.max(base.high, live.price),
+    low: Math.min(base.low, live.price),
+    close: live.price,
+  };
 }

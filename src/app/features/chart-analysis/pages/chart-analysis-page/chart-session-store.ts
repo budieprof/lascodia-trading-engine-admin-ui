@@ -6,6 +6,9 @@ import {
   syntheticGrid,
   syntheticMinuteTail,
   syntheticSessionTail,
+  rejoinClose,
+  type RecoveredLegs,
+  type JoinedPrint,
   type LegCoverage,
 } from '../../datafeed/synthetic-recovery';
 import {
@@ -17,7 +20,12 @@ import {
   type BarGrid,
 } from '../../datafeed/aggregate';
 import { isSessionResolution, type TvResolution } from '../../datafeed/resolution';
-import { SessionRollover, applySessionTick, mergeSessionTail } from '../../datafeed/session-bars';
+import {
+  SessionRollover,
+  applySessionTick,
+  isCurrentPeriod,
+  mergeSessionTail,
+} from '../../datafeed/session-bars';
 import {
   TradingCalendar,
   nextSessionPeriod,
@@ -48,7 +56,10 @@ export interface ChartSessionFeed extends Pick<ChartHistoryPagerDeps['feed'], 'g
 
 /** The page's members the store calls back into (accessors, so it can be built before the page's fields). */
 export interface ChartSessionStoreDeps {
-  recovery?: CandleRecovery & { feedNow?: () => number };
+  recovery?: CandleRecovery & {
+    feedNow?: () => number;
+    reconcileLegs?: (legs: RecoveredLegs, staleBefore?: number) => JoinedPrint | null;
+  };
   feed: ChartSessionFeed;
   host: ChartHistoryPagerDeps['host'];
   replay: ChartHistoryPagerDeps['replay'];
@@ -330,7 +341,8 @@ export class ChartSessionStore {
         !this.acceptCoverage(result.coverage)
       )
         return;
-      const tick = this.lastTickAt;
+      const live = this.deps.recovery?.reconcileLegs?.(result);
+      const tick = live?.at ?? this.lastTickAt;
       const bucket =
         tick === null
           ? null
@@ -342,6 +354,7 @@ export class ChartSessionStore {
         result.folded,
         Math.max(...result.coverage),
         result.open,
+        live,
       );
       return;
     }
@@ -383,16 +396,21 @@ export class ChartSessionStore {
     folded: Bar[],
     through: number,
     open: number[],
+    live?: JoinedPrint | null,
   ): void {
     if (through < this.minuteThrough) return;
     this.minuteThrough = through;
     // A tick arriving during the poll can still move the open bucket.
     // Closed buckets (including M1 itself) belong to the recovered rows.
-    const tick = this.lastTickAt;
+    const tick = live === undefined ? this.lastTickAt : (live?.at ?? null);
     const newer =
       tick !== null &&
       (tick >= through || (tick !== tickBefore && bucket !== null && open.includes(bucket)));
     const merged = mergeForming(this.bars(), folded, stored, newer ? bucket : null);
+    if (live && live.at >= through && bucket === merged.at(-1)?.time && bucket > stored) {
+      rejoinClose(merged, folded, live);
+      this.lastTickAt = live.at;
+    }
     // A successor or the minute ending at the bucket boundary confirms a
     // fold. Stop before a held, tick-only bar absent from the M1 response.
     // The next read must cover that bar and the entire open bucket again.
@@ -431,15 +449,18 @@ export class ChartSessionStore {
     // Session tails are folded from closed minutes. After a gap a print
     // older than a full feed minute no longer has priority. Remember the
     // counter so a push delivered during the read still wins.
-    const now = catchUp ? this.deps.recovery?.feedNow?.() : undefined;
+    // On a synthetic even a routine poll reconciles individual live
+    // prices. A print cannot keep winning for the whole session.
+    const spec = signal && parseSynthetic(symbol);
+    const now = catchUp || spec ? this.deps.recovery?.feedNow?.() : undefined;
     const staleTicks =
       now !== undefined && this.lastTickAt !== null && this.lastTickAt < now - 60_000
         ? this.ticksApplied
         : null;
     const cancellation: [AbortSignal, () => boolean] | [] = signal ? [signal, current] : [];
     const since = held[held.length - 1].time;
-    const spec = signal && parseSynthetic(symbol);
     let tail: SessionBar[] | null;
+    let live: JoinedPrint | null | undefined;
     if (signal && spec) {
       const result = await syntheticSessionTail(
         this.deps.feed,
@@ -451,6 +472,10 @@ export class ChartSessionStore {
       );
       if (!result || !current() || !onScreen() || !this.acceptCoverage(result.coverage)) return;
       tail = result.bars;
+      live = this.deps.recovery?.reconcileLegs?.(
+        result,
+        now === undefined ? undefined : now - 60_000,
+      );
     } else {
       tail = await this.deps.feed.sessionTail(symbol, resolution, since, ...cancellation);
     }
@@ -458,7 +483,12 @@ export class ChartSessionStore {
     if (!current() || !tail || !onScreen()) return;
     const ticked = this.ticksApplied !== this.tailMergedAt && this.ticksApplied !== staleTicks;
     this.tailMergedAt = this.ticksApplied;
-    this.bars.set(mergeSessionTail(this.bars(), tail, ticked));
+    const merged = mergeSessionTail(this.bars(), tail, live === undefined ? ticked : false);
+    if (live && tail.at(-1)?.forming && isCurrentPeriod(merged.at(-1), live.at)) {
+      rejoinClose(merged, tail, live);
+      this.lastTickAt = live.at;
+    }
+    this.bars.set(merged);
   }
 
   /**

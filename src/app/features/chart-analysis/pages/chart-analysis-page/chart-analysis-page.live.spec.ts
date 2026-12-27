@@ -283,6 +283,136 @@ describe('C39 push delivery', () => {
     return { p, now, session, selected, reader, feed, accept, leg };
   }
 
+  function recoveredSpread(resolution: string) {
+    const { p } = scopedSpread();
+    const symbol = p.symbol();
+    const H = 3600000,
+      M = 60000;
+    const start = Date.UTC(2026, 8, 18, 10);
+    const now = start + 10 * M + 500;
+    const clock = { time: now };
+    const minute = (time: number, value: number) => ({
+      time,
+      open: value,
+      close: value,
+      high: value,
+      low: value,
+      volume: 1,
+    });
+    const period = (time: number, value: number, forming = false) => ({
+      ...minute(time, value),
+      closeTime: time + 2 * H,
+      forming,
+    });
+    const read = (leg: string) => (leg === 'EURUSD' ? 10 : 4);
+    const sync = vi.fn((...args: unknown[]) => p.reconcileLegs(...args));
+    const store = new ChartSessionStore({
+      feed: {
+        invalidate: vi.fn(),
+        getBars: vi.fn(),
+        sessionOf: () => null,
+        gridOf: () => EPOCH_GRID,
+        minuteBarsSince: async (leg) => [
+          minute(start, read(leg)),
+          minute(start + 9 * M, read(leg)),
+        ],
+        sessionTail: async (leg) => [
+          period(start - 2 * H, leg === 'EURUSD' ? 3 : 2),
+          period(start, read(leg), true),
+        ],
+      },
+      recovery: {
+        scope: () => symbol,
+        live: () => true,
+        failed: vi.fn(),
+        feedNow: () => clock.time,
+        reconcileLegs: sync,
+      },
+      replay: () => ({ shift: vi.fn() }),
+      host: () => null,
+      loadEvents: vi.fn(),
+      extendCompareBars: vi.fn(),
+    });
+    store.symbol.set(symbol);
+    store.resolution.set(resolution);
+    store.resumeHeld(symbol, resolution, [period(start - 2 * H, 1)], null);
+    p.session = store;
+    p.serverClock = { now: () => clock.time, skewMs: () => 0 };
+    const push = (symbol: string, bid: number, ago: number) =>
+      p.applyTick({ symbol, bid, timeUtc: clock.time - ago });
+    return { p, store, now, push, clock };
+  }
+
+  it.each(['60', '120'])(
+    'uses the other leg’s recovered close on the first %s tick',
+    async (resolution) => {
+      const { store, push } = recoveredSpread(resolution);
+      await store.syncFormingBars(true);
+      expect(store.bars().at(-1)?.close).toBe(6);
+      push('EURUSD', 12, 200);
+      expect(store.bars().at(-1)?.close).toBe(8);
+      push('GBPUSD', 5, 300);
+      expect(store.bars().at(-1)?.close).toBe(7);
+    },
+  );
+
+  it.each(['60', '120'])(
+    'rejoins a push during %s recovery without leaving an old-price wick',
+    async (resolution) => {
+      const { store, push } = recoveredSpread(resolution);
+      const work = store.syncFormingBars(true);
+      push('EURUSD', 12, 100);
+      await work;
+      expect(store.bars().at(-1)).toMatchObject({ open: 6, high: 8, low: 6, close: 8, volume: 0 });
+      push('GBPUSD', 5, 300);
+      expect(store.bars().at(-1)?.close).toBe(7);
+    },
+  );
+
+  it('keeps a closed minute from mutating the other side of a subsequent live join', async () => {
+    const { store, push } = recoveredSpread('60');
+    await store.syncFormingBars(true);
+    push('GBPUSD', 2, 501);
+    push('EURUSD', 12, 100);
+    expect(store.bars().at(-1)?.close).toBe(8);
+    push('GBPUSD', 5, 500);
+    expect(store.bars().at(-1)?.close).toBe(7);
+  });
+
+  it('keeps a genuine session high when neither tick price needed correction', async () => {
+    const { store, push } = recoveredSpread('120');
+    await store.syncFormingBars(true);
+    push('EURUSD', 15, 300);
+    push('EURUSD', 12, 200);
+    await store.syncFormingBars();
+    expect(store.bars().at(-1)).toMatchObject({ open: 6, high: 11, low: 6, close: 8 });
+  });
+
+  it('retires a pre-minute leg on a regular session poll without accepting an older replayed push', async () => {
+    const { store, push, clock } = recoveredSpread('120');
+    await store.syncFormingBars(true);
+    push('GBPUSD', 3, 100);
+    expect(store.bars().at(-1)?.close).toBe(7);
+    clock.time += 65_000;
+    await store.syncFormingBars();
+    expect(store.bars().at(-1)?.close).toBe(6);
+    push('GBPUSD', 1, 65101);
+    push('EURUSD', 12, 200);
+    expect(store.bars().at(-1)?.close).toBe(8);
+  });
+
+  it('keeps both real UTC clocks on either side of a recovery', async () => {
+    const { store, push, now, p } = recoveredSpread('60');
+    push('EURUSD', 12, 100);
+    push('GBPUSD', 5, 300);
+    await store.syncFormingBars(true);
+    expect(store.bars().at(-1)?.close).toBe(7);
+    push('GBPUSD', 1, 301);
+    push('EURUSD', 13, 90);
+    expect(store.bars().at(-1)?.close).toBe(8);
+    expect(p.feedAge.ageMs(now)).toBe(90);
+  });
+
   it.each(['account', 'organisation'])(
     'waits for both fresh spread legs across a change of %s',
     (kind) => {

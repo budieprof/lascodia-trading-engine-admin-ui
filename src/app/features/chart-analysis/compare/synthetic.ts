@@ -235,6 +235,12 @@ export class SyntheticTicks {
     if (sym === s.a) this.a = price;
     else if (sym === s.b) this.b = price;
     else return null;
-    return this.a === null || this.b === null ? null : combine(s, this.a, this.b);
+    return this.value();
+  }
+
+  value(): number | null {
+    return this.spec === null || this.a === null || this.b === null
+      ? null
+      : combine(this.spec, this.a, this.b);
   }
 }
