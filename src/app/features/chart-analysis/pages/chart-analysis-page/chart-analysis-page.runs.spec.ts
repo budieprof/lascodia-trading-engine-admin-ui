@@ -990,10 +990,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
           recoveringSavedScript(where);
         send(0, 'first');
         TestBed.tick();
-        if (where === 'both') {
-          send(1, 'first');
-          TestBed.tick();
-        }
+        if (where === 'both') expect(requests).toHaveLength(1);
         const before = requests.length;
         focusWithScripts(p);
         runOnChart.mockClear();
@@ -1110,10 +1107,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
         recoveringSavedScript(where);
       send(0, 'first');
       TestBed.tick();
-      if (where === 'both') {
-        send(1, 'first');
-        TestBed.tick();
-      }
+      if (where === 'both') expect(requests).toHaveLength(1);
       focusWithScripts(p);
       const start = requests.length;
       if (stage !== 'no prior save') {
@@ -1146,10 +1140,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
         permissions.set([Permission.AccessViewer]);
         TestBed.tick();
       }
-      if (stage === 'denied' && where === 'both') {
-        expect(requests).toHaveLength(prior + 2);
-        send(prior + 1, 'third');
-      } else expect(requests).toHaveLength(prior + 1);
+      expect(requests).toHaveLength(prior + 1);
       send(prior, 'third');
       TestBed.tick();
       expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
@@ -1402,8 +1393,12 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       ]);
       TestBed.tick();
       expect.soft(requests).toHaveLength(prior + 1);
+      expect(requests.filter((request) => request.observed)).toHaveLength(1);
+      expect(requests[prior].observed).toBe(stage === 'calculation');
       if (stage !== 'calculation') send(prior - 1, 'second');
       TestBed.tick();
+      expect(requests[prior - 1].observed).toBe(false);
+      expect(requests[prior].observed).toBe(true);
       expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['second']);
       send(prior, 'third');
       TestBed.tick();
@@ -2687,7 +2682,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
           recoveringSavedScript(where);
         p.replayLimited = p.replayActive;
         send(0, 'first');
-        if (where === 'both') send(1, 'first');
+        if (where === 'both') expect(requests).toHaveLength(1);
         TestBed.tick();
         const n = requests.length;
         focusWithScripts(p, false);
@@ -2903,6 +2898,83 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     TestBed.tick();
     expect(panels()[0].scripts[0].item.pineSource).toBe('first');
   });
+
+  it.each(['changed inputs', 'failed main', 'current main'])(
+    'never runs a superseded detached answer after the second Return (%s)',
+    (stage) => {
+      const { p, panels, send, requests, runOnChart, trigger } = recoveringSavedScript('shared');
+      send(0, 'first');
+      TestBed.tick();
+      focusWithScripts(p, false);
+      trigger('push');
+      p.returnFromFocus();
+      TestBed.tick();
+      expect(requests).toHaveLength(2);
+      p.linked.pausePanelRuns();
+      p.enterFocus();
+      TestBed.tick();
+      expect(panels()).toEqual([]);
+      send(1, 'earlier');
+      TestBed.tick();
+      expect(p.scriptRuns()[0].item.pineSource).toBe('earlier');
+      const earlier = p.scriptRuns()[0].result;
+      runOnChart.mockClear();
+      const main = new Subject<ChartScriptResult>();
+      runOnChart.mockReturnValueOnce(main);
+      trigger('push');
+      expect(requests).toHaveLength(3);
+      send(2, 'newest');
+      TestBed.tick();
+      expect(main.observed).toBe(true);
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['newest']);
+      p.returnFromFocus();
+      expect(runOnChart).toHaveBeenCalledOnce();
+      TestBed.tick();
+      if (stage === 'changed inputs') {
+        panels.update(([panel]) => [
+          { ...panel, scripts: [{ ...panel.scripts[0], values: { len: 24 } }] },
+        ]);
+      } else if (stage === 'failed main') main.error(new Error('main unavailable'));
+      else {
+        main.next(ok(item('mine:9', 'indicator', 'newest')));
+        main.complete();
+      }
+      TestBed.tick();
+      TestBed.tick();
+      const source = () => panels()[0].scripts[0].item.pineSource;
+      const calls = () => runOnChart.mock.calls.map(([it]) => it.pineSource);
+      expect.soft(calls()).not.toContain('earlier');
+      const layers = () => p.linked.panelLayerMap().get('p') ?? [];
+      expect
+        .soft(layers().some((layer: { result: ChartScriptResult }) => layer.result === earlier))
+        .toBe(false);
+      expect.soft(requests).toHaveLength(3);
+      expect.soft(source()).not.toBe('earlier');
+      if (stage === 'failed main') {
+        expect(p.scriptFailures().get('mine:9')?.message).toContain('main unavailable');
+        expect.soft(source()).toBe('newest');
+        expect.soft(layers()).toEqual([]);
+        panels.update(([panel]) => [
+          { ...panel, scripts: [{ ...panel.scripts[0], values: { len: 24 } }] },
+        ]);
+        TestBed.tick();
+        TestBed.tick();
+        expect.soft(calls()).toEqual(['newest', 'newest']);
+        expect.soft(runOnChart.mock.calls.at(-1)?.at(3)).toEqual({ len: 24 });
+        expect.soft(requests).toHaveLength(3);
+        expect(source()).toBe('newest');
+      }
+      if (stage === 'changed inputs') {
+        expect.soft(main.observed).toBe(true);
+        expect.soft(calls()).toEqual(['newest', 'newest']);
+        expect.soft(source()).toBe('newest');
+        main.next(ok(item('mine:9', 'indicator', 'newest')));
+        main.complete();
+        TestBed.tick();
+        expect(source()).toBe('newest');
+      }
+    },
+  );
 
   it.each(['failure', 'success', 'new save'])(
     'keeps detached retry ownership on one numbered row without scheduling work (%s)',
@@ -3498,17 +3570,17 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       );
       p.replayLimited = p.replayActive;
       send(0, 'first');
-      send(1, 'first');
+      expect(requests).toHaveLength(1);
       TestBed.tick();
       TestBed.runInInjectionContext(() => p.watchLivePine());
       focusWithScripts(p, false);
       trigger('push');
       runOnChart.mockClear();
-      if (stage === 'early') requests[2].error(new Error('offline'));
+      if (stage === 'early') requests[1].error(new Error('offline'));
       p.returnFromFocus();
       TestBed.tick();
-      if (stage === 'empty') requests[2].complete();
-      else if (stage !== 'early') requests[2].error(new Error('offline'));
+      if (stage === 'empty') requests[1].complete();
+      else if (stage !== 'early') requests[1].error(new Error('offline'));
       TestBed.tick();
       if (stage === 'changed inputs')
         panels.update((list) =>
@@ -3522,19 +3594,19 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       vi.advanceTimersByTime(6000);
       TestBed.tick();
       expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['first']);
-      expect(requests).toHaveLength(3);
+      expect(requests).toHaveLength(2);
       const error = () => p.projectPanels()[0].scripts[0].error;
       expect(error()).toContain('Reload');
       if (stage === 'push') trigger('push');
       else p.resumePine();
-      expect(requests).toHaveLength(4);
+      expect(requests).toHaveLength(3);
       if (stage === 'second failure') {
-        requests[3].error(new Error('offline'));
+        requests[2].error(new Error('offline'));
         TestBed.tick();
         expect(error()).toContain('Reload');
         expect(p.pinePauseRows()).toEqual([]);
         p.resumePine();
-        expect(requests).toHaveLength(5);
+        expect(requests).toHaveLength(4);
       }
       send(requests.length - 1, 'latest');
       TestBed.tick();
@@ -4068,12 +4140,14 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       }
       TestBed.tick();
       const separate = stage === 'removed' || stage === 'new inputs';
-      if (separate) expect(requests).toHaveLength(2);
+      expect(requests).toHaveLength(stage === 'push' || stage === 'removed' ? 2 : 1);
+      if (stage === 'new inputs') expect(requests[0].observed).toBe(true);
+      if (stage === 'removed') expect(requests[0].observed).toBe(false);
       const text = stage === 'identical' ? '// mine:9' : 'plot(low)';
       const result = new Subject<ChartScriptResult>();
       if (stage === 'running') runOnChart.mockReturnValueOnce(result);
       send(stage === 'push' ? 1 : 0, text);
-      if (separate) send(1, text);
+      if (stage === 'removed') send(1, text);
       TestBed.tick();
       if (stage === 'running') {
         hidden();
@@ -4081,7 +4155,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
         result.complete();
         TestBed.tick();
       }
-      expect(requests).toHaveLength(stage === 'push' || separate ? 2 : 1);
+      expect(requests).toHaveLength(stage === 'push' || stage === 'removed' ? 2 : 1);
       expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
         stage === 'new inputs' ? [text, text] : [text],
       );
@@ -4185,11 +4259,20 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     if (stage === 'different series') {
       panels.update(([panel]) => [{ ...panel, symbol: 'USDJPY' }]);
       TestBed.tick();
-      expect(requests).toHaveLength(3);
+      expect(requests).toHaveLength(2);
+      expect(requests[1].observed).toBe(true);
     }
     send(stage === 'new grant' ? 2 : 1, newest);
     TestBed.tick();
-    if (stage === 'different series') send(2, newest);
+    if (stage === 'different series') {
+      expect(requests).toHaveLength(2);
+      expect(
+        runOnChart.mock.calls
+          .slice(1)
+          .map((call) => (call as unknown[])[1])
+          .sort(),
+      ).toEqual(['EURUSD', 'USDJPY']);
+    }
     expect(first.observed).toBe(stage === 'identical');
     finish();
     expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(
@@ -4252,9 +4335,10 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     TestBed.tick();
     const separate = ['removed', 'inputs', 'moved'].includes(stage);
     const replaced = ['push', 'retry', 'reconnect'].includes(stage);
-    expect(requests).toHaveLength(separate || replaced ? 2 : 1);
+    expect(requests).toHaveLength(replaced ? 2 : 1);
     const latest = stage === 'push' || stage === 'reconnect' ? 'plot(open)' : source;
-    if (separate || replaced) send(1, latest);
+    if (replaced) send(1, latest);
+    if (separate) expect(visible().item.pineSource).toBe(source);
     first.next(ok(item('mine:9', 'indicator', source)));
     first.complete();
     TestBed.tick();
@@ -4727,9 +4811,9 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     }
     if (!unchanged && stage !== 'main first') {
       if (stage !== 'pane first') expect.soft(runOnChart).not.toHaveBeenCalled();
-      expect(requests).toHaveLength(prior + (distinct ? 2 : 1));
+      expect(requests).toHaveLength(prior + 1);
       if (stage !== 'pane first') send(prior, 'latest');
-      if (distinct) send(prior + 1, 'latest');
+      expect(requests[prior].observed).toBe(false);
     }
     TestBed.tick();
     const source = unchanged ? 'first' : 'latest';
@@ -4923,8 +5007,8 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
           return;
         }
         const separate = ['removed', 'different inputs', 'hidden'].includes(stage);
-        expect(requests).toHaveLength(separate ? 2 : 1);
-        if (separate) send(1, 'second');
+        expect(requests).toHaveLength(1);
+        expect(requests[0].observed).toBe(false);
         expect(live.observed).toBe(true);
         expect(bounded.observed).toBe(false);
         if (!separate) {
@@ -4935,6 +5019,12 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
         live.complete();
         TestBed.tick();
         expect(runOnChart).toHaveBeenCalledTimes(count + (stage === 'different inputs' ? 2 : 1));
+        expect(requests).toHaveLength(1);
+        for (const call of runOnChart.mock.calls.slice(count)) {
+          expect(call[0].pineSource).toBe('second');
+          const options = (call as unknown[])[5] as { toMs?: number | null };
+          expect(options.toMs ?? null).toBeNull();
+        }
         expect(layers()).toHaveLength(1);
         if (!separate) expect(layers()[0].result).toBe(p.scriptRuns()[0].result);
       });
@@ -5452,7 +5542,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
           requests[0].error(new ScriptingApiError('Forbidden', null, null, 403));
         else requests[0].error(new Error('Unavailable'));
         TestBed.tick();
-        expect.soft(p.permissionReads.size).toBe(0);
+        expect.soft(p.savedEntries.activeReads).toBe(0);
         expect(requests[0].observed).toBe(false);
         const message = p.pinePauseRows().join(' ');
         expect
@@ -5486,7 +5576,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
         send(1, 'plot(low)');
         TestBed.tick();
         p.resumePine();
-        expect(p.permissionReads.size).toBe(0);
+        expect(p.savedEntries.activeReads).toBe(0);
         expect(p.pinePauseRows()).toEqual([]);
         expect(requests).toHaveLength(2);
         expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['plot(low)']);
@@ -5616,11 +5706,19 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     'shares one replacement read across independently recovering panes (%s)',
     (stage) => {
       const { p, panels, requests, trigger, send, runOnChart } = recoveringSavedScript('both');
+      expect(requests).toHaveLength(1);
+      const unfinished = new Subject<ChartScriptResult>();
       if (stage.endsWith('finished')) {
-        send(stage === 'main finished' ? 0 : 1, 'previous');
+        const finishedMain = stage === 'main finished';
+        const answer = (it: ChartScriptItem, symbol?: string) =>
+          (symbol === 'EURUSD') === finishedMain ? of(ok(it)) : unfinished;
+        runOnChart.mockImplementationOnce(answer).mockImplementationOnce(answer);
+        send(0, 'previous');
         TestBed.tick();
-        expect(runOnChart).toHaveBeenCalledOnce();
-        expect(p.scriptRuns()[0].item.pineSource === 'previous').toBe(stage === 'main finished');
+        expect(runOnChart).toHaveBeenCalledTimes(2);
+        expect(unfinished.observed).toBe(true);
+        expect(p.scriptRuns()[0].item.pineSource === 'previous').toBe(finishedMain);
+        expect(panels()[0].scripts[0].item.pineSource === 'previous').toBe(!finishedMain);
         runOnChart.mockClear();
       }
       const before = requests.length;
@@ -5640,6 +5738,9 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       }
       send(requests.length - 1, 'newest');
       TestBed.tick();
+      expect(unfinished.observed).toBe(false);
+      unfinished.next(ok(item('mine:9', 'indicator', 'previous')));
+      unfinished.complete();
       for (let i = 0; i < before; ++i) send(i, 'late');
       TestBed.tick();
       expect(runOnChart).toHaveBeenCalledTimes(stage.startsWith('remove') ? 1 : 2);
@@ -6316,6 +6417,19 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       expect(p.notify.error).toHaveBeenCalledTimes(stage === 'refusal' ? 1 : 0);
     },
   );
+
+  it('rejects a detail for the wrong id on both the main and linked charts', () => {
+    const { p, panels, read, requests, runOnChart } = refresh();
+    read();
+    const wrong = { ...item('mine:10', 'indicator', 'other private source'), id: 10 };
+    requests[0].next(wrong);
+    requests[0].complete();
+    expect(p.savedEntries.activeReads).toBe(0);
+    expect(p.savedEntries.get(9).latest).toBeUndefined();
+    expect(p.scriptRuns()[0].item.pineSource).toBe('// mine:9');
+    expect(panels()[0].scripts[0].item.pineSource).toBe('// mine:9');
+    expect(runOnChart).not.toHaveBeenCalled();
+  });
 
   it('retires an older source lookup so it cannot undo a newer saved script on either pane', () => {
     const { p, panels, read, send, requests, runOnChart } = refresh();

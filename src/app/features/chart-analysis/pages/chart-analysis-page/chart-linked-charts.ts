@@ -1,7 +1,7 @@
 import { computed, signal, type DestroyRef, type WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, finalize, map, type Observable, of, Subscription, switchMap, take } from 'rxjs';
-import { refreshedItem, savedIdOfKey } from '../../scripts/script-changes';
+import { refreshedItem, savedIdOfKey, type LatestChartScript } from '../../scripts/script-changes';
 import { nextScriptAttachment } from '../../scripts/script-attachment';
 
 import type { ChartHostComponent } from '../../chart/chart-host.component';
@@ -589,7 +589,12 @@ export class ChartLinkedCharts {
     {
       current,
       attached,
-    }: { current?: MainRun['result']; attached?: (script: PanelScript) => boolean } = {},
+      latest,
+    }: {
+      current?: MainRun['result'];
+      attached?: (script: PanelScript) => boolean;
+      latest?: LatestChartScript;
+    } = {},
   ): void {
     if (!reader || !this.deps.readScope) return;
     this.pauseScripts(
@@ -601,12 +606,14 @@ export class ChartLinkedCharts {
           ? 'Paused · waiting for the saved script.'
           : null,
       current,
+      latest,
     );
   }
 
   private pauseScripts(
     reasonFor: (script: PanelScript) => string | null,
     current?: MainRun['result'],
+    latest?: LatestChartScript,
   ): void {
     const main = this.deps.scriptRuns();
     for (const run of this.panelRuns.values())
@@ -618,7 +625,9 @@ export class ChartLinkedCharts {
         const scripts = panel.scripts.map((script) => {
           const reason = reasonFor(script);
           if (!reason) return script;
-          let item = script.item;
+          // Keep the verified definition even if main's calculation
+          // fails. A later Settings change can run it independently.
+          let item = latest ? (refreshedItem(script.item, latest) ?? script.item) : script.item;
           if (savedIdOfKey(item.key) !== null) {
             for (const run of main)
               if (
@@ -800,8 +809,9 @@ export class ChartLinkedCharts {
         ? of(script.item)
         : (
             replacement ??
-            d.returningSource?.(script) ??
-            d.chartScripts.latest(String(savedId))
+            (d.returningSource
+              ? (d.returningSource(script) ?? EMPTY)
+              : d.chartScripts.latest(String(savedId)))
           ).pipe(
             take(1),
             map((saved) => {

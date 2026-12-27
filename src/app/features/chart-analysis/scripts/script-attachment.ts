@@ -1,4 +1,3 @@
-import type { Observable } from 'rxjs';
 import type { ChartScriptItem, SavedChartScript } from './chart-script.service';
 
 // Session only. Layout ids, pane ids and library keys can all be reused.
@@ -15,6 +14,5 @@ export type SavedSource = Pick<SavedChartScript, 'id' | 'name' | 'source' | 'kin
 export interface PaneConfirmation {
   readonly attachment: number;
   readonly access: object;
-  source?: Observable<SavedSource>;
   retry?: ChartScriptItem;
 }
