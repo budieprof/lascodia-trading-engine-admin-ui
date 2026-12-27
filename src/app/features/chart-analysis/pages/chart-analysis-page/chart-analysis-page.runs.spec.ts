@@ -2697,6 +2697,133 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     }
   });
 
+  for (const switched of [false, true])
+    it.each([
+      'accepted',
+      'rejected',
+      'edit accepted',
+      'edit rejected',
+      'edit then remove',
+      'later first',
+      'earlier first',
+      'later fails',
+      'Undo',
+      'later editor',
+      'different viewer',
+      'indicator',
+      'busy',
+      'second before Return',
+    ])(
+      `handles competing first runs still pending at Focus Return (switched=${switched}, %s)`,
+      (stage) => {
+        vi.useFakeTimers();
+        const { p, requests, runOnChart, values, display, reader } = recoveringSavedScript(
+          'main',
+          false,
+          true,
+        );
+        const initial = item('mine:9', 'strategy', 'original');
+        requests[0].next(initial);
+        requests[0].complete();
+        TestBed.tick();
+        const stored = p.workspaceScripts();
+        focusWithScripts(p, switched);
+        TestBed.runInInjectionContext(() => p.watchScriptSeries());
+        TestBed.tick();
+        const earlier = new Subject<ChartScriptResult>(),
+          later = new Subject<ChartScriptResult>();
+        const chosen = item('mine:10', 'strategy', 'chosen');
+        const next = item('mine:11', 'strategy', 'last');
+        runOnChart.mockReturnValueOnce(earlier);
+        const edit = stage.startsWith('edit');
+        p.editorKey.set(initial.key);
+        if (edit) p.onEditorAdd({ source: 'edited', kind: 'strategy', name: 'draft' });
+        else p.runScript(chosen, { len: 22 });
+        const requested = runOnChart.mock.calls.at(-1)![0];
+        if (stage === 'busy') earlier.error(new ScriptingApiError('busy', '-429', null, 200, 1500));
+        if (stage === 'second before Return') p.runScript(next, { len: 8 });
+        runOnChart.mockClear();
+        p.returnFromFocus();
+        expect(runOnChart).not.toHaveBeenCalled();
+        if (stage !== 'second before Return') expect(p.workspaceScripts()).toEqual(stored);
+        TestBed.tick();
+        TestBed.tick();
+        const competing = ['later first', 'earlier first', 'later fails', 'Undo', 'busy'].includes(
+          stage,
+        );
+        if (competing) {
+          runOnChart.mockReturnValueOnce(later);
+          p.runScript(next, { len: 8 });
+        }
+        if (stage === 'edit then remove') p.removeScriptFromChart(initial.key);
+        if (stage === 'different viewer') reader.set('other');
+        if (stage === 'later editor')
+          p.onEditorAdd({ source: 'last edit', kind: 'strategy', name: 'draft' });
+        if (stage === 'indicator') p.runScript(item('mine:12', 'indicator', 'extra'), {});
+        if (stage === 'earlier first') earlier.next(ok(requested));
+        if (competing) {
+          later.next(stage === 'later fails' ? compileError(next) : ok(next));
+          later.complete();
+        }
+        if (stage === 'Undo') p.undoReplace();
+        earlier.next(
+          stage.includes('rejected') ? compileError(requested) : ok(requested, ' first reply'),
+        );
+        earlier.complete();
+        TestBed.tick();
+        vi.advanceTimersByTime(6000);
+        TestBed.tick();
+        if (stage === 'different viewer') {
+          expect(p.scriptRuns().every((r: ChartScriptRun) => !p.canRestartScript(r))).toBe(true);
+          expect(runOnChart).not.toHaveBeenCalled();
+          return;
+        }
+        const latest =
+          stage === 'later editor'
+            ? 'last edit'
+            : stage === 'second before Return' ||
+                (competing && stage !== 'later fails' && stage !== 'Undo')
+              ? 'last'
+              : stage === 'edit then remove'
+                ? null
+                : switched || stage.includes('rejected') || stage === 'Undo'
+                  ? 'original'
+                  : edit
+                    ? 'edited'
+                    : 'chosen';
+        const rows = p.scriptRuns().filter((r: ChartScriptRun) => r.item.kind === 'strategy');
+        expect(rows.map((r: ChartScriptRun) => r.item.pineSource)).toEqual(latest ? [latest] : []);
+        expect(
+          p
+            .workspaceScripts()
+            .filter((w: { kind: string }) => w.kind === 'strategy')
+            .map((w: { pineSource: string }) => w.pineSource),
+        ).toEqual(latest ? [latest] : []);
+        if (latest)
+          expect(rows[0]).toMatchObject({
+            symbol: 'EURUSD',
+            values: latest === 'last' ? { len: 8 } : latest === 'chosen' ? { len: 22 } : values,
+            ...(['original', 'edited', 'last edit'].includes(latest) ? { display } : {}),
+          });
+        if (stage === 'indicator') expect(keys(p)).toContain('mine:12');
+        if (stage === 'rejected' && !switched) {
+          // PC-05 retains a failed first run on its own chip for correction.
+          expect(p.pendingScripts().get(requested.key)).toMatchObject({
+            item: requested,
+            values: { len: 22 },
+          });
+          expect(p.scriptFailures().get(requested.key)).toMatchObject({
+            kind: 'error',
+            scriptError: true,
+          });
+          p.removeScriptFromChart(requested.key);
+          expect(p.workspaceScripts()).toEqual(stored);
+        }
+        expect(p.pendingScripts().has(requested.key)).toBe(false);
+        expect(p.pinePauseRows()).toEqual([]);
+      },
+    );
+
   it('keeps a withheld result hidden on Return during a verified permission recovery', () => {
     const { p, send, runOnChart } = recoveringSavedScript('main');
     const withheld = p.scriptRuns()[0];

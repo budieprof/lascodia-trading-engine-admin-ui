@@ -85,6 +85,7 @@ export interface ScriptUpdate {
 /** A script run in flight: a newer run, or removing the script, aborts its request (or the busy retry it waits for). */
 export interface RunInFlight extends SeriesId {
   ticket: number;
+  addingStrategy?: boolean;
   sub: { unsubscribe(): void };
   done?: (r: RunOutcome) => void;
 }
@@ -558,6 +559,8 @@ export class ChartScriptEngine {
                 done?.({ error: result.error });
                 return;
               }
+              if (this.host.readability && explicit && !replace && result.kind === 'strategy')
+                this.retireEarlierChoices(ticket, reader);
               this.landRun(
                 item,
                 result,
@@ -616,6 +619,12 @@ export class ChartScriptEngine {
         symbol,
         resolution,
         ticket,
+        addingStrategy:
+          this.host.readability &&
+          explicit &&
+          !replace &&
+          !update?.replaces &&
+          item.kind === 'strategy',
         sub: {
           unsubscribe: () => {
             clearTimeout(retryTimer);
@@ -1097,6 +1106,20 @@ export class ChartScriptEngine {
       next.delete(key);
       return next;
     });
+  }
+
+  // Two explicit additions may race for the single strategy slot, even
+  // across Focus Return. Only a successful choice retires an earlier
+  // first run. Scheduler tickets increase across all keys on this chart.
+  private retireEarlierChoices(ticket: number, reader: string | null | undefined): void {
+    for (const [key, request] of this.runsInFlight) {
+      if (!request.addingStrategy || request.ticket >= ticket) continue;
+      const pending = this.pendingScripts().get(key);
+      if (!pending || pending.reader !== reader) continue;
+      this.runScheduler.cancel(key);
+      this.abortRun(key, SUPERSEDED);
+      this.dropPending(key);
+    }
   }
 
   // Two submissions for a saved target can have different editor keys.
