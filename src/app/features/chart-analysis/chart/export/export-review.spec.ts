@@ -1,4 +1,6 @@
 import { signal } from '@angular/core';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LIVE_CUT, cutAt } from '../../replay/cut/information-cut';
 import { ExportReview, type ExportScope } from './export-review';
@@ -90,6 +92,58 @@ afterEach(() => {
 });
 
 describe('C39/C40 · a write needs a current review', () => {
+  it('keeps the six export choices focusable during a paint and guards their native clicks', () => {
+    const source = readFileSync(
+      resolve(
+        process.cwd(),
+        'src/app/features/chart-analysis/chart/export/export-preview.component.ts',
+      ),
+      'utf8',
+    );
+    const fieldset = source.match(/<fieldset[\s\S]*?<\/fieldset>/)![0];
+    expect(fieldset).not.toContain('[disabled]="review().pending()"');
+    expect(fieldset).toContain('[attr.aria-disabled]="review().pending()"');
+    const inputs = fieldset.match(/<input[\s\S]*?\/>/g) ?? [];
+    expect(inputs).toHaveLength(6);
+    for (const input of inputs) {
+      const key = input.match(/\[checked\]="opts\.(\w+)"/)![1];
+      expect(input).toContain(`(click)="review().change(doc, '${key}', $event)"`);
+      if (key === 'notes')
+        expect(input).toContain('[disabled]="!opts.accounts || !opts.sizes || !opts.money"');
+      else expect(input).not.toContain('[disabled]');
+    }
+  });
+
+  it('cancels a pending checkbox activation without losing focus, then accepts it after the same fills repaint', () => {
+    const { review, read, scope, click, write } = setup();
+    review.start('csv');
+    const shown = review.preview()!;
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    document.body.append(input);
+    try {
+      input.addEventListener('click', (event) => review.change(shown, 'fills', event));
+      input.focus();
+      for (let poll = 0; poll < 3; poll++) {
+        read.set({ ...scope, fills: [], paintPending: true });
+        const activation = new MouseEvent('click', { bubbles: true, cancelable: true });
+        expect(input.dispatchEvent(activation)).toBe(false);
+        expect(activation.defaultPrevented).toBe(true);
+        expect(input.checked).toBe(false);
+        expect(document.activeElement).toBe(input);
+        expect(review.preview()).toBe(shown);
+        read.set({ ...scope, fills: scope.fills.map((fill) => ({ ...fill })) });
+      }
+      input.click();
+      expect(input.checked).toBe(true);
+      expect(review.preview()?.options.fills).toBe(true);
+      expect(document.activeElement).toBe(input);
+      expect(click).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      input.remove();
+    }
+  });
   it.each(['csv', 'copy', 'png'] as const)(
     'blocks %s writes while paint is pending, even with no previous fills',
     async (target) => {
