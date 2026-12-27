@@ -896,6 +896,84 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     expect(p.warmSessions.get(m.key).seq).toBe(stage === 'gap' ? 7 : 5);
   });
 
+  it.each([
+    'push',
+    'gap',
+    'reset',
+    'refresh',
+    'permission',
+    'late frame',
+    'late reset',
+    'late failure',
+    'join gap',
+    'join refused',
+    'same reader',
+    'flag off',
+  ])('checks the warm Pine reader before the page can cancel the session (%s)', async (stage) => {
+    const m = item('rolling', 'indicator', 'plot(close)');
+    const { p, frame, runOnChart, result } = incremental(m);
+    const reader = signal<string | null>('person@org');
+    p.readability = p.diagnostics = stage !== 'flag off';
+    if (p.readability) p.runReader = reader;
+    p.replayActive.set(false);
+    p.scriptRuns.set([{ ...p.scriptRuns()[0], until: undefined, reader: reader() }]);
+    const join = stage.startsWith('join');
+    p.scriptHub.subscribe = async () => (stage === 'join refused' ? null : { seq: join ? 7 : 3 });
+    const unsubscribe = vi.spyOn(p.scriptHub, 'unsubscribe');
+    const end = vi.spyOn(p.scriptingApi, 'endSession');
+    const refresh = vi.spyOn(p.runScheduler, 'request');
+    const read = new Subject();
+    p.scriptingApi.sessionFrame = vi.fn(() => read);
+    p.engine.attachWarm(m.key, {
+      ...result,
+      session: {
+        id: 'original',
+        warm: true,
+        seq: 3,
+        barIndex: 9,
+        lastBarForming: false,
+        delta: false,
+        fromBar: 0,
+      },
+    });
+    if (!join) await Promise.resolve();
+    const late = stage.startsWith('late');
+    if (late) {
+      p.resyncWarm(m.key);
+      expect(read.observed).toBe(true);
+    }
+    if (stage !== 'same reader') reader.set(stage === 'permission' ? null : 'person@other');
+    const update = {
+      ...frame(10, 1, 7),
+      sessionId: 'original',
+      seq: stage === 'gap' ? 7 : 4,
+      fromBar: 10,
+      lastBarForming: true,
+      reset: stage.endsWith('reset'),
+    };
+    if (join) await Promise.resolve();
+    else if (stage === 'late failure') read.error(new Error('ended'));
+    else if (late) read.next(update);
+    else if (stage === 'refresh') p.resyncWarm(m.key);
+    else p.onScriptFrame(update);
+    read.complete();
+    const accepted = stage === 'same reader' || stage === 'flag off';
+    expect.soft(p.scriptingApi.sessionFrame).toHaveBeenCalledTimes(Number(late));
+    expect.soft(refresh).not.toHaveBeenCalled();
+    expect.soft(runOnChart).not.toHaveBeenCalled();
+    expect.soft(end).not.toHaveBeenCalled();
+    expect.soft(unsubscribe).not.toHaveBeenCalled();
+    expect(p.resyncing.size).toBe(0);
+    const current = p.scriptRuns()[0];
+    if (accepted) {
+      expect(current.result.run.outputs.plots[0].values.at(-1)).toBe(7);
+      expect(p.warmSessions.get(m.key).seq).toBe(4);
+    } else {
+      expect(current.result).toBe(result);
+      expect(p.scriptRepaints().size).toBe(0);
+    }
+  });
+
   it.each(['open', 'step', 'step refusal', 'next trade', 'hidden', 'flag off'])(
     'releases the live script on exit without a late replay fallback (%s)',
     async (stage) => {

@@ -742,7 +742,7 @@ export class ChartScriptEngine {
     if (!now) return;
     const id = now.sessionId;
     void this.host.scriptHub.subscribe(id).then((sub) => {
-      if (this.warmSessions.get(key)?.sessionId !== id) return;
+      if (this.warmSessions.get(key)?.sessionId !== id || !this.canFollowWarm(key)) return;
       if (!sub) {
         this.releaseWarm(key);
         return;
@@ -782,9 +782,20 @@ export class ChartScriptEngine {
     });
   }
 
+  /** A hub event or frame response can beat the effect that detaches
+   * the old reader's sessions. Even a reset would schedule new work. */
+  private canFollowWarm(key: string): boolean {
+    if (!this.host.readability || !this.host.runReader) return true;
+    const reader = this.host.runReader();
+    return (
+      !!reader && this.host.scriptRuns().some((r) => r.item.key === key && r.reader === reader)
+    );
+  }
+
   /** A pushed frame: folded into its script's run, a resync after a gap, or a full re-run when its session ended. */
   onScriptFrame(frame: ScriptSessionFrame): void {
     const d = this.warmSessions.decide(frame);
+    if (d.kind === 'ignore' || !this.canFollowWarm(d.key)) return;
     switch (d.kind) {
       case 'apply':
         if (!this.applyWarmFrame(d.key, frame)) this.resyncWarm(d.key);
@@ -819,7 +830,7 @@ export class ChartScriptEngine {
    */
   resyncWarm(key: string): void {
     const s = this.warmSessions.get(key);
-    if (!s || this.resyncing.has(key)) return;
+    if (!s || this.resyncing.has(key) || !this.canFollowWarm(key)) return;
     const sessionId = s.sessionId;
     const read = this.host.scriptingApi
       .sessionFrame(sessionId, s.seq)
@@ -827,7 +838,7 @@ export class ChartScriptEngine {
       .subscribe({
         next: (frame) => {
           const current = this.warmSessions.get(key);
-          if (current?.sessionId !== sessionId) return;
+          if (current?.sessionId !== sessionId || !this.canFollowWarm(key)) return;
           if (this.host.readability && frame.sessionId !== sessionId) return;
           if (frame.reset) {
             this.endWarm(key);
@@ -843,7 +854,8 @@ export class ChartScriptEngine {
           if (!this.applyWarmFrame(key, frame)) this.endWarm(key);
         },
         error: (err: unknown) => {
-          if (this.warmSessions.get(key)?.sessionId !== sessionId) return;
+          if (this.warmSessions.get(key)?.sessionId !== sessionId || !this.canFollowWarm(key))
+            return;
           // Busy (C5): asked again at the next minute; anything else (-14: it ended) runs the script again.
           if (!isBusy(err)) this.endWarm(key);
         },
