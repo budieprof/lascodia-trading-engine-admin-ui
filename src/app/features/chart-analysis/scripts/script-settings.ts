@@ -76,7 +76,9 @@ export class ScriptSettings<R extends SettingsRun> {
     const { reader, allowed } = this.state();
     return (
       ownsPanelScript(run, reader) &&
-      (run.item.strategyId != null ? allowed : !run.item.key.startsWith('mine:') || this.allowed())
+      (run.item.strategyId != null
+        ? allowed
+        : (!run.item.key.startsWith('mine:') && !run.item.editorSavedId) || this.allowed())
     );
   }
   private readonly owned = computed(() => this.runs().filter((r) => this.canUse(r)));

@@ -4822,7 +4822,7 @@ export class ChartAnalysisPageComponent {
     if (!this.readability || !this.scriptAccess?.()) return null;
     if (item.strategyId != null)
       return this.chartScripts.strategyReadAllowed() ? null : 'Paused · needs strategies.read';
-    if (item.key.startsWith('mine:') && !this.scriptAccess()?.allowed)
+    if ((item.key.startsWith('mine:') || item.editorSavedId) && !this.scriptAccess()?.allowed)
       return 'Paused · needs access.viewer';
     return null;
   }
@@ -5791,6 +5791,8 @@ export class ChartAnalysisPageComponent {
     const values = this.scriptValues(target?.key);
     const key = editorRunKey(target, submit.source, this.chartScripts.savedScripts());
     const item = this.chartScripts.itemForSource(submit.source, submit.kind, submit.name, key);
+    if (this.readability && key.startsWith('editor:') && submit.editorSavedId)
+      item.editorSavedId = submit.editorSavedId;
     this.editorCleared.set(false); // it shows a chart script again
     this.runScript(item, values, false, undefined, undefined, { replaces: target?.key ?? null });
   }
@@ -5908,7 +5910,22 @@ export class ChartAnalysisPageComponent {
     );
   }
 
-  onEditorSaved(): void {
+  onEditorSaved(id?: string): void {
+    // Saving a chart copy updates its editing target only. The chart
+    // keeps the source the operator last submitted with Update on chart.
+    const key = this.readability && id ? this.editorTarget()?.key : undefined;
+    if (key?.startsWith('editor:') && id) {
+      this.scriptRuns.update((rows) =>
+        rows.map((row) =>
+          row.item.key === key ? { ...row, item: { ...row.item, editorSavedId: id } } : row,
+        ),
+      );
+      const pending = this.pendingScripts().get(key);
+      if (pending)
+        this.pendingScripts.update((rows) =>
+          new Map(rows).set(key, { ...pending, item: { ...pending.item, editorSavedId: id } }),
+        );
+    }
     // Refresh "My scripts" in the dialog.
     const access = this.readability ? this.scriptAccess() : undefined;
     this.chartScripts

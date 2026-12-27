@@ -268,6 +268,22 @@ describe('chart page — "Update on chart" runs first, swaps on success (PC-06)'
 });
 
 describe('chart page — every editor script is its own (PC-07)', () => {
+  it('keeps the id assigned by Save while an earlier run is on its way', () => {
+    const it = item('editor:one');
+    const { p, answers } = page([onChart(it)]);
+    p.readability = true;
+    p.scriptAccess = () => ({ allowed: true, reader: 'first@org' });
+    p.chartScripts.listItems = () => of({ mine: [], strategies: [], examples: [] });
+    p.scriptCatalog = signal(null);
+    p.editorKey.set(it.key);
+    const reply = new Subject<ChartScriptResult>();
+    answers.set(it.key, [() => reply]);
+    p.runScript(it, {}, true);
+    p.onEditorSaved('44');
+    expect(p.editorTarget().editorSavedId).toBe('44');
+    reply.next(ok(it));
+    expect(p.editorTarget().editorSavedId).toBe('44');
+  });
   it('an edit of another script no longer replaces the editor script already on the chart', () => {
     // A was added from the editor earlier; now the editor shows saved script B, edited.
     const { p } = page([onChart(item('editor:a')), onChart(item('mine:7'))]);

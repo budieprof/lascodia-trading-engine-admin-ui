@@ -104,6 +104,7 @@ describe('ScriptEditorPanelComponent', () => {
     cmp.initialName = signal(initialName);
     cmp.externalSource = signal(externalSource);
     cmp.scriptKey = signal(null);
+    cmp.editorSavedId = signal(null);
     cmp.barJumps = signal(jumps.barJumps ?? false);
     cmp.chartResult = signal(jumps.chartResult ?? null);
     cmp.replayHeadMs = signal(jumps.replayHeadMs ?? null);
@@ -335,12 +336,85 @@ describe('ScriptEditorPanelComponent', () => {
   it('keeps a dirty binding when Update on chart echoes the edited source under a fresh key', () => {
     const { cmp } = mounted();
     cmp.onEdit('plot(low)');
+    const add = vi.fn();
+    cmp.add.subscribe(add);
+    cmp.addToChart();
+    expect(add.mock.calls[0][0].editorSavedId).toBe(SAVED.id);
+    cmp.editorSavedId.set(add.mock.calls[0][0].editorSavedId);
     cmp.scriptKey.set('editor:copy');
     cmp.initialSource.set(cmp.source());
     fixture.detectChanges();
     expect(cmp.bound()?.id).toBe(SAVED.id);
     expect(cmp.dirty()).toBe(true);
   });
+
+  it.each(['add', 'tester', 'reload', 'late list', 'equal text'])(
+    'keeps the explicit saved id through %s',
+    async (stage) => {
+      const { cmp, second, select } = mounted(true);
+      scripts['saveScript'].mockImplementation((req: { source: string }) =>
+        of({ ...SAVED, source: req.source, revision: 'next' }),
+      );
+      if (stage === 'late list') {
+        scripts['savedScripts'].set([]);
+        select(second);
+        expect(cmp.bound()).toBeNull();
+        cmp.onEdit('plot(high)');
+        fixture.detectChanges();
+        scripts['savedScripts'].set([SAVED, second]);
+        fixture.detectChanges();
+        expect(cmp.source()).toBe('plot(high)');
+        expect(cmp.dirty()).toBe(true);
+        await cmp.save();
+        expect(scripts['saveScript'].mock.calls[0][0].target).toMatchObject({
+          id: second.id,
+          revision: 'r8',
+        });
+        return;
+      }
+      if (stage === 'equal text') {
+        cmp.onEdit('plot(high)');
+        cmp.scriptKey.set('editor:other');
+        cmp.initialSource.set('plot(high)');
+        fixture.detectChanges();
+        expect(cmp.bound()).toBeNull();
+        return;
+      }
+      cmp.onEdit('plot(high)');
+      if (stage === 'add') await cmp.save();
+      const add = vi.fn();
+      cmp.add.subscribe(add);
+      cmp.addToChart();
+      const submit = add.mock.calls[0][0];
+      cmp.scriptKey.set('editor:a');
+      cmp.initialSource.set(submit.source);
+      cmp.editorSavedId.set(submit.editorSavedId);
+      fixture.detectChanges();
+      if (stage !== 'add') await cmp.save();
+      expect(cmp.bound()?.id).toBe(SAVED.id);
+      scripts['savedScripts'].set([second, cmp.bound()]);
+      let active = cmp;
+      if (stage !== 'add') {
+        fixture.destroy();
+        TestBed.resetTestingModule();
+        active = render(null).cmp;
+        active.scriptKey.set('editor:a');
+        active.initialSource.set(submit.source);
+        active.editorSavedId.set(
+          stage === 'reload'
+            ? JSON.parse(JSON.stringify(submit)).editorSavedId
+            : submit.editorSavedId,
+        );
+        fixture.detectChanges();
+      }
+      active.onEdit('plot(open)');
+      await active.save();
+      const calls = scripts['saveScript'].mock.calls;
+      expect(calls).toHaveLength(2);
+      expect(calls.map(([v]: any) => v.target?.id)).toEqual([SAVED.id, SAVED.id]);
+      expect(calls[1][0].target.revision).toBe('next');
+    },
+  );
 
   it('does not publish the previous text as the next strategy draft while its source loads', () => {
     const { cmp } = mounted();

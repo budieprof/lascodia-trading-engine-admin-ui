@@ -49,6 +49,7 @@ plot(ta.ema(close, len), "EMA", color = color.orange)
 
 /** What "Add to chart" hands the page. */
 export interface ScriptEditorSubmit {
+  editorSavedId?: string;
   source: string;
   kind: 'indicator' | 'strategy';
   name: string;
@@ -538,6 +539,8 @@ export class ScriptEditorPanelComponent {
    * panel finds the saved script whose source it was given.
    */
   readonly scriptKey = input<string | null>(null);
+  readonly editorSavedId = input<string | null>(null);
+  private readonly waitingId = signal<string | null>(null);
   /** The chart's symbol / resolution — refine compile warnings. */
   readonly symbol = input<string | null>(null);
   readonly resolution = input<string | null>(null);
@@ -643,6 +646,23 @@ export class ScriptEditorPanelComponent {
       untracked(() => this.load(src, name, key));
     });
     let appliedSeq = -1;
+    // A layout can open the editor before My scripts has loaded. Attach
+    // the revision when it arrives, preserving any typing done meanwhile.
+    if (this.access)
+      effect(() => {
+        const id = this.waitingId();
+        if (!id) return;
+        const saved = this.scripts.savedScripts().find((s) => s.id === id);
+        if (!saved) return;
+        untracked(() => {
+          if (!this.ownsBuffer() || this.bound() || id !== this.waitingId()) return;
+          const renamed = this.name() !== this.loaded().name;
+          this.bound.set(saved);
+          this.waitingId.set(null);
+          if (!renamed) this.name.set(saved.name);
+          this.loaded.set({ source: saved.source, name: saved.name });
+        });
+      });
     effect(() => {
       const ext = this.externalSource();
       if (!ext || ext.seq === appliedSeq) return;
@@ -696,11 +716,15 @@ export class ScriptEditorPanelComponent {
    */
   private load(src: string | null, name: string | null, key: string | null): void {
     if (!this.ownsBuffer()) return;
-    // Source equality cannot identify a script. Update on chart does
-    // give the edited buffer a new editor key when its run lands.
+    // A chart copy and its saved record have different identifiers.
+    const requested = key?.startsWith('mine:')
+      ? key.slice(5)
+      : this.access && key?.startsWith('editor:')
+        ? this.editorSavedId()
+        : null;
+    const id = requested && /^[1-9]\d*$/.test(requested) ? requested : null;
     const sameTarget = this.loadedKey === key;
-    const editedCopy =
-      key?.startsWith('editor:') && !this.loadedKey?.startsWith('editor:') && this.dirty();
+    const editedCopy = key?.startsWith('editor:') && id !== null && id === this.bound()?.id;
     this.loadedKey = key;
     if (
       this.loadedOnce &&
@@ -719,8 +743,9 @@ export class ScriptEditorPanelComponent {
     }
     this.loadedOnce = true;
     if (src !== null) this.source.set(src);
-    const b = src === null ? null : this.findBinding(src, name, key);
+    const b = src === null ? null : this.findBinding(src, name, key, id);
     this.bound.set(b);
+    this.waitingId.set(this.access && !b && src !== null ? id : null);
     this.origin.set(null);
     this.historyOpen.set(false);
     this.versions.set(null);
@@ -736,9 +761,9 @@ export class ScriptEditorPanelComponent {
     src: string,
     name: string | null,
     key: string | null,
+    id: string | null,
   ): SavedChartScript | null {
     const list = this.scripts.savedScripts?.() ?? [];
-    const id = key?.startsWith('mine:') ? key.slice('mine:'.length) : null;
     if (id && /^\d+$/.test(id)) {
       const byKey = list.find((s) => s.id === id);
       if (byKey) return byKey;
@@ -978,6 +1003,7 @@ export class ScriptEditorPanelComponent {
     this.autosaver.cancel();
     clearDraft(this.localKey());
     this.bound.set(s);
+    this.waitingId.set(null);
     this.name.set(s.name);
     this.loaded.set({ source: s.source, name: s.name });
     this.restorable.set(null);
@@ -1220,6 +1246,7 @@ export class ScriptEditorPanelComponent {
       this.autosaver.flush();
       this.renewBuffer();
       this.bound.set(null);
+      this.waitingId.set(null);
       this.historyOpen.set(false);
       this.replaceBuffer(d.pineSource.replace(/\r\n?/g, '\n'));
       this.name.set(this.scripts.freeName(d.name));
@@ -1245,7 +1272,7 @@ export class ScriptEditorPanelComponent {
   private localKey(): string {
     if (this.access && !this.bound() && this.loadedKey?.startsWith('strategy:'))
       return draftKey('chart', this.loadedKey);
-    return draftKey('chart', this.bound()?.id ?? null);
+    return draftKey('chart', this.bound()?.id ?? this.waitingId());
   }
 
   private offerLocalDraft(): void {
@@ -1289,7 +1316,9 @@ export class ScriptEditorPanelComponent {
 
   protected addToChart(): void {
     if (!this.ownsBuffer()) return;
+    const id = this.bound()?.id ?? this.waitingId();
     this.add.emit({
+      ...(this.access && id ? { editorSavedId: id } : {}),
       source: this.source(),
       kind: detectScriptKind(this.source()),
       name: this.name(),

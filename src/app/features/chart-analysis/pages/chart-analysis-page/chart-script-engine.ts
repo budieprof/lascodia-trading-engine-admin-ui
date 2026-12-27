@@ -622,6 +622,12 @@ export class ChartScriptEngine {
     // PC-I9: what is on the forming bar shows as unconfirmed, and a closed bar whose value moved since the run on the
     // chart is a repaint. PC-I1: its warm session (if the engine kept one) streams its changes from here on.
     const before = this.host.scriptRuns().find((r) => r.item.key === key);
+    // A Save during this request can have attached a new library id.
+    // Carry only that metadata forward, never change what just ran.
+    if (this.host.readability && key.startsWith('editor:') && !update) {
+      const id = before?.item.editorSavedId ?? this.pendingScripts().get(key)?.item.editorSavedId;
+      if (id && id !== item.editorSavedId) item = { ...item, editorSavedId: id };
+    }
     const comparable =
       !!before &&
       !update &&

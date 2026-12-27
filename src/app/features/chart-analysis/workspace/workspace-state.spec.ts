@@ -41,6 +41,20 @@ const throughTheEngine = (s: ChartWorkspaceState): ChartWorkspaceState =>
   JSON.parse(JSON.stringify(s));
 
 describe('workspace persistence of script settings', () => {
+  it('keeps the editor binding through a layout reload without changing the inline run', () => {
+    const editor = { ...V2, key: 'editor:abc', editorSavedId: '20', pineSource: 'plot(low)' };
+    const w = workspaceScriptOf({ item: editor, values: COLOUR_OFF });
+    const back = throughTheEngine({ v: 1, scripts: [w] }).scripts![0];
+    const restored = restoredScriptItem(back, [saved()]);
+    expect(restored).toMatchObject({
+      key: editor.key,
+      editorSavedId: '20',
+      pineSource: editor.pineSource,
+    });
+    expect(
+      restoredScriptItem({ ...back, editorSavedId: undefined }, [saved()]).editorSavedId,
+    ).toBeUndefined();
+  });
   it('a script’s input overrides are saved with the layout and come back with it', () => {
     const state: ChartWorkspaceState = {
       v: 1,

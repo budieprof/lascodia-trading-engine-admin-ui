@@ -91,6 +91,40 @@ function page(runs: ChartScriptRun[]): Page {
   return p;
 }
 
+describe('explicit Pine editor binding', () => {
+  it('carries the saved id through Add to chart and back to the editor after a tab switch', () => {
+    const p = page([]);
+    Object.assign(p, { readability: true, scriptAccess: () => ({ reader: 'one', allowed: true }) });
+    p.onEditorAdd({ source: 'plot(low)', kind: 'indicator', name: 'Saved', editorSavedId: '7' });
+    const chartItem = vi.mocked(p.runScript).mock.calls[0][0];
+    expect(chartItem.editorSavedId).toBe('7');
+    p.scriptRuns.set([run(chartItem)]);
+    p.openScriptSource(chartItem.key);
+    p.editorOpen.set(false);
+    p.openScriptSource(chartItem.key);
+    expect(p.editorTarget()?.editorSavedId).toBe('7');
+  });
+
+  it('attaches a first save only to the open editor item', () => {
+    const a = item('editor:a', 'plot(low)'),
+      b = item('editor:b', 'plot(low)');
+    const p = page([run(a), run(b)]);
+    p.openScriptSource(a.key);
+    Object.assign(p, {
+      readability: true,
+      scriptAccess: () => ({ reader: 'one', allowed: true }),
+      scriptCatalog: signal(null),
+      destroyRef: { destroyed: false, onDestroy: () => () => {} },
+    });
+    Object.assign(p['chartScripts'], {
+      listItems: () => of({ mine: [], strategies: [], examples: [] }),
+    });
+    p.onEditorSaved('99');
+    expect(p.editorTarget()?.editorSavedId).toBe('99');
+    expect(p.scriptRuns()[1].item.editorSavedId).toBeUndefined();
+  });
+});
+
 describe('Pine Settings chart picks', () => {
   const point = { price: 1.234567, time: 1754678999999 };
   function picking(readability = true, kind: 'price' | 'time' = 'price') {

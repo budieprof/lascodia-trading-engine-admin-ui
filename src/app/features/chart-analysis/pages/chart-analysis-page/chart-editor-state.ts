@@ -6,6 +6,7 @@ export interface EditorScriptItem {
   key: string;
   name: string;
   pineSource?: string | null;
+  editorSavedId?: string;
   strategyId?: number | null;
 }
 
@@ -100,6 +101,7 @@ export class ChartEditorState<
     const source = item.pineSource ?? (id !== null ? (this.strategySources()[id] ?? null) : null);
     return {
       key: item.key,
+      ...(item.editorSavedId ? { editorSavedId: item.editorSavedId } : {}),
       name: run?.result.title || item.name,
       source,
       strategyId: id,

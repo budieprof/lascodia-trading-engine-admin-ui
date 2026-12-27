@@ -68,6 +68,8 @@ export interface ChartScriptItem {
   kind: 'indicator' | 'strategy';
   /** Pine source (my scripts, examples, editor). Strategies run by `strategyId` instead. */
   pineSource?: string;
+  /** The saved target of an editor copy. Its chart key and inline source stay independent. */
+  editorSavedId?: string;
   strategyId?: number;
   /** A saved strategy's own symbol / timeframe (informational; the chart's are used to run). */
   symbol?: string | null;
@@ -518,7 +520,7 @@ export class ChartScriptService {
     const reader =
       item.strategyId != null
         ? this.strategyReader()
-        : item.key.startsWith('mine:')
+        : item.key.startsWith('mine:') || item.editorSavedId
           ? this.reader()
           : this.session();
     const run = (overrides: ScriptInputValues | undefined): Observable<ChartScriptResult> => {

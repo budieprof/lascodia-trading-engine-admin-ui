@@ -2385,6 +2385,7 @@
             [loading]="!!editorTarget()?.loading"
             [strategyId]="editorTarget()?.strategyId ?? null"
             [scriptKey]="editorTarget()?.key ?? null"
+            [editorSavedId]="readability ? (editorTarget()?.editorSavedId ?? null) : null"
             [externalSource]="assistSource()"
             [barJumps]="readability"
             [chartResult]="editorChartResult()"
@@ -2392,7 +2393,7 @@
             (barJump)="focusBar($event)"
             (sourceChange)="onEditorSource($event)"
             (add)="onEditorAdd($event)"
-            (saved)="onEditorSaved()"
+            (saved)="onEditorSaved($event)"
             (closed)="editorOpen.set(false)"
           />
         } @empty {
