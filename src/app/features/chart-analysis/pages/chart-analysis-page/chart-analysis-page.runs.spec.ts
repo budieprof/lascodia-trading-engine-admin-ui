@@ -895,6 +895,7 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
   }
 
   function focusWithScripts(p: Page, switchSeries = true) {
+    let capture: () => void;
     const charts = p.comparePanels();
     const hold = { holdForFocus: () => vi.fn() };
     Object.assign(p, {
@@ -935,9 +936,12 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       holdCandleReader: () => () => true,
       session: {
         discardFocus: vi.fn(),
-        holdForFocus: () => () => {
-          p.barsFor.set({ symbol: 'EURUSD', resolution: '60' });
-          return true;
+        holdForFocus: (remember: () => void) => {
+          capture = remember;
+          return () => {
+            p.barsFor.set({ symbol: 'EURUSD', resolution: '60' });
+            return true;
+          };
         },
       },
       replay: hold,
@@ -964,10 +968,14 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
       p[name] = signal(value);
     p.barsFor.set({ symbol: 'EURUSD', resolution: '60' });
     p.enterFocus();
-    if (!switchSeries) return;
-    p.symbol.set('USDJPY');
-    p.barsFor.set({ symbol: 'USDJPY', resolution: '60' });
-    TestBed.tick();
+    const depart = () => {
+      capture();
+      p.symbol.set('USDJPY');
+      p.barsFor.set({ symbol: 'USDJPY', resolution: '60' });
+      TestBed.tick();
+    };
+    if (switchSeries) depart();
+    return depart;
   }
 
   for (const where of ['main', 'shared', 'both', 'linked'] as const)
@@ -1650,6 +1658,84 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
             : [],
         );
         expect(requests).toHaveLength(1);
+      },
+    );
+
+  for (const where of ['main', 'shared'] as const)
+    it.each([
+      'current',
+      'same text',
+      'different grant',
+      'newer save',
+      'different source',
+      'failed',
+    ])(
+      `keeps the latest verified result captured before leaving the Focus series (${where}, %s)`,
+      (stage) => {
+        const { p, permissions, runOnChart, trigger, requests, send, panels } =
+          recoveringSavedScript(where);
+        send(0, 'first');
+        TestBed.tick();
+        const depart = focusWithScripts(p, false);
+        const saved = stage === 'same text' ? 'first' : 'second';
+        trigger('push');
+        send(1, saved);
+        TestBed.tick();
+        const held = p.scriptRuns()[0];
+        expect(held.item.pineSource).toBe(saved);
+        depart();
+        p.runScript(held.item, held.values, true);
+        TestBed.tick();
+        if (stage === 'different grant') {
+          permissions.set([]);
+          TestBed.tick();
+          permissions.set([Permission.AccessViewer]);
+          TestBed.tick();
+          send(2, saved);
+          TestBed.tick();
+        }
+        if (stage === 'newer save' || stage === 'different source' || stage === 'failed') {
+          trigger('push');
+          if (stage === 'failed')
+            runOnChart.mockReturnValueOnce(throwError(() => new Error('Failed')));
+          if (stage !== 'newer save') {
+            send(2, 'third');
+            TestBed.tick();
+          }
+        }
+        const later = stage === 'newer save' || stage === 'different source' || stage === 'failed';
+        runOnChart.mockClear();
+        const recovery = new Subject<ChartScriptResult>();
+        runOnChart.mockReturnValueOnce(recovery);
+        p.returnFromFocus();
+        expect(runOnChart).not.toHaveBeenCalled();
+        TestBed.tick();
+        expect(p.scriptRuns()[0]).toBe(held);
+        expect.soft(p.beforeSave(held)).toBe(later);
+        if (stage === 'different grant' || stage === 'newer save') {
+          expect(runOnChart).not.toHaveBeenCalled();
+          expect(requests).toHaveLength(stage === 'different grant' ? 4 : 3);
+          if (stage === 'different grant') expect(p.canRestartScript(held)).toBe(false);
+          send(requests.length - 1, later ? 'third' : saved);
+          TestBed.tick();
+        }
+        if (later || stage === 'different grant') {
+          expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual([
+            later ? 'third' : saved,
+          ]);
+          recovery.next(ok(item('mine:9', 'indicator', later ? 'third' : saved)));
+          recovery.complete();
+          TestBed.tick();
+        } else {
+          expect(runOnChart).not.toHaveBeenCalled();
+          expect(p.canRestartScript(held)).toBe(true);
+          expect(requests).toHaveLength(2);
+        }
+        expect(p.pinePauseRows()).toEqual([]);
+        if (where === 'shared') {
+          expect(panels()[0].scripts[0].item.pineSource).toBe(later ? 'third' : saved);
+          expect(p.linked.panelLayerMap().get('p')[0].result).toBe(p.scriptRuns()[0].result);
+        }
       },
     );
 

@@ -7893,7 +7893,17 @@ export class ChartAnalysisPageComponent {
       if (snapshot.reader !== this.readerIdentity()) continue;
       if (snapshot.access === this.scriptAccess() && snapshot.latest === undefined) continue;
       const row = runs.find((r) => r.item.key === key && r.reader === snapshot.reader);
-      this.stageFocusRecovery(key, snapshot, row);
+      // The candle snapshot is refreshed just before leaving the
+      // original series. A save can already have landed on those bars.
+      // Let returning panes share that result as on a same-series Return.
+      const current =
+        row &&
+        snapshot.latest &&
+        !snapshot.withheld &&
+        snapshot.access === this.scriptAccess() &&
+        this.canRestartScript(row) &&
+        row.item.pineSource === snapshot.latest.pineSource;
+      this.stageFocusRecovery(key, snapshot, current ? undefined : row);
     }
     return () => {
       this.focusScripts = undefined;
