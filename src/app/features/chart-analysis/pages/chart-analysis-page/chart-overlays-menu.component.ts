@@ -101,6 +101,7 @@ export class ChartOverlaysMenuComponent {
     source: this.open,
     computation: () => false as boolean,
   });
+  readonly pickerStyles = input<Readonly<Record<string, string>> | null>(null);
   readonly overlayCount = input.required<number>();
   readonly showVolume = model.required<boolean>();
   readonly sessionBreaks = model.required<boolean>();

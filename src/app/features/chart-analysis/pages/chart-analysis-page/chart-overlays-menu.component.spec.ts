@@ -23,6 +23,7 @@ const MODELS = ['showVolume', 'sessionBreaks', 'showTradeTimeline'];
 declareSignalIo(ChartOverlaysMenuComponent, {
   inputs: [
     'open',
+    'pickerStyles',
     'strategyPicker',
     'fadeScripts',
     'overlayCount',
@@ -138,6 +139,24 @@ describe('ChartOverlaysMenuComponent (US02b inputs/outputs)', () => {
     set('consolidatableSources', []);
     return { fixture, overlays, mdSources, refusal };
   }
+
+  it('releases the phone insets when the toolbar unfolds with Chart overlays open', async () => {
+    const { fixture } = await openMenu();
+    const el = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('pickerStyles', { left: '4px', right: '4px' });
+    fixture.detectChanges();
+    const anchor = el.querySelector<HTMLElement>('.tb-menu-anchor')!;
+    const popup = el.querySelector<HTMLElement>('.tb-overlays-menu')!;
+    expect(anchor.style.position).toBe('static');
+    expect(popup.style.left).toBe('4px');
+    expect(popup.style.right).toBe('4px');
+    fixture.componentRef.setInput('pickerStyles', null);
+    fixture.detectChanges();
+    expect(el.querySelector('.tb-overlays-menu')).toBe(popup);
+    expect(anchor.style.position).toBe('');
+    expect(popup.style.left).toBe('');
+    expect(popup.style.right).toBe('');
+  });
 
   it('only replaces the old input when supplied with picker data and restores a hidden selection', async () => {
     const { fixture, overlays } = await openMenu();

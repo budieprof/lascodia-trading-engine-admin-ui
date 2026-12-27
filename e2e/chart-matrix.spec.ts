@@ -1413,12 +1413,13 @@ test('readability C11 toolbar pickers fit under wrapped rows at 390 px', async (
     [toolbar.getByTestId('interval-button'), 'Chart interval'],
     [toolbar.getByTestId('style-button'), 'Price style'],
     [toolbar.getByRole('button', { name: 'Indicator templates', exact: true }), 'Indicator templates'],
+    [toolbar.getByTestId('overlays-button'), 'Chart overlays'],
     [toolbar.getByRole('button', { name: 'Select layout', exact: true }), 'Chart layout and links'],
   ] as const;
   for (const [trigger, name] of pickers) {
     await expect(trigger).toBeInViewport({ ratio: 1 });
     await trigger.press('Enter');
-    const popup = toolbar.getByRole('group', { name, exact: true });
+    const popup = toolbar.getByRole(name === 'Chart overlays' ? 'dialog' : 'group', { name, exact: true });
     await expect(popup).toBeInViewport({ ratio: 1 });
     await expect.poll(() => popup.evaluate(el => el.contains(document.activeElement))).toBe(true);
     const placement = await popup.evaluate(el => {

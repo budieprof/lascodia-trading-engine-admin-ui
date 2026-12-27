@@ -31,4 +31,17 @@ describe('chart overlays menu split (U13, US02b)', () => {
     expect(pageHtml).not.toContain('data-testid="overlays-button"');
     expect(menu).toContain('data-testid="overlays-button"');
   });
+
+  it('uses the wrapped toolbar insets for Chart overlays and keeps its dismissal boundary', () => {
+    const host = pageHtml.match(/<app-chart-overlays-menu\b[^>]*>/)?.[0];
+    expect(host).toContain('[pickerStyles]="toolbar.pickerStyles()"');
+    const anchor = menu.match(/<div class="tb-menu-anchor"[^>]*>/)?.[0];
+    expect(anchor).toContain(`[style.position]="pickerStyles() ? 'static' : null"`);
+    const popup = menu.match(/<div\s+class="tb-menu tb-overlays-menu"[^>]*>/)?.[0];
+    expect(popup).toContain('[style]="pickerStyles()"');
+    expect(popup).toContain('appClickBoundary');
+    expect(popup).toContain('appModalA11y');
+    expect(popup).toContain('[appModalA11yTrap]="false"');
+    expect(popup).toContain('(dismiss)="menuDismiss.emit()"');
+  });
 });
