@@ -4454,6 +4454,24 @@ test.describe('review fixes (axe at 200% zoom)', () => {
       .toEqual([]);
   }
 
+  /** axe reports a table that scrolls by itself only when the font makes it too wide; this holds with every font. */
+  async function tablesInRegions(page: Page, label: string) {
+    const outside = await page
+      .locator('main table.tbl')
+      .evaluateAll((tables) =>
+        tables
+          .filter(
+            (t) =>
+              getComputedStyle(t).overflowX !== 'visible' ||
+              t.parentElement?.matches(
+                '.rk-table-wrap[tabindex="0"][role="region"][aria-label]',
+              ) !== true,
+          )
+          .map((t) => t.textContent?.trim().slice(0, 60)),
+      );
+    expect.soft(outside, `${label}: tables outside a focusable scroll region`).toEqual([]);
+  }
+
   test('the studies list, every editor tab and the run decision inspector have no WCAG 2.1 AA violations at 720 px', async ({
     page,
   }) => {
@@ -4467,27 +4485,14 @@ test.describe('review fixes (axe at 200% zoom)', () => {
       await tablist.getByRole('tab', { name, exact: true }).click();
       await page.waitForTimeout(200);
       await axe(page, `tab ${name}`);
-      // axe reports a table that scrolls by itself only when the font makes it too wide; this holds with every font.
-      const outside = await page
-        .locator('main table.tbl')
-        .evaluateAll((tables) =>
-          tables
-            .filter(
-              (t) =>
-                getComputedStyle(t).overflowX !== 'visible' ||
-                t.parentElement?.matches(
-                  '.rk-table-wrap[tabindex="0"][role="region"][aria-label]',
-                ) !== true,
-            )
-            .map((t) => t.textContent?.trim().slice(0, 60)),
-        );
-      expect.soft(outside, `tab ${name}: tables outside a focusable scroll region`).toEqual([]);
+      await tablesInRegions(page, `tab ${name}`);
     }
     await tablist.getByRole('tab', { name: 'Runs & results', exact: true }).click();
     await page.getByTestId('rs-model-preds').click(); // predictions are a sub-tab (follow-up 2026-12-23)
     await page.getByRole('button', { name: 'Inspect bar' }).first().click();
     await expect(page.getByTestId('rs-run-decision')).toContainText('row #30', { timeout: 10_000 });
     await axe(page, 'run decision inspector');
+    await tablesInRegions(page, 'run decision inspector');
     await page.goto('/research-studio');
     await expect(page.getByRole('heading', { name: 'Research Studio' }).first()).toBeVisible();
     await page.waitForTimeout(500);

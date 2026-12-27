@@ -875,65 +875,72 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
                   </header>
                   @if (scoreboard(); as sb) {
                     @if (sb.planTotals.plans > 0) {
-                      <table class="score-table">
-                        <thead>
-                          <tr>
-                            <th>Watch ended</th>
-                            <th class="num">Plans</th>
-                            <th class="num">Filled</th>
-                            <th class="num">TP</th>
-                            <th class="num">SL</th>
-                            <th class="num">Open</th>
-                            <th class="num">Net R</th>
-                            <th class="num">R / fill</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          @for (r of sb.plans; track r.fate) {
+                      <div
+                        class="score-wrap"
+                        tabindex="0"
+                        role="region"
+                        aria-label="Watch results table"
+                      >
+                        <table class="score-table">
+                          <thead>
                             <tr>
-                              <td>{{ fateLabel(r.fate) }}</td>
-                              <td class="num mono">{{ r.plans }}</td>
-                              <td class="num mono">{{ r.filled }}</td>
-                              <td class="num mono">{{ r.hitTp }}</td>
-                              <td class="num mono">{{ r.hitSl }}</td>
-                              <td class="num mono">{{ r.open }}</td>
+                              <th>Watch ended</th>
+                              <th class="num">Plans</th>
+                              <th class="num">Filled</th>
+                              <th class="num">TP</th>
+                              <th class="num">SL</th>
+                              <th class="num">Open</th>
+                              <th class="num">Net R</th>
+                              <th class="num">R / fill</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (r of sb.plans; track r.fate) {
+                              <tr>
+                                <td>{{ fateLabel(r.fate) }}</td>
+                                <td class="num mono">{{ r.plans }}</td>
+                                <td class="num mono">{{ r.filled }}</td>
+                                <td class="num mono">{{ r.hitTp }}</td>
+                                <td class="num mono">{{ r.hitSl }}</td>
+                                <td class="num mono">{{ r.open }}</td>
+                                <td
+                                  class="num mono"
+                                  [class.pos]="r.netR > 0"
+                                  [class.neg]="r.netR < 0"
+                                >
+                                  {{ r.netR > 0 ? '+' : '' }}{{ r.netR | number: '1.2-2' }}
+                                </td>
+                                <td class="num mono">
+                                  {{ r.avgR === null ? '—' : (r.avgR | number: '1.2-2') }}
+                                </td>
+                              </tr>
+                            }
+                            <tr class="total">
+                              <td>All plans</td>
+                              <td class="num mono">{{ sb.planTotals.plans }}</td>
+                              <td class="num mono">{{ sb.planTotals.filled }}</td>
+                              <td class="num mono">{{ sb.planTotals.hitTp }}</td>
+                              <td class="num mono">{{ sb.planTotals.hitSl }}</td>
+                              <td class="num mono">{{ sb.planTotals.open }}</td>
                               <td
                                 class="num mono"
-                                [class.pos]="r.netR > 0"
-                                [class.neg]="r.netR < 0"
+                                [class.pos]="sb.planTotals.netR > 0"
+                                [class.neg]="sb.planTotals.netR < 0"
                               >
-                                {{ r.netR > 0 ? '+' : '' }}{{ r.netR | number: '1.2-2' }}
+                                {{ sb.planTotals.netR > 0 ? '+' : ''
+                                }}{{ sb.planTotals.netR | number: '1.2-2' }}
                               </td>
                               <td class="num mono">
-                                {{ r.avgR === null ? '—' : (r.avgR | number: '1.2-2') }}
+                                {{
+                                  sb.planTotals.avgR === null
+                                    ? '—'
+                                    : (sb.planTotals.avgR | number: '1.2-2')
+                                }}
                               </td>
                             </tr>
-                          }
-                          <tr class="total">
-                            <td>All plans</td>
-                            <td class="num mono">{{ sb.planTotals.plans }}</td>
-                            <td class="num mono">{{ sb.planTotals.filled }}</td>
-                            <td class="num mono">{{ sb.planTotals.hitTp }}</td>
-                            <td class="num mono">{{ sb.planTotals.hitSl }}</td>
-                            <td class="num mono">{{ sb.planTotals.open }}</td>
-                            <td
-                              class="num mono"
-                              [class.pos]="sb.planTotals.netR > 0"
-                              [class.neg]="sb.planTotals.netR < 0"
-                            >
-                              {{ sb.planTotals.netR > 0 ? '+' : ''
-                              }}{{ sb.planTotals.netR | number: '1.2-2' }}
-                            </td>
-                            <td class="num mono">
-                              {{
-                                sb.planTotals.avgR === null
-                                  ? '—'
-                                  : (sb.planTotals.avgR | number: '1.2-2')
-                              }}
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
+                          </tbody>
+                        </table>
+                      </div>
                       <p class="muted small">
                         A plan that fired is walked from the fire at market; one that never fired is
                         walked as a resting order at its entry, answering "had we left it alone".
@@ -1737,11 +1744,9 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
         line-height: 1.5;
       }
       /* Wide tables scroll inside the card rather than widening the page on a phone. */
-      @media (max-width: 720px) {
-        .score-table {
-          display: block;
-          overflow-x: auto;
-        }
+      .score-wrap {
+        max-width: 100%;
+        overflow-x: auto;
       }
       .watch-row {
         display: flex;

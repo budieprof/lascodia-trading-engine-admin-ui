@@ -150,34 +150,36 @@ import { TargetChartComponent } from '../target-chart/target-chart.component';
         <p class="small muted">{{ p.reason }}</p>
 
         <h5>Feature values the model saw</h5>
-        <table class="tbl" data-testid="rs-rd-features">
-          <thead>
-            <tr>
-              <th scope="col">Column</th>
-              <th scope="col">Value</th>
-              <th scope="col">Sets</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (f of d.features; track f.name) {
+        <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Feature values table">
+          <table class="tbl" data-testid="rs-rd-features">
+            <thead>
               <tr>
-                <th scope="row">{{ f.name }}</th>
-                <td>
-                  @if (f.withheld) {
-                    <span class="na" [title]="f.withheldReason ?? ''"
-                      >withheld — {{ f.withheldReason }}</span
-                    >
-                  } @else if (f.value === null) {
-                    <span class="na">na</span>
-                  } @else {
-                    {{ fmt(f.value, 6) }}
-                  }
-                </td>
-                <td>{{ f.sets.join(', ') || '—' }}</td>
+                <th scope="col">Column</th>
+                <th scope="col">Value</th>
+                <th scope="col">Sets</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (f of d.features; track f.name) {
+                <tr>
+                  <th scope="row">{{ f.name }}</th>
+                  <td>
+                    @if (f.withheld) {
+                      <span class="na" [title]="f.withheldReason ?? ''"
+                        >withheld — {{ f.withheldReason }}</span
+                      >
+                    } @else if (f.value === null) {
+                      <span class="na">na</span>
+                    } @else {
+                      {{ fmt(f.value, 6) }}
+                    }
+                  </td>
+                  <td>{{ f.sets.join(', ') || '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
 
         <h5>Target</h5>
         @if (d.trace; as t) {
@@ -215,33 +217,40 @@ import { TargetChartComponent } from '../target-chart/target-chart.component';
             <p class="small" [class.warn]="d.traceMatchesRunLabel === false">{{ d.traceNote }}</p>
           }
           @if (t.inputs?.length) {
-            <table class="tbl" data-testid="rs-rd-inputs">
-              <caption class="small">
-                Every input this decision could read, with the instant it became available (UTC)
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Input</th>
-                  <th scope="col">Kind</th>
-                  <th scope="col">Available</th>
-                  <th scope="col">State</th>
-                  <th scope="col">Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (x of t.inputs; track x.kind + x.input) {
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Decision inputs table"
+            >
+              <table class="tbl" data-testid="rs-rd-inputs">
+                <caption class="small">
+                  Every input this decision could read, with the instant it became available (UTC)
+                </caption>
+                <thead>
                   <tr>
-                    <th scope="row">
-                      <code>{{ x.input }}</code>
-                    </th>
-                    <td>{{ kindLabel(x.kind) }}</td>
-                    <td>{{ x.availableAtUtc | rsUtc: 'd MMM HH:mm' : false }}</td>
-                    <td>{{ x.state }}</td>
-                    <td>{{ x.value === null ? '—' : fmt(x.value, 6) }}</td>
+                    <th scope="col">Input</th>
+                    <th scope="col">Kind</th>
+                    <th scope="col">Available</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Value</th>
                   </tr>
-                }
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  @for (x of t.inputs; track x.kind + x.input) {
+                    <tr>
+                      <th scope="row">
+                        <code>{{ x.input }}</code>
+                      </th>
+                      <td>{{ kindLabel(x.kind) }}</td>
+                      <td>{{ x.availableAtUtc | rsUtc: 'd MMM HH:mm' : false }}</td>
+                      <td>{{ x.state }}</td>
+                      <td>{{ x.value === null ? '—' : fmt(x.value, 6) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           }
         } @else {
           <p class="small muted">The engine returned no target trace for this decision.</p>
@@ -249,24 +258,26 @@ import { TargetChartComponent } from '../target-chart/target-chart.component';
 
         <h5>Fold membership</h5>
         @let fr = folds();
-        <table class="tbl" data-testid="rs-rd-folds">
-          <thead>
-            <tr>
-              <th scope="col">Fold</th>
-              <th scope="col">Role</th>
-              <th scope="col">Why</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (f of fr.rows; track f.fold) {
+        <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Fold membership table">
+          <table class="tbl" data-testid="rs-rd-folds">
+            <thead>
               <tr>
-                <th scope="row">{{ f.fold | rsFold: 'n' }}</th>
-                <td>{{ f.role }}</td>
-                <td>{{ roleText(f) }}</td>
+                <th scope="col">Fold</th>
+                <th scope="col">Role</th>
+                <th scope="col">Why</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (f of fr.rows; track f.fold) {
+                <tr>
+                  <th scope="row">{{ f.fold | rsFold: 'n' }}</th>
+                  <td>{{ f.role }}</td>
+                  <td>{{ roleText(f) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
         @if (fr.outside) {
           <p class="small muted">Outside the window of {{ fr.outside }} other fold(s).</p>
         }
@@ -347,8 +358,6 @@ import { TargetChartComponent } from '../target-chart/target-chart.component';
         margin: 6px 0;
       }
       .tbl {
-        display: block;
-        overflow-x: auto;
         width: 100%;
         border-collapse: collapse;
         font-size: 0.78rem;
