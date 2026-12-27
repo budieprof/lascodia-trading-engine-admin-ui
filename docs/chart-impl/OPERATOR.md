@@ -425,3 +425,20 @@ Independent review, by reading, at `cbd123a7`. Paths are under `src/app/features
 2. **Small: equal times.** A kept print with the same `timeUtc` as a price already applied must not replace it, because the applied one was delivered later. In `restorePendingPrices` skip prints at or before the `lastTickAt` held when the restore starts. Prints of the same buffer with equal times keep their present order. One test.
 
 Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
+
+## 2026-12-27 08:05 · review of 39f6ae8c, f5c5ee42, b03efdb1, 3142ef9e, 3b38d5d6 (binding for turn 53; do not interrupt turn 52)
+
+Independent review, by reading, at `3b38d5d6`. Paths are under `src/app/features/chart-analysis/`.
+
+**Accepted:** all five, and with them `cbd123a7`. Both items of the 07:26 section are closed. They go into the console build after console-8, directly behind `110ec0a7`, in this order and only together: `cbd123a7`, `39f6ae8c`, `f5c5ee42`, `b03efdb1`, `3142ef9e`, `3b38d5d6`.
+
+Turn 52 is on a valid subject (Focus and Return while a session opens). Finish it. Item 1 comes next, as its own commit. It does not hold the build.
+
+1. **A slow answer must not replace a newer price.** The 60 s limit is measured when the answer lands. An answer that took about a minute or longer can be older than the price it replaces. The 07:26 section asked for "when the answer lands" on the session grid; that wording was the operator's mistake and is corrected here.
+   - **2h and longer, real instrument** (`keepSessionClose`): take `feedNow()` when the request is sent, and use that time both for the start of the current minute and for the 60 s limit. A price that arrives while the read is out is then always newer and keeps the close.
+   - **2h and longer, spread or ratio** (`reconcilePair` from `fetchSessionTail`): the same, with the time the pair was requested.
+   - **1m to 1h, spread or ratio** (`reconcilePair` from `fetchMinutes`): do not use the 60 s limit. Both legs report their coverage, so compare the times only: a push at or after its leg's coverage is the newest known price and stays until the history covers it. That was the rule before `39f6ae8c`, and a real instrument on 1m to 1h already works this way.
+   - `restorePendingLegs` and `restorePendingPrices` keep their 60 s limits.
+   - Tests, each failing without the fix: on 120 and 240, a push arrives, the read is sent at once and its older answer lands 61 s later, the push keeps the close; the same for a spread on 120; on 1 and 60, a spread leg pushed after its coverage keeps its price when the answers land 61 s later, and gives way when the next answer covers it; a push already older than 60 s when the read is sent still gives way on 120. Change the present "during poll", "during catch-up", "during page follow-up" and "expired by tail" cases to this rule and name them in the report.
+
+Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched.
