@@ -17,7 +17,8 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
  *
  * <p>Narrow, it gives up what matters least first (TradingView's narrow layout): the bar count,
  * then the nine presets, which fold behind one "Range" button. The bar itself is the container, so
- * its own width decides — the sidebar takes 0, 72 or 260px of the window.</p>
+ * its own width decides — the sidebar takes 0, 72 or 260px of the window. What still does not fit goes
+ * to another row, so every control stays in reach on a phone, zoomed in or with large text.</p>
  */
 @Component({
   selector: 'app-chart-bottom-bar',
@@ -188,6 +189,8 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
     :host {
       display: block;
       flex: none;
+      /* The container queries in em below count in this size, so larger text wraps the bar too. */
+      font-size: 12px;
       container: bottom-bar / inline-size;
     }
 
@@ -206,7 +209,7 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
     .bottom-bar {
       display: flex;
       align-items: center;
-      height: 32px;
+      min-height: 32px;
       padding: 0 4px;
       background: var(--tv-bg);
       font-size: 12px;
@@ -377,8 +380,22 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
       display: none;
     }
 
-    /* The full bar needs ~770px. Leave room for a longer zone label. */
-    @container bottom-bar (max-width: 799px) {
+    /* 948px, just under the bar at 1280 x 720 with the sidebar open. The menus hang on the bar
+       itself here: a button may stand at either end of any row. */
+    @container bottom-bar (max-width: 79em) {
+      .bottom-bar {
+        position: relative;
+        flex-wrap: wrap;
+      }
+
+      .bb-anchor {
+        position: static;
+      }
+
+      .bb-menu {
+        max-width: 100%;
+      }
+
       .bb-status {
         display: none;
       }
@@ -397,7 +414,7 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
     /* A finger needs ~40px; keep the 26px buttons for a mouse. */
     @media (pointer: coarse) {
       .bottom-bar {
-        height: 40px;
+        min-height: 40px;
       }
 
       .bb-btn,

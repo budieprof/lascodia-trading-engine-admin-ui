@@ -2264,6 +2264,95 @@ for (const [name, size, doubled] of [
   });
 }
 
+// The bottom bar wraps where it is narrow. The last three are widths of the bar itself, just under the one it has at
+// 1280 x 720; there the window is made to fit.
+for (const [name, touch, size, barWidth] of [
+  ['a phone', true, { width: 390, height: 844 }, 0],
+  ['a zoomed laptop', false, { width: 640, height: 360 }, 0],
+  ['a small touch screen', true, { width: 640, height: 360 }, 0],
+  ['760 px', false, { width: 1000, height: 720 }, 760],
+  ['800 px', false, { width: 1000, height: 720 }, 800],
+  ['860 px', false, { width: 1000, height: 720 }, 860],
+] as const) {
+  test.describe('readability bottom bar on ' + name, () => {
+    test.use({ hasTouch: touch, isMobile: touch, viewport: size });
+
+    test('every control can be reached and pressed, and its menus are whole', async ({ page, baseURL }, info) => {
+      const { errors } = await openReadableChart(page, baseURL!);
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(touch);
+      const bar = page.locator('app-chart-bottom-bar');
+      const width = async () => (await bar.locator('.bottom-bar').boundingBox())!.width;
+      if (barWidth) {
+        await page.setViewportSize({ width: size.width + barWidth - Math.round(await width()), height: size.height });
+        await expect.poll(async () => Math.abs((await width()) - barWidth)).toBeLessThan(2);
+      }
+      const inside = (el: Locator) => el.evaluate(node => {
+        const r = node.getBoundingClientRect();
+        const hits = [r.left + 2, (r.left + r.right) / 2, r.right - 2].map(x => document.elementFromPoint(x, (r.top + r.bottom) / 2));
+        return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
+          && hits.every(hit => !!hit && node.contains(hit));
+      });
+      expect(await page.locator('.chart-page').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      await bar.scrollIntoViewIfNeeded();
+      await info.attach('bar', { body: await page.screenshot({ path: info.outputPath('bar.png') }), contentType: 'image/png' });
+      const controls = await bar.locator('button:visible, select:visible').all();
+      expect(controls.length).toBeGreaterThanOrEqual(8);
+      for (const control of controls) {
+        const label = (await control.getAttribute('aria-label')) ?? (await control.innerText());
+        await control.scrollIntoViewIfNeeded();
+        expect(await inside(control), label).toBe(true);
+        await control.click({ trial: true });
+      }
+      const button = (title: string) => bar.locator(`button[title="${title}"]`);
+      const auto = button('Auto (fits data to screen)');
+      await auto.click();
+      await expect(auto).toHaveAttribute('aria-pressed', 'true');
+      for (const [opener, menu] of [
+        [button('Timezone'), bar.locator('.bb-menu-tz')],
+        [button('Date range'), bar.locator('.bb-range-anchor .bb-menu')],
+        [bar.locator('.mp-trigger'), page.getByTestId('mode-picker-menu')],
+      ]) {
+        // The presets stand in the bar itself where there is room for them.
+        if (!(await opener.isVisible())) continue;
+        await opener.scrollIntoViewIfNeeded();
+        await opener.click();
+        await expect(menu).toBeVisible();
+        const entries = await menu.locator('button:visible').all();
+        expect(entries.length).toBeGreaterThan(1);
+        // A window 360 px high has no room for a whole menu: every entry must then come into view by swiping or with Tab.
+        if (size.height > 360) await expect(menu).toBeInViewport({ ratio: 1 });
+        else if (touch) {
+          const session = await page.context().newCDPSession(page);
+          for (const entry of [...entries].reverse()) {
+            for (let swipes = 0; swipes < 12 && !(await inside(entry)); swipes++) {
+              const box = (await menu.boundingBox())!;
+              const top = Math.max(box.y, 0), bottom = Math.min(box.y + box.height, size.height);
+              const y = (top + bottom) / 2;
+              const up = (await entry.boundingBox())!.y < y;
+              await session.send('Input.synthesizeScrollGesture', {
+                x: box.x + box.width / 2, y, yDistance: up ? 60 : -60, gestureSourceType: 'touch', preventFling: true,
+              });
+            }
+            expect(await inside(entry), 'by touch: ' + (await entry.innerText())).toBe(true);
+          }
+          await session.detach();
+        } else {
+          await expect(entries[0]).toBeFocused();
+          for (const [i, entry] of [...entries.slice(1), ...entries.slice(0, -1).reverse()].entries()) {
+            await page.keyboard.press(i < entries.length - 1 ? 'Tab' : 'Shift+Tab');
+            await expect(entry).toBeFocused();
+            expect(await inside(entry), 'by keyboard: ' + (await entry.innerText())).toBe(true);
+          }
+        }
+        if (size.height > 360) for (const entry of entries) expect(await inside(entry)).toBe(true);
+        await page.keyboard.press('Escape');
+        await expect(menu).toHaveCount(0);
+      }
+      expect(errors).toEqual([]);
+    });
+  });
+}
+
 test('readability C11 keyboard shortcuts stay inside the chart palette at 390 px', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { plot, requests, errors } = await openReadableChart(page, baseURL!);

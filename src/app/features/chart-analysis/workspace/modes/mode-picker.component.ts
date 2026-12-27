@@ -207,6 +207,15 @@ import type { ChartMode, ModeDifference } from './chart-mode';
         position: relative;
         display: inline-block;
       }
+      @container bottom-bar (max-width: 79em) {
+        :host {
+          position: static;
+        }
+        .mp-menu {
+          max-width: 100%;
+          box-sizing: border-box;
+        }
+      }
       .mp-trigger {
         display: inline-flex;
         align-items: center;
@@ -388,10 +397,13 @@ export class ModePickerComponent {
     if (!this.open() && this.dropUp()) {
       const trigger = this.element.nativeElement;
       const page = trigger.closest('.chart-page')?.getBoundingClientRect();
+      // In a wrapped bottom bar the menu hangs on the bar, not on this button.
+      const anchor =
+        getComputedStyle(trigger).position === 'static' ? trigger.offsetParent : trigger;
       if (page)
         trigger.style.setProperty(
           '--mode-room',
-          Math.max(60, trigger.getBoundingClientRect().top - page.top - 8) + 'px',
+          Math.max(60, (anchor ?? trigger).getBoundingClientRect().top - page.top - 8) + 'px',
         );
     }
     this.open.update((o) => !o);
