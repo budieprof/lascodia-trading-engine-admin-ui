@@ -5703,6 +5703,7 @@ export class ChartAnalysisPageComponent {
 
   /** A Pine script's Settings dialog (TradingView's study Settings): its inputs, applied live. */
   readonly settings = new ScriptSettings(this.scriptRuns, {
+    reader: this.readability ? () => this.readerIdentity() || null : undefined,
     run: (item, values) => this.runScript(item, values, true),
     storedInputs: (id) =>
       this.strategies.getById(id).pipe(

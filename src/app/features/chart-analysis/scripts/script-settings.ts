@@ -8,6 +8,7 @@ import type {
 } from '@core/api/scripting.types';
 import { sameInputValues, withSavedDefaults } from '@features/scripting/pine/pine-inputs';
 import { savedScriptId, type ChartScriptItem, type SavedChartScript } from './chart-script.service';
+import { ownsPanelScript } from '../workspace/chart-panels';
 import {
   readTemplates,
   templateScope,
@@ -20,6 +21,7 @@ import {
 
 /** A Pine run on the chart, as far as its Settings dialog reads it. */
 export interface SettingsRun {
+  reader?: string | null;
   item: ChartScriptItem;
   result: { inputs: readonly ScriptInputDto[]; title?: string };
   /** The input overrides the script runs with. */
@@ -28,6 +30,8 @@ export interface SettingsRun {
 
 /** What the Settings dialog needs of the page. */
 export interface ScriptSettingsHost {
+  /** Omitted on the original chart. A null reader cannot use a previous reader's run. */
+  reader?: () => string | null;
   /** An explicit run of a script on the chart with these overrides (supersedes the one in flight). */
   run(item: ChartScriptItem, values: ScriptInputValues): void;
   /** An engine strategy's stored inputs (`GET strategy/{id}`). */
@@ -50,13 +54,27 @@ export interface ScriptSettingsHost {
  * chip → dialog → re-run wiring is testable without the page.
  */
 export class ScriptSettings<R extends SettingsRun> {
+  // Ids repeat across organisations. Keep both the values and the in-flight
+  // markers with their reader, including while the old runs are being retired.
+  private readonly state = computed(() => ({
+    reader: this.host.reader?.(),
+    stored: signal<Record<number, ScriptInputValues>>({}),
+    reading: new Set<number>(),
+    saving: signal(false),
+  }));
+  private readonly owned = computed(() => {
+    const reader = this.state().reader;
+    return reader === undefined
+      ? this.runs()
+      : this.runs().filter((r) => ownsPanelScript(r, reader));
+  });
   /**
    * The script whose dialog is open, by its item: an edited copy replacing it, or another layout's
    * script under the same key, is another script. Once its run leaves the chart the dialog is over,
    * so the same script added back later does not reopen it.
    */
   private readonly item = linkedSignal<R[], ChartScriptItem | null>({
-    source: () => this.runs(),
+    source: () => this.owned(),
     computation: (runs, previous) => {
       const item = previous?.value ?? null;
       return item && runs.some((r) => r.item === item) ? item : null;
@@ -65,12 +83,8 @@ export class ScriptSettings<R extends SettingsRun> {
   /** The open dialog's run. */
   readonly run = computed(() => {
     const item = this.item();
-    return item ? (this.runs().find((r) => r.item === item) ?? null) : null;
+    return item ? (this.owned().find((r) => r.item === item) ?? null) : null;
   });
-  /** Engine strategies' stored inputs by id, read once each ({@link loadStoredInputs}). */
-  private readonly stored = signal<Record<number, ScriptInputValues>>({});
-  /** Ids whose stored inputs are being read. */
-  private readonly reading = new Set<number>();
   /**
    * The open dialog's inputs ({@link inputsOf}). Compared by content: each live re-run brings an
    * equal copy, which must not re-render the form.
@@ -79,7 +93,7 @@ export class ScriptSettings<R extends SettingsRun> {
     equal: (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b),
   });
   /** A "Save as default" is on its way. */
-  readonly saving = signal(false);
+  readonly saving = computed(() => this.state().saving());
   /** The script whose dialog asks for its `confirm = true` inputs, as it was just added (PC-I12). */
   private readonly confirmFor = signal<ChartScriptItem | null>(null);
   /** The open dialog asks for the script's `confirm = true` inputs: Cancel takes it off the chart. */
@@ -105,7 +119,7 @@ export class ScriptSettings<R extends SettingsRun> {
    * and declares `confirm = true` inputs — the dialog asks for those (TradingView's prompt on add).
    */
   open(key: string, confirm = false): void {
-    const run = this.runs().find((r) => r.item.key === key);
+    const run = this.owned().find((r) => r.item.key === key);
     if (!run) return;
     this.item.set(run.item);
     this.confirmFor.set(confirm ? run.item : null);
@@ -115,7 +129,7 @@ export class ScriptSettings<R extends SettingsRun> {
 
   /** "Save as…": the dialog's inputs under a name, for this script on any chart. */
   saveTemplate(key: string, name: string, values: ScriptInputValues): void {
-    const run = this.runs().find((r) => r.item.key === key);
+    const run = this.owned().find((r) => r.item.key === key);
     if (!run) return;
     const next = withTemplate(this.templateStore(), this.scopeOf(run), name, values);
     if (!next) return;
@@ -125,7 +139,7 @@ export class ScriptSettings<R extends SettingsRun> {
   }
 
   deleteTemplate(key: string, name: string): void {
-    const run = this.runs().find((r) => r.item.key === key);
+    const run = this.owned().find((r) => r.item.key === key);
     if (!run) return;
     const next = withoutTemplate(this.templateStore(), this.scopeOf(run), name);
     this.templateStore.set(next);
@@ -144,28 +158,29 @@ export class ScriptSettings<R extends SettingsRun> {
    * defaults meanwhile would show values the strategy does not run with.
    */
   inputsOf(run: SettingsRun | null): readonly ScriptInputDto[] | null {
-    if (!run) return null;
+    if (!run || !ownsPanelScript(run, this.state().reader)) return null;
     const id = run.item.strategyId;
     if (id === undefined || id === null) return run.result.inputs;
-    const stored = this.stored();
+    const stored = this.state().stored();
     return id in stored ? withSavedDefaults(run.result.inputs, stored[id]) : null;
   }
 
   /** Read an engine strategy's stored inputs (`GET strategy/{id}`), once per id; others have none. */
   loadStoredInputs(item: ChartScriptItem): void {
     const id = item.strategyId;
-    if (id === undefined || id === null || id in this.stored() || this.reading.has(id)) return;
-    this.reading.add(id);
+    const state = this.state();
+    if (id == null || id in state.stored() || state.reading.has(id)) return;
+    if (state.reader !== undefined && !this.owned().some((run) => run.item === item)) return;
+    state.reading.add(id);
+    const finish = (inputs: ScriptInputValues) => {
+      if (state !== this.state()) return;
+      state.reading.delete(id);
+      state.stored.update((m) => ({ ...m, [id]: inputs }));
+    };
     this.host.storedInputs(id).subscribe({
-      next: (inputs) => {
-        this.reading.delete(id);
-        this.stored.update((m) => ({ ...m, [id]: inputs }));
-      },
+      next: finish,
       // Unreadable: the source's defaults, rather than a dialog that never shows its inputs.
-      error: () => {
-        this.reading.delete(id);
-        this.stored.update((m) => ({ ...m, [id]: {} }));
-      },
+      error: () => finish({}),
     });
   }
 
@@ -185,7 +200,7 @@ export class ScriptSettings<R extends SettingsRun> {
    * history and the saved layout take them without waiting for this run to land.
    */
   apply(key: string, values: ScriptInputValues): void {
-    const run = this.runs().find((r) => r.item.key === key);
+    const run = this.owned().find((r) => r.item.key === key);
     if (!run) return;
     if (!sameInputValues(run.values, values))
       this.runs.update((runs) => runs.map((r) => (r === run ? { ...r, values } : r)));
@@ -198,7 +213,7 @@ export class ScriptSettings<R extends SettingsRun> {
    * re-runs, a symbol switch, Bar Replay) keep them for this chart session.
    */
   applyProperties(key: string, properties: ScriptStrategyPropertyOverrides): void {
-    const run = this.runs().find((r) => r.item.key === key);
+    const run = this.owned().find((r) => r.item.key === key);
     if (!run || run.item.kind !== 'strategy') return;
     const { strategyProperties: _previous, ...rest } = run.item;
     const item: ChartScriptItem = Object.keys(properties).length
@@ -210,13 +225,15 @@ export class ScriptSettings<R extends SettingsRun> {
 
   /** "Save as default": a copy of this saved script added to a chart starts with these values. */
   saveDefault(key: string, values: ScriptInputValues): void {
-    const run = this.runs().find((r) => r.item.key === key);
+    const run = this.owned().find((r) => r.item.key === key);
     const id = run ? savedScriptId(run.item) : null;
     if (id === null || this.saving()) return;
-    this.saving.set(true);
+    const state = this.state();
+    state.saving.set(true);
     this.host.saveDefault(id, values).subscribe({
       next: (saved) => {
-        this.saving.set(false);
+        if (state !== this.state()) return;
+        state.saving.set(false);
         this.host.notify(
           'success',
           Object.keys(values).length
@@ -225,7 +242,8 @@ export class ScriptSettings<R extends SettingsRun> {
         );
       },
       error: (e: Error) => {
-        this.saving.set(false);
+        if (state !== this.state()) return;
+        state.saving.set(false);
         this.host.notify('error', e?.message || 'Saving the default inputs failed.');
       },
     });

@@ -119,6 +119,85 @@ describe('ScriptSettings — a Pine chip’s Settings on the chart', () => {
     expect(host.storedInputs).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['cached', 'late', 'late error', 'failed second read', 'same reader', 'flag off'])(
+    'keeps stored strategy inputs and pending reads with their reader (%s)',
+    (stage) => {
+      const reader = signal('u1@org1');
+      const strategy = () => ({
+        ...runOf(item('strategy:7', { strategyId: 7, pineSource: undefined })),
+        reader: reader(),
+      });
+      const old = new Subject<ScriptInputValues>();
+      const current = new Subject<ScriptInputValues>();
+      const storedInputs = vi.fn().mockReturnValueOnce(old).mockReturnValue(current);
+      const first = strategy();
+      const { list, settings } = make([first], {
+        reader: stage === 'flag off' ? undefined : reader,
+        storedInputs,
+      });
+      const defaults = () => settings.inputs()?.map((i) => inputDefault(i));
+      settings.open('strategy:7');
+      if (stage === 'cached') old.next({ [COLOUR]: false });
+      if (stage !== 'same reader') reader.set('u1@org2');
+      const switched = stage !== 'same reader' && stage !== 'flag off';
+      if (switched) {
+        expect.soft(settings.run()).toBeNull();
+        expect.soft(settings.inputsOf(first)).toBeNull();
+      }
+      list.set([strategy()]);
+      settings.open('strategy:7');
+      expect.soft(defaults()).toBeUndefined();
+      expect.soft(storedInputs).toHaveBeenCalledTimes(switched ? 2 : 1);
+      if (stage === 'failed second read') current.error(new Error('unavailable'));
+      else current.next({ 'Signals::Sensitivity': 2.7 });
+      if (stage === 'late error') old.error(new Error('unavailable'));
+      else if (stage !== 'cached') old.next({ [COLOUR]: false });
+      expect(defaults()).toEqual(
+        switched ? [true, stage === 'failed second read' ? 1.3 : 2.7] : [false, 1.3],
+      );
+    },
+  );
+
+  it('ignores dialog actions on the previous reader’s run before the page retires it', () => {
+    const reader = signal<string | null>('u1@org1');
+    const old = { ...runOf(item('mine:7', { kind: 'strategy' })), reader: reader() };
+    const { host, settings, list } = make([old], { reader });
+    settings.open('mine:7');
+    reader.set(null);
+    settings.open('mine:7');
+    settings.apply('mine:7', { [COLOUR]: false });
+    settings.applyProperties('mine:7', {});
+    settings.saveDefault('mine:7', {});
+    settings.saveTemplate('mine:7', 'private', {});
+    expect(settings.run()).toBeNull();
+    expect(list()[0]).toBe(old);
+    expect(host.run).not.toHaveBeenCalled();
+    expect(host.saveDefault).not.toHaveBeenCalled();
+    expect(host.notify).not.toHaveBeenCalled();
+  });
+
+  it('does not finish the next reader’s pending default save with a late refusal', () => {
+    const reader = signal('u1@org1');
+    const makeRun = () => ({ ...runOf(item('mine:7')), reader: reader() });
+    const old = new Subject<SavedChartScript>();
+    const current = new Subject<SavedChartScript>();
+    const { list, host, settings } = make([makeRun()], {
+      reader,
+      saveDefault: vi.fn().mockReturnValueOnce(old).mockReturnValue(current),
+    });
+    settings.saveDefault('mine:7', {});
+    reader.set('u2@org1');
+    list.set([makeRun()]);
+    settings.saveDefault('mine:7', {});
+    old.error(new Error('Old private name'));
+    expect(host.notify).not.toHaveBeenCalled();
+    expect(host.saveDefault).toHaveBeenCalledTimes(2);
+    expect(settings.saving()).toBe(true);
+    current.next({ name: 'New' } as SavedChartScript);
+    expect(settings.saving()).toBe(false);
+    expect(host.notify).toHaveBeenCalledTimes(1);
+  });
+
   it('a strategy whose stored inputs cannot be read falls back to the source’s defaults', () => {
     const strategy = item('strategy:7', { strategyId: 7, pineSource: undefined });
     const { settings } = make([runOf(strategy)], {
