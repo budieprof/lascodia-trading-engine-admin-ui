@@ -4896,6 +4896,23 @@ export class ChartAnalysisPageComponent {
   private pausedScriptReader?: string;
   private waitingPine?: { request: SeriesId; grant: string };
   private pausedEdits?: Map<string, ChartScriptItem>;
+  // PC-I5 properties belong to this chart session only. Keep them off
+  // the workspace payload and tie them to the suspended definition.
+  private pausedProperties?: WeakMap<
+    WorkspaceScript,
+    {
+      reader: string;
+      properties: NonNullable<ChartScriptItem['strategyProperties']>;
+    }
+  >;
+
+  private holdStrategyProperties(w: WorkspaceScript, item: ChartScriptItem, reader: string): void {
+    if (item.kind === 'strategy' && item.strategyProperties)
+      (this.pausedProperties ??= new WeakMap()).set(w, {
+        reader,
+        properties: item.strategyProperties,
+      });
+  }
 
   private pauseRun(item: ChartScriptItem, values: ScriptInputValues, update?: ScriptUpdate): void {
     // An input change can beat the reader-change effect. Retire the old
@@ -4912,10 +4929,14 @@ export class ChartAnalysisPageComponent {
       (this.pausedEdits ??= new Map()).set(target, item);
       const original = { ...prior, values };
       if (this.savedRefresh?.has(prior)) this.savedRefresh.add(original);
+      const held = this.pausedProperties?.get(prior);
+      if (held) this.pausedProperties?.set(original, held);
       this.restoringScripts.set(scripts.map((w) => (w === prior ? original : w)));
       return;
     }
     const requested = workspaceScriptOf({ item, values, display: prior?.display });
+    if (prior && this.savedRefresh?.has(prior)) this.savedRefresh.add(requested);
+    this.holdStrategyProperties(requested, item, reader);
     this.restoringScripts.set([...scripts.filter((w) => w.key !== item.key), requested]);
     if (update && this.editorKey() === null) this.editorKey.set(item.key);
   }
@@ -5231,6 +5252,15 @@ export class ChartAnalysisPageComponent {
     if (scripts.length) {
       this.pausedScriptReader ??= this.selectedCandleReader ?? this.readerIdentity();
       this.markSavedRefresh(scripts);
+      // Only completed rows become new workspace objects. A pending
+      // first calculation keeps the same definition across outages.
+      if (this.readability && this.pausedScriptReader) {
+        for (const row of this.scriptRuns()) {
+          if (row.reader !== this.pausedScriptReader || !row.item.strategyProperties) continue;
+          const w = scripts.find((script) => script.key === row.item.key);
+          if (w) this.holdStrategyProperties(w, row.item, this.pausedScriptReader);
+        }
+      }
       // A push may already have started a detail read. Its answer is
       // tied to the retired row and cannot update a restored definition.
       if (this.savedScriptReads?.size) {
@@ -5287,6 +5317,9 @@ export class ChartAnalysisPageComponent {
     const item = edit ?? restoredScriptItem(w, this.chartScripts.savedScripts());
     const values = w.values ?? {};
     const reader = this.readability ? this.readerIdentity() : undefined;
+    const held = this.pausedProperties?.get(w);
+    if (!edit && reader && held?.reader === reader && item.kind === 'strategy')
+      item.strategyProperties = held.properties;
     const update: ScriptUpdate | undefined = edit
       ? {
           replaces: w.key,

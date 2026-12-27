@@ -1245,6 +1245,115 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     expect(p.pinePauseRows()).toEqual([]);
   });
 
+  it.each([
+    'landed',
+    'in flight',
+    'failed',
+    'editing inputs',
+    'editing properties',
+    'read pending',
+    'changed by push',
+    'new layout',
+    'second outage',
+    'denied',
+    'reset',
+    'removed',
+    'other reader',
+    'local copy',
+  ])('keeps session-only strategy properties and inputs through a candle outage (%s)', (stage) => {
+    const {
+      p,
+      reader,
+      requests,
+      runOnChart,
+      suspend,
+      resume,
+      trigger,
+      candles,
+      display,
+      permissions,
+    } = candleGap('main', true);
+    const key = 'mine:9';
+    const properties = { initialCapital: 31000, pyramiding: 3 };
+    const values = { len: 27 };
+    const reply = (i: number, text: string) => {
+      requests[i].next(item(key, 'strategy', text));
+      requests[i].complete();
+    };
+    const settings = restartSettings(p);
+    if (stage !== 'read pending') reply(0, 'first');
+    TestBed.tick();
+    settings.apply(key, values);
+    if (stage === 'editing properties') candles.set(false);
+    settings.applyProperties(key, properties);
+    if (stage === 'reset') settings.applyProperties(key, {});
+    if (stage === 'editing inputs') {
+      candles.set(false);
+      settings.apply(key, { len: 32 });
+    }
+    if (stage === 'local copy') {
+      const run = p.scriptRuns()[0];
+      p.scriptRuns.set([{ ...run, item: { ...run.item, key: 'editor:copy', editorSavedId: '9' } }]);
+    }
+    const later = ['in flight', 'failed', 'second outage'].includes(stage);
+    const run = new Subject<ChartScriptResult>();
+    if (later) {
+      runOnChart.mockReturnValueOnce(run);
+      trigger('push');
+      reply(1, 'second');
+      if (stage === 'failed') run.error(new Error('Interrupted'));
+    }
+    TestBed.tick();
+    if (candles()) suspend();
+    const before = requests.length;
+    runOnChart.mockClear();
+    expect(p.workspaceScripts()[0]).not.toHaveProperty('strategyProperties');
+    expect(p.workspaceScripts()[0].values).toEqual(
+      stage === 'editing inputs' ? { len: 32 } : values,
+    );
+    if (stage === 'other reader') reader.set('other');
+    if (stage === 'removed') p.removeScriptFromChart(key);
+    if (stage === 'new layout')
+      p.restorePine([{ ...item(key, 'strategy', 'replacement'), values, display }]);
+    if (stage === 'denied') permissions.set([]);
+    if (stage === 'changed by push') trigger('push');
+    resume();
+    expect(run.observed).toBe(false);
+    if (stage === 'other reader' || stage === 'removed') {
+      expect(requests).toHaveLength(before);
+      expect(runOnChart).not.toHaveBeenCalled();
+      return;
+    }
+    if (stage === 'denied') {
+      expect(runOnChart).not.toHaveBeenCalled();
+      permissions.set([Permission.AccessViewer]);
+      TestBed.tick();
+    }
+    const read = later || ['denied', 'read pending', 'changed by push'].includes(stage);
+    expect(requests).toHaveLength(before + Number(read));
+    if (read) {
+      expect(runOnChart).not.toHaveBeenCalled();
+      if (stage === 'second outage') {
+        suspend();
+        expect(requests[before].observed).toBe(false);
+        resume();
+        expect(requests).toHaveLength(before + 2);
+      }
+      reply(requests.length - 1, 'latest');
+    }
+    TestBed.tick();
+    expect(runOnChart).toHaveBeenCalledOnce();
+    const effective = stage === 'reset' || stage === 'new layout' ? undefined : properties;
+    expect.soft(runOnChart.mock.calls[0][0].strategyProperties).toEqual(effective);
+    expect(p.scriptRuns()[0].item.strategyProperties).toEqual(effective);
+    expect(p.scriptRuns()[0]).toMatchObject({
+      item: { pineSource: read ? 'latest' : stage === 'new layout' ? 'replacement' : 'first' },
+      values: stage === 'editing inputs' ? { len: 32 } : values,
+      display,
+    });
+    expect(p.workspaceScripts()[0]).not.toHaveProperty('strategyProperties');
+  });
+
   function recoveringReplay(where: 'main' | 'layout' | 'shared' | 'shared layout') {
     const fixture = recoveringSavedScript(where, true);
     const { p } = fixture;
