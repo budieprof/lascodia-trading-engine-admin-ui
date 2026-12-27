@@ -107,6 +107,7 @@ export class ChartSessionStore {
   }
   /** Ticks applied to the chart's newest bar, ever; against {@link tailMergedAt}: any since the last merge. */
   private ticksApplied = 0;
+  private lastTickAt: number | null = null;
   /** {@link ticksApplied} when the engine's newest bars were last laid over the chart's. */
   private tailMergedAt = 0;
   /** A timer and a rollover can share a read. A catch-up needs a new one even for the same series. */
@@ -138,6 +139,7 @@ export class ChartSessionStore {
   /** A load's bars on screen as `symbol`/`resolution`'s, with the forming-bar bookkeeping reset to them. */
   acceptBars(symbol: string, resolution: TvResolution, bars: Bar[]): void {
     this.accepted = true;
+    this.lastTickAt = null;
     this.historyStart.set(null);
     this.bars.set(bars);
     this.barsFor.set({ symbol, resolution });
@@ -321,9 +323,17 @@ export class ChartSessionStore {
       return;
     const current = this.bars();
     if (current.length === 0) return;
+    if (
+      this.deps.recovery &&
+      (this.liveScope() === null ||
+        at < current[current.length - 1].time ||
+        (this.lastTickAt !== null && at < this.lastTickAt))
+    )
+      return;
 
     if (isSessionResolution(this.resolution())) {
-      this.applyTickOnSessionGrid(current, price, at);
+      const applied = this.applyTickOnSessionGrid(current, price, at);
+      if (this.deps.recovery && !applied) return;
       this.widenWick(current, range);
       return;
     }
@@ -338,6 +348,13 @@ export class ChartSessionStore {
       this.resolution(),
       this.deps.feed.gridOf(this.symbol()),
     );
+    if (this.deps.recovery) {
+      // A stored candle is already closed. An older or out-of-session
+      // print cannot lend its range to a later bar either.
+      if (!next || (this.lastStored !== null && next[next.length - 1].time <= this.lastStored))
+        return;
+      this.lastTickAt = at;
+    }
     if (next) this.bars.set(next);
     this.widenWick(current, range);
   }
@@ -366,7 +383,7 @@ export class ChartSessionStore {
    * a whole period, no session known), it asks for the newest bars instead, once per bar
    * ({@link SessionRollover}).
    */
-  private applyTickOnSessionGrid(current: Bar[], price: number, at: number): void {
+  private applyTickOnSessionGrid(current: Bar[], price: number, at: number): boolean {
     const calendar = this.tradingCalendar();
     const resolution = this.resolution();
     const outcome = applySessionTick(
@@ -377,13 +394,15 @@ export class ChartSessionStore {
     );
     if (outcome.kind === 'update' || outcome.kind === 'open') {
       this.ticksApplied++;
+      if (this.deps.recovery) this.lastTickAt = at;
       this.bars.set(outcome.bars);
-      return;
+      return true;
     }
-    if (outcome.kind !== 'rollover') return;
+    if (outcome.kind !== 'rollover') return false;
     const key = `${this.symbol()}|${this.resolution()}|${current[current.length - 1].time}`;
     const rollover = this.rollover;
-    if (!rollover.request(key)) return;
+    if (!rollover.request(key)) return false;
     void this.syncFormingBars().finally(() => rollover.done(key));
+    return false;
   }
 }
