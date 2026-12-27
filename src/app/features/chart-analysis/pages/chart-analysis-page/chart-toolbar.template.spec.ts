@@ -46,6 +46,30 @@ const find = (name: string, value: string, items = toolbar) => {
 };
 
 describe('C11 chart toolbar', () => {
+  it('groups the primary and workspace commands without changing their tab order', () => {
+    const bar = find('class', 'toolbar');
+    const groups = toolbar.filter(
+      (el) =>
+        attr(el, 'role') === 'group' &&
+        el.sourceSpan.start.offset > bar.sourceSpan.start.offset &&
+        el.sourceSpan.end.offset < bar.sourceSpan.end.offset &&
+        attr(el, 'style') === 'display: contents',
+    );
+    expect(groups.map((el) => attr(el, 'aria-label'))).toEqual([
+      'Analysis tools',
+      'Alerts and analysis',
+      'Trading and replay',
+      'Edit and zoom',
+      'Chart workspace',
+    ]);
+    for (const group of groups) {
+      const outlet = group.sourceSpan.toString().match(/\[ngTemplateOutlet\]="(\w+)"/)?.[1];
+      expect(outlet).toBeTruthy();
+      // Flag off uses the same controls, without a grouping element.
+      expect(bar.sourceSpan.toString().split(`[ngTemplateOutlet]="${outlet}"`)).toHaveLength(3);
+    }
+  });
+
   it('keeps all starred intervals in the picker when the shortcut row runs out of room', () => {
     const row = find('appChartIntervalShortcuts', 'favouriteIntervals()');
     expect(attr(row, 'returnFocus')).toBe('intervalButton');
