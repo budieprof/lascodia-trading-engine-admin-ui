@@ -1642,3 +1642,16 @@ These commits are a set of their own, after the attachment set. Report for
 review after 54 and 55, and again after 56 and 57. The wait for the first
 review does not hold up 56. After 57, stop: there is no further chart work for
 this branch until a new note is written here.
+
+## Working alone until Tuesday 29 December 2026
+
+The operator and the reviewers are paused until Tuesday morning; the owner wants
+you to go on and finish. Do the documents commit, item 59, then 54 to 57, in
+that order. Do not wait for a review: write the READY notes and go on. The
+reviews of 54/55 and 56/57 follow on Tuesday. If an item needs a decision from
+the operator, write the question in its READY note and go on with the next item.
+Release, push to main and live requests stay forbidden as before.
+
+When 57 is committed, or nothing is left that you can do without an answer, stop
+the driver, so that no empty turns run:
+`touch "/Users/olabodeolaleye/Developments/Software Projects/personal/Lascodia Trading Engine/.chart-driver/STOP"`
