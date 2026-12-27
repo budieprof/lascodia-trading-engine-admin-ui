@@ -1,4 +1,5 @@
-import { computed, signal } from '@angular/core';
+import { computed, linkedSignal } from '@angular/core';
+import { ownsPanelScript } from '../../workspace/chart-panels';
 
 /** The part of a chart script the editor reads. */
 export interface EditorScriptItem {
@@ -10,15 +11,17 @@ export interface EditorScriptItem {
 
 /** The part of a chart script run the editor reads. */
 export interface EditorScriptRun<I extends EditorScriptItem = EditorScriptItem> {
+  reader?: string | null;
   item: I;
   result: { title?: string | null; kind: string };
 }
 
 /** What the editor reads on the chart page (accessors, so it can be built before the page's fields). */
 export interface ChartEditorStateDeps<I extends EditorScriptItem, R extends EditorScriptRun<I>> {
+  reader?: () => string | null;
   scriptRuns: () => readonly R[];
   /** Scripts whose first run failed: not on the chart yet, but the editor can show (and fix) them. */
-  pendingScripts: () => ReadonlyMap<string, { item: I }>;
+  pendingScripts: () => ReadonlyMap<string, { item: I; reader?: string | null }>;
   /** The dock: opening the editor shows it and brings it to the front. */
   dock: { editorOpen: { set(open: boolean): void; (): boolean }; frontDock(which: 'editor'): void };
   /**
@@ -40,17 +43,34 @@ export class ChartEditorState<
 > {
   constructor(private readonly deps: ChartEditorStateDeps<I, R>) {}
 
-  /** The chart script the editor is showing (its run key), or null for a new script. */
-  readonly editorKey = signal<string | null>(null);
-  /** Engine strategy sources, fetched once per id. */
-  readonly strategySources = signal<Record<number, string | null>>({});
-  readonly editorTarget = computed(() => {
+  // A fresh owner also gives the dock a new editor instance, including
+  // its private undo history. Ordinary updates keep the mounted editor.
+  private readonly owner = computed(() => ({ reader: this.deps.reader?.() }));
+  readonly panels = computed(() => (this.owner().reader === null ? [] : [this.owner()]));
+  private readonly runs = computed(() => {
+    const reader = this.owner().reader;
     const runs = this.deps.scriptRuns();
+    return reader === undefined ? runs : runs.filter((r) => ownsPanelScript(r, reader));
+  });
+
+  private pending(key: string | null): I | undefined {
+    const row = key === null ? undefined : this.deps.pendingScripts().get(key);
+    return row && ownsPanelScript(row, this.owner().reader) ? row.item : undefined;
+  }
+
+  /** The chart script the editor is showing (its run key), or null for a new script. */
+  readonly editorKey = linkedSignal({ source: this.owner, computation: (): string | null => null });
+  /** Engine strategy sources, fetched once per id. */
+  readonly strategySources = linkedSignal({
+    source: this.owner,
+    computation: (): Record<number, string | null> => ({}),
+  });
+  readonly editorTarget = computed(() => {
+    const runs = this.runs();
     const key = this.editorKey();
     const run = runs.find((r) => r.item.key === key) ?? null;
     // A script whose first run failed is not on the chart yet, but its source can be fixed here.
-    const pending = run || key === null ? null : (this.deps.pendingScripts().get(key) ?? null);
-    const item = run?.item ?? pending?.item;
+    const item = run?.item ?? this.pending(key);
     if (!item) return null;
     const id = item.strategyId ?? null;
     const source = item.pineSource ?? (id !== null ? (this.strategySources()[id] ?? null) : null);
@@ -67,12 +87,18 @@ export class ChartEditorState<
    * The operator removed the script the editor showed: until it is pointed at a script again, the editor opens on the
    * starter template. Saved with the layout's dock, so a reload does not bring a chart script back into it.
    */
-  readonly editorCleared = signal(false);
+  readonly editorCleared = linkedSignal({ source: this.owner, computation: (): boolean => false });
 
   /** The editor's current text, for the script it shows — kept here so it reads even with the tester in front. */
-  readonly editorDraft = signal<{ key: string | null; text: string } | null>(null);
+  readonly editorDraft = linkedSignal({
+    source: this.owner,
+    computation: (): { key: string | null; text: string } | null => null,
+  });
   /** Text the assistant (or a layout, or a draft) wrote, pushed into the editor (a new seq applies it). */
-  readonly assistSource = signal<{ text: string; seq: number } | null>(null);
+  readonly assistSource = linkedSignal({
+    source: this.owner,
+    computation: (): { text: string; seq: number } | null => null,
+  });
   private assistSeq = 0;
 
   /** Push text into the editor (a new seq, so the editor applies it even when the text is the same). */
@@ -82,24 +108,32 @@ export class ChartEditorState<
 
   /** Point the editor at a chart script, loading an engine strategy's source when needed. */
   openScriptSource(key: string | null): void {
+    const owner = this.owner();
+    if (owner.reader === null) return;
     if (key !== this.editorKey()) this.assistSource.set(null);
-    const runs = this.deps.scriptRuns();
+    const runs = this.runs();
     // Unlinked, it shows the chart's strategy or newest script — unless a removal cleared it.
     const fallback = this.editorCleared()
       ? null
       : ((runs.find((r) => r.result.kind === 'strategy') ?? runs[runs.length - 1])?.item.key ??
         null);
     const target = key ?? fallback;
+    const item = runs.find((r) => r.item.key === target)?.item ?? this.pending(target);
+    if (
+      owner.reader !== undefined &&
+      target &&
+      !item &&
+      (this.deps.scriptRuns().some((r) => r.item.key === target) ||
+        this.deps.pendingScripts().has(target))
+    )
+      return;
     if (target !== null) this.editorCleared.set(false);
     this.editorKey.set(target);
-    const item =
-      runs.find((r) => r.item.key === target)?.item ??
-      (target !== null ? this.deps.pendingScripts().get(target)?.item : undefined);
     const id = item?.strategyId;
     if (id !== undefined && id !== null && !item?.pineSource && !(id in this.strategySources())) {
-      this.deps.fetchStrategySource(id, (source) =>
-        this.strategySources.update((m) => ({ ...m, [id]: source })),
-      );
+      this.deps.fetchStrategySource(id, (source) => {
+        if (owner === this.owner()) this.strategySources.update((m) => ({ ...m, [id]: source }));
+      });
     }
     this.deps.dock.editorOpen.set(true);
     this.deps.dock.frontDock('editor');

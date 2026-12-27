@@ -1250,6 +1250,7 @@ export class ChartAnalysisPageComponent {
    * members of the same names below are aliases of its signals.
    */
   readonly editor = new ChartEditorState<ChartScriptItem, ChartScriptRun>({
+    reader: this.readability ? () => this.readerIdentity() || null : undefined,
     scriptRuns: () => this.scriptRuns(),
     pendingScripts: () => this.pendingScripts(),
     dock: {

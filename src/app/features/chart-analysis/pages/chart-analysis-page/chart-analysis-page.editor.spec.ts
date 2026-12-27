@@ -10,6 +10,7 @@ import { ChartAnalysisPageComponent, type ChartScriptRun } from './chart-analysi
 import { realtimePageState } from './chart-analysis-page.realtime.testing';
 import { dockPageState } from './chart-analysis-page.dock.testing';
 import { editorPageState } from './chart-analysis-page.editor.testing';
+import { ChartEditorState } from './chart-editor-state';
 import { attachScriptEngine } from './chart-analysis-page.engine.testing';
 
 // The page's own methods, run against just the state they touch: the component's prototype with
@@ -97,6 +98,83 @@ function editing(p: Page, key: string, open = true): void {
   p['assistSource'].set({ text: 'from the assistant', seq: 3 });
   if (!open) p.editorOpen.set(false);
 }
+
+describe('Pine editor across people and organisations', () => {
+  function setup(guard = true) {
+    const reader = signal<string | null>('u1@org1');
+    const key = 'strategy:7';
+    const strategy = () => ({
+      ...run({ ...item(key), source: 'strategy' as const, strategyId: 7, pineSource: undefined }),
+      reader: reader(),
+    });
+    const runs = signal([strategy()]);
+    const pending = signal(new Map([[key, { item: runs()[0].item, reader: reader() }]]));
+    const replies: ((source: string) => void)[] = [];
+    const editor = new ChartEditorState({
+      reader: guard ? reader : undefined,
+      scriptRuns: runs,
+      pendingScripts: pending,
+      dock: dockPageState(runs).dock,
+      fetchStrategySource: (_id, done) => replies.push(done),
+    });
+    editor.openScriptSource(key);
+    return { reader, editor, replies, key, runs, strategy };
+  }
+
+  it.each(['loaded', 'late', 'late failure', 'second read failed', 'round trip'])(
+    'does not reuse another reader’s strategy source or draft for the same id (%s)',
+    (stage) => {
+      const { reader, editor, replies, key, runs, strategy } = setup();
+      const mounted = editor.panels()[0];
+      if (stage === 'loaded') replies[0]('plot(low)');
+      editor.writeDraft('private edits');
+      reader.set('u1@org2');
+      expect(editor.panels()[0]).not.toBe(mounted);
+      expect.soft(editor.draftText()).toBe('');
+      expect.soft(editor.assistSource()).toBeNull();
+      expect.soft(editor.editorTarget()).toBeNull();
+      expect.soft(editor.editorKey()).toBeNull();
+      if (stage === 'round trip') reader.set('u1@org1');
+      runs.set([strategy()]);
+      editor.openScriptSource(key);
+      expect.soft(editor.editorTarget()?.loading).toBe(true);
+      expect.soft(replies).toHaveLength(2);
+      const second = stage === 'second read failed' ? '' : 'plot(high)';
+      replies[1]?.(second);
+      if (stage !== 'loaded') replies[0](stage === 'late failure' ? '' : 'plot(low)');
+      expect(editor.draftText()).toBe(second);
+      expect(editor.editorTarget()?.source).toBe(second);
+    },
+  );
+
+  it.each(['pending', 'running', 'signed out'])(
+    'never reads a previous reader’s strategy while a row is being detached (%s)',
+    (stage) => {
+      const { reader, editor, replies, key, runs } = setup();
+      if (stage === 'pending') runs.set([]);
+      reader.set(stage === 'signed out' ? null : 'u2@org1');
+      if (stage === 'signed out') expect(editor.panels()).toEqual([]);
+      editor.openScriptSource(key);
+      expect(replies).toHaveLength(1);
+      expect(editor.editorTarget()).toBeNull();
+      expect(editor.editorKey()).toBeNull();
+    },
+  );
+
+  it.each(['same reader', 'flag off'])('retains the editor and its cached lookup (%s)', (stage) => {
+    const { reader, editor, replies, key } = setup(stage !== 'flag off');
+    const mounted = editor.panels()[0];
+    replies[0]('plot(low)');
+    editor.writeDraft('private edits');
+    reader.set(stage === 'same reader' ? 'u1@org1' : 'u2@org1');
+    expect(editor.panels()[0]).toBe(mounted);
+    editor.openScriptSource(key);
+    expect(replies).toHaveLength(1);
+    expect(editor.editorTarget()?.source).toBe('plot(low)');
+    expect(editor.draftText()).toBe('private edits');
+    expect(editor.assistSource()?.text).toBe('private edits');
+  });
+});
 
 describe('chart page — removing a Pine script from the chart clears the editor showing it', () => {
   it('removing the script the editor shows clears and closes the editor', () => {

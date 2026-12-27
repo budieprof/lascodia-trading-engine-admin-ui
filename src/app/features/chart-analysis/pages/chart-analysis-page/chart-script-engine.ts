@@ -91,6 +91,7 @@ export interface RunInFlight extends SeriesId {
 
 /** A script asked onto the chart whose first run has not landed (on its way, or failed). */
 export interface PendingScript {
+  reader?: string | null;
   item: ChartScriptItem;
   values: ScriptInputValues;
   symbol: string;
@@ -378,7 +379,13 @@ export class ChartScriptEngine {
       this.runningKeys.update((m) => new Map(m).set(key, ticket));
       if (!this.host.scriptRuns().some((r) => r.item.key === key))
         this.pendingScripts.update((m) =>
-          new Map(m).set(key, { item, values, symbol, resolution }),
+          new Map(m).set(key, {
+            item,
+            values,
+            symbol,
+            resolution,
+            ...(reader !== undefined ? { reader } : {}),
+          }),
         );
       const target = update?.replaces;
       if (target && target !== key) this.scriptUpdates.update((m) => new Map(m).set(target, key));

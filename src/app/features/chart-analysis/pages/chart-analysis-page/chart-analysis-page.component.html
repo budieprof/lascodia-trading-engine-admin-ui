@@ -2367,25 +2367,27 @@
           (closed)="closeLogs()"
         />
       } @else if (tab === 'editor') {
-        <app-script-editor-panel
-          [symbol]="symbol()"
-          [resolution]="resolution()"
-          [initialSource]="editorTarget()?.source ?? null"
-          [initialName]="editorTarget()?.name ?? null"
-          [onChart]="!!editorTarget()"
-          [loading]="!!editorTarget()?.loading"
-          [strategyId]="editorTarget()?.strategyId ?? null"
-          [scriptKey]="editorTarget()?.key ?? null"
-          [externalSource]="assistSource()"
-          [barJumps]="readability"
-          [chartResult]="editorChartResult()"
-          [replayHeadMs]="replayBarLimitMs()"
-          (barJump)="focusBar($event)"
-          (sourceChange)="onEditorSource($event)"
-          (add)="onEditorAdd($event)"
-          (saved)="onEditorSaved()"
-          (closed)="editorOpen.set(false)"
-        />
+        @for (owner of editor.panels(); track owner) {
+          <app-script-editor-panel
+            [symbol]="symbol()"
+            [resolution]="resolution()"
+            [initialSource]="editorTarget()?.source ?? null"
+            [initialName]="editorTarget()?.name ?? null"
+            [onChart]="!!editorTarget()"
+            [loading]="!!editorTarget()?.loading"
+            [strategyId]="editorTarget()?.strategyId ?? null"
+            [scriptKey]="editorTarget()?.key ?? null"
+            [externalSource]="assistSource()"
+            [barJumps]="readability"
+            [chartResult]="editorChartResult()"
+            [replayHeadMs]="replayBarLimitMs()"
+            (barJump)="focusBar($event)"
+            (sourceChange)="onEditorSource($event)"
+            (add)="onEditorAdd($event)"
+            (saved)="onEditorSaved()"
+            (closed)="editorOpen.set(false)"
+          />
+        }
       } @else if (strategyRun(); as run) {
         <app-strategy-tester-panel
           [result]="replayLimited() && testerSuspended() ? null : run.result"
