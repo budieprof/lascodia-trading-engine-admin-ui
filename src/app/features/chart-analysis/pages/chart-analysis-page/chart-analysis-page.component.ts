@@ -4065,7 +4065,7 @@ export class ChartAnalysisPageComponent {
       void this.feed.learnSession(symbol, ...cancellation);
     const now = Date.now();
     try {
-      const { bars } = await this.feed.getBars(
+      const { bars, synthetic } = await this.feed.getBars(
         symbol,
         resolution,
         0,
@@ -4083,7 +4083,11 @@ export class ChartAnalysisPageComponent {
       if (this.readability) this.exportReader.set(this.readerIdentity());
       // US04: a synthetic's legs seed its live price; its chip says how it was built.
       const syn = parseSynthetic(symbol);
-      const build = syn ? this.feed.syntheticBuildOf(symbol, resolution) : null;
+      const build = ticket
+        ? synthetic
+        : syn
+          ? this.feed.syntheticBuildOf(symbol, resolution)
+          : null;
       this.syntheticTicks.reset(syn, build?.lastA ?? null, build?.lastB ?? null);
       this.legPrints = undefined;
       this.syntheticNote.set(syn && build ? syntheticNotice(syn, build) : null);

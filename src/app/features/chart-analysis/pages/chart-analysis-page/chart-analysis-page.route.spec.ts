@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { convertToParamMap } from '@angular/router';
 
 import { RequestSequencer } from '../../datafeed/quality/request-sequencer';
+import { SyntheticTicks } from '../../compare/synthetic';
 import { LIVE_CUT } from '../../replay/cut/information-cut';
 import { Permission } from '@core/auth/permissions.generated';
 import { ScriptingApiError } from '@core/services/scripting.service';
@@ -261,6 +262,22 @@ describe('C26 main candle selection', () => {
     return { p, feed, pending, account, identity, refusal, historyLoaded, requests };
   }
   const bars = [{ time: 1000, open: 1, high: 3, low: 1, close: 2, volume: 1 }];
+
+  it('seeds the first live ratio from the accepted answer even after a different history join', async () => {
+    const { p, feed, pending } = controlled();
+    p.symbol.set('RATIO(EURUSD,GBPUSD)');
+    const ticks = new SyntheticTicks();
+    Object.assign(p, { syntheticTicks: ticks });
+    const synthetic = { bars, lastA: 4, lastB: 2, carriedA: 0, carriedB: 0, dropped: 0 };
+    const otherBuild = vi.fn(() => ({ ...synthetic, lastB: 4, carriedA: 3 }));
+    Object.assign(feed, { syntheticBuildOf: otherBuild });
+    const main = p.reload();
+    pending[0].resolve({ bars, synthetic });
+    await main;
+    expect(ticks.price('EURUSD', 6)).toBe(3);
+    expect(p['syntheticNote']()).not.toContain('3 bars');
+    expect(otherBuild).not.toHaveBeenCalled();
+  });
 
   it('selects the actual candle reader before any request, retires it on refusal and leaves the flag-off path alone', async () => {
     const { p, pending, feed, account, identity } = controlled();
