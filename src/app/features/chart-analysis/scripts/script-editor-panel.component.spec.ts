@@ -135,6 +135,128 @@ describe('ScriptEditorPanelComponent', () => {
 
   const version = { id: 2, versionNumber: 2, createdAt: '2026-11-01T00:00:00Z', action: 'Saved' };
 
+  it.each([
+    'save',
+    'create',
+    'refusal',
+    'conflict',
+    'share',
+    'share refusal',
+    'import',
+    'import refusal',
+    'return',
+  ])('ignores the previous buffer’s pending %s after another script opens', async (stage) => {
+    const { cmp, second, select } = mounted();
+    const reply = new Subject<unknown>();
+    const saved = vi.fn();
+    cmp.saved.subscribe(saved);
+    if (stage === 'create') cmp.bound.set(null);
+    const share = stage.startsWith('share');
+    const importing = stage.startsWith('import');
+    scripts['saveScript'].mockReturnValueOnce(reply);
+    scripts['setVisibility'].mockReturnValueOnce(reply);
+    scripts['importFromTradingView'].mockReturnValueOnce(reply);
+    dialogs.ask.mockResolvedValueOnce({ choice: 'import', text: 'address' });
+    const pending = share
+      ? cmp.toggleShare()
+      : importing
+        ? cmp.importFromTradingView()
+        : cmp.save();
+    await Promise.resolve();
+    expect(reply.observed).toBe(true);
+    select(second);
+    if (stage === 'return') select(SAVED);
+    const target = stage === 'return' ? SAVED : second;
+    const draft = { source: 'unsaved second draft', savedAt: Date.now(), baseRevision: 'r8' };
+    writeDraft(draftKey('chart', target.id), draft);
+    expect.soft(cmp.saving()).toBe(false);
+    expect.soft(cmp.sharing()).toBe(false);
+    expect.soft(cmp.importing()).toBe(false);
+    if (stage === 'conflict') reply.error(new ScriptingApiError('changed', '-409'));
+    else if (stage.includes('refusal')) reply.error(new Error('old error'));
+    else reply.next({ ...SAVED, revision: 'r9', visibility: 'Shared', pineSource: 'wrong text' });
+    await pending;
+    expect.soft(scripts['latest']).not.toHaveBeenCalled();
+    expect.soft(cmp.bound()).toEqual(target);
+    expect.soft(cmp.source()).toBe(target.source);
+    expect.soft(cmp.error()).toBeNull();
+    expect.soft(cmp.savedNote()).toBeNull();
+    expect.soft(saved).not.toHaveBeenCalled();
+    expect(readDraft(draftKey('chart', target.id))).toMatchObject(draft);
+  });
+
+  it.each(['overwrite', 'rename', 'share', 'import', 'reload', 'copy', 'retry'])(
+    'cancels a pending %s decision on a script change',
+    async (action) => {
+      const { cmp, select, second } = mounted();
+      const conflict = ['reload', 'copy', 'retry'].includes(action);
+      const decide = async () => {
+        select(second);
+        return { choice: action === 'retry' ? 'overwrite' : action, text: 'new text' };
+      };
+      dialogs.ask.mockImplementationOnce(decide);
+      dialogs.confirm.mockImplementationOnce(async () => {
+        await decide();
+        return true;
+      });
+      scripts['setVisibility'].mockReturnValue(of(SAVED));
+      scripts['importFromTradingView'].mockReturnValue(of({ pineSource: 'imported', name: 'new' }));
+      if (action === 'share') await cmp.toggleShare();
+      else if (action === 'import') await cmp.importFromTradingView();
+      else {
+        if (conflict)
+          scripts['saveScript'].mockReturnValueOnce(
+            throwError(() => new ScriptingApiError('changed', '-409')),
+          );
+        else {
+          cmp.bound.set(null);
+          scripts['findOwnByName'].mockReturnValueOnce(SAVED);
+        }
+        await cmp.save();
+      }
+      const prompt = action === 'share' ? dialogs.confirm : dialogs.ask;
+      expect.soft(scripts['saveScript']).toHaveBeenCalledTimes(conflict ? 1 : 0);
+      expect.soft(scripts['setVisibility']).not.toHaveBeenCalled();
+      expect.soft(scripts['importFromTradingView']).not.toHaveBeenCalled();
+      expect.soft(scripts['latest']).toHaveBeenCalledTimes(conflict ? 1 : 0);
+      expect.soft(cmp.bound()).toEqual(second);
+      expect.soft(cmp.source()).toBe(second.source);
+      expect(prompt.mock.calls[0][1].aborted).toBe(true);
+    },
+  );
+
+  it('a first save completing cannot release the next script’s save lock', async () => {
+    const { cmp, second, select } = mounted();
+    const old = new Subject<unknown>();
+    const current = new Subject<unknown>();
+    scripts['saveScript'].mockReturnValueOnce(old).mockReturnValueOnce(current);
+    const first = cmp.save();
+    select(second);
+    const next = cmp.save();
+    expect(current.observed).toBe(true);
+    old.next(SAVED);
+    await first;
+    expect(cmp.saving()).toBe(true);
+    expect(cmp.bound()).toEqual(second);
+    current.next({ ...second, revision: 'new revision' });
+    await next;
+    expect(cmp.saving()).toBe(false);
+    expect(cmp.bound()?.revision).toBe('new revision');
+  });
+
+  it('retires compile diagnostics when a different script is loaded', () => {
+    const { cmp, second, select } = mounted();
+    const reply = new Subject<unknown>();
+    scripts['compile'] = () => reply;
+    cmp.compile();
+    expect(reply.observed).toBe(true);
+    select(second);
+    expect(reply.observed).toBe(false);
+    expect(cmp.compiling()).toBe(false);
+    reply.next({ success: true });
+    expect(cmp.result()).toBeNull();
+  });
+
   it.each(['mine:93', 'mine:draft-example', 'strategy:9', 'example:ema'])(
     'never guesses a different saved id from the source of %s',
     async (key) => {

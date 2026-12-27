@@ -481,16 +481,33 @@ export class ScriptEditorPanelComponent {
     : signal(this.auth.hasPermission(Permission.AccessOperator));
   private readonly autosaver = new DraftAutosaver(undefined, this.access);
 
-  private ownsBuffer(): boolean {
-    return !this.access || (!this.destroyRef.destroyed && this.access());
+  private buffer = this.access ? new AbortController() : undefined;
+
+  private ownsBuffer(owner?: AbortSignal): boolean {
+    return !this.access || (!owner?.aborted && !this.destroyRef.destroyed && this.access());
+  }
+
+  // The editor stays mounted across script changes. Close the old prompts
+  // and retire their callbacks, even when the same script is opened again.
+  private renewBuffer(): void {
+    if (!this.buffer) return;
+    this.buffer.abort();
+    this.buffer = new AbortController();
+    this.cancelHistory();
+    this.saving.set(false);
+    this.compiling.set(false);
+    this.importing.set(false);
+    this.sharing.set(false);
+    this.savedNote.set(null);
+    this.error.set(null);
   }
 
   private ask<T extends string>(options: ScriptDialogOptions<T>, owner?: AbortSignal) {
-    return this.dialogs.ask(options, owner ?? (this.access ? this.destroyRef : undefined));
+    return this.dialogs.ask(options, owner ?? this.buffer?.signal);
   }
 
   private confirm(options: Parameters<ScriptDialogService['confirm']>[0], owner?: AbortSignal) {
-    return this.dialogs.confirm(options, owner ?? (this.access ? this.destroyRef : undefined));
+    return this.dialogs.confirm(options, owner ?? this.buffer?.signal);
   }
   private readonly editorRef = viewChild(PineEditorComponent);
 
@@ -642,7 +659,11 @@ export class ScriptEditorPanelComponent {
       });
     });
     this.destroyRef.onDestroy(() => this.autosaver.flush());
-    if (this.access) this.destroyRef.onDestroy(() => this.cancelHistory());
+    if (this.access)
+      this.destroyRef.onDestroy(() => {
+        this.buffer?.abort();
+        this.cancelHistory();
+      });
     warnBeforeUnload(() => this.dirty(), this.destroyRef);
   }
 
@@ -671,9 +692,7 @@ export class ScriptEditorPanelComponent {
       return;
     if (this.access) {
       this.autosaver.flush();
-      this.cancelHistory();
-      this.savedNote.set(null);
-      this.error.set(null);
+      this.renewBuffer();
       // Never emit the previous script as a new target's draft while
       // waiting for an engine strategy's source.
       if (src === null) this.source.set(key ? '' : STARTER);
@@ -733,19 +752,26 @@ export class ScriptEditorPanelComponent {
 
   compile(): void {
     if (!this.ownsBuffer()) return;
+    const owner = this.buffer?.signal;
     this.compiling.set(true);
     this.error.set(null);
-    this.scripts
-      .compile(this.source(), this.symbol() ?? undefined, this.resolution() ?? undefined)
+    const request = this.scripts.compile(
+      this.source(),
+      this.symbol() ?? undefined,
+      this.resolution() ?? undefined,
+    );
+    (owner ? request.pipe(takeUntil(fromEvent(owner, 'abort'))) : request)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (r) => {
+          if (!this.ownsBuffer(owner)) return;
           this.result.set(r);
           this.compiling.set(false);
           if (r.declaration?.title && this.name() === 'My script')
             this.name.set(r.declaration.title);
         },
         error: (e: Error) => {
+          if (!this.ownsBuffer(owner)) return;
           this.error.set(e.message || 'Compile failed.');
           this.compiling.set(false);
         },
@@ -760,6 +786,7 @@ export class ScriptEditorPanelComponent {
    */
   async save(): Promise<void> {
     if (!this.ownsBuffer() || this.saving()) return;
+    const owner = this.buffer?.signal;
     this.error.set(null);
     const name = this.name().trim() || 'Untitled script';
     const b = this.bound();
@@ -789,24 +816,26 @@ export class ScriptEditorPanelComponent {
             { id: 'overwrite', label: `Replace “${name}”`, tone: 'danger' },
           ],
         });
-        if (!this.ownsBuffer()) return;
+        if (!this.ownsBuffer(owner)) return;
         if (r.choice === 'rename') await this.create(r.text.trim());
         else if (r.choice === 'overwrite') {
           const latest = await firstValueFrom(this.scripts.latest(taken.id));
-          if (!this.ownsBuffer()) return;
+          if (!this.ownsBuffer(owner)) return;
           await this.update(latest, name);
         }
         return;
       }
       await this.create(name);
     } catch (e) {
+      if (!this.ownsBuffer(owner)) return;
       this.fail(toScriptingError(e, 'Saving the script failed.'));
     } finally {
-      this.saving.set(false);
+      if (this.ownsBuffer(owner)) this.saving.set(false);
     }
   }
 
   private async create(name: string): Promise<void> {
+    const owner = this.buffer?.signal;
     const o = this.origin();
     try {
       const s = await firstValueFrom(
@@ -816,12 +845,13 @@ export class ScriptEditorPanelComponent {
           origin: o ? { sourceUrl: o.sourceUrl, licence: o.licence, author: o.author } : null,
         }),
       );
-      if (!this.ownsBuffer()) return;
+      if (!this.ownsBuffer(owner)) return;
       // The draft kept for the unsaved script is now the saved one.
       clearDraft(this.localKey());
       this.origin.set(null);
       this.afterSave(s, `Saved “${s.name}” to My scripts.`);
     } catch (e) {
+      if (!this.ownsBuffer(owner)) return;
       this.fail(toScriptingError(e, 'Saving the script failed.'));
     }
   }
@@ -835,6 +865,7 @@ export class ScriptEditorPanelComponent {
     name: string,
     overRevision?: string | null,
   ): Promise<void> {
+    const owner = this.buffer?.signal;
     try {
       const s = await firstValueFrom(
         this.scripts.saveScript({
@@ -847,12 +878,13 @@ export class ScriptEditorPanelComponent {
           },
         }),
       );
+      if (!this.ownsBuffer(owner)) return;
       this.afterSave(
         s,
         s.latestVersion ? `Saved “${s.name}” (v${s.latestVersion}).` : `Saved “${s.name}”.`,
       );
     } catch (e) {
-      if (!this.ownsBuffer()) return;
+      if (!this.ownsBuffer(owner)) return;
       const err = toScriptingError(e, 'Saving the script failed.');
       if (err.isConflict && overRevision === undefined) await this.resolveConflict(target, name);
       else this.fail(err);
@@ -861,14 +893,16 @@ export class ScriptEditorPanelComponent {
 
   /** The saved script changed after this edit started: compare, then the operator decides. */
   private async resolveConflict(target: SavedChartScript, name: string): Promise<void> {
+    const owner = this.buffer?.signal;
     let theirs: SavedChartScript;
     try {
       theirs = await firstValueFrom(this.scripts.latest(target.id));
     } catch (e) {
+      if (!this.ownsBuffer(owner)) return;
       this.fail(toScriptingError(e, 'The saved script changed and could not be read to compare.'));
       return;
     }
-    if (!this.ownsBuffer()) return;
+    if (!this.ownsBuffer(owner)) return;
     const r = await this.ask({
       title: `“${theirs.name}” changed since you opened it`,
       message:
@@ -890,7 +924,7 @@ export class ScriptEditorPanelComponent {
       cancelLabel: 'Keep editing',
       tone: 'danger',
     });
-    if (!this.ownsBuffer()) return;
+    if (!this.ownsBuffer(owner)) return;
     switch (r.choice) {
       case 'overwrite':
         await this.update(theirs, name, theirs.revision ?? null);
@@ -921,7 +955,7 @@ export class ScriptEditorPanelComponent {
 
   private bindTo(s: SavedChartScript): void {
     if (!this.ownsBuffer()) return;
-    if (this.access) this.cancelHistory();
+    this.renewBuffer();
     this.autosaver.cancel();
     clearDraft(this.localKey());
     this.bound.set(s);
@@ -1098,6 +1132,7 @@ export class ScriptEditorPanelComponent {
 
   async toggleShare(): Promise<void> {
     if (!this.ownsBuffer()) return;
+    const owner = this.buffer?.signal;
     const b = this.bound();
     if (!b || b.ownedByMe === false || this.sharing()) return;
     const next = b.visibility === 'Shared' ? 'Private' : 'Shared';
@@ -1112,18 +1147,20 @@ export class ScriptEditorPanelComponent {
     ) {
       return;
     }
-    if (!this.ownsBuffer()) return;
+    if (!this.ownsBuffer(owner)) return;
     this.sharing.set(true);
     try {
       const s = await firstValueFrom(this.scripts.setVisibility(b.id, next));
+      if (!this.ownsBuffer(owner)) return;
       this.bound.set({ ...b, visibility: s.visibility, revision: s.revision ?? b.revision });
       this.savedNote.set(
         next === 'Shared' ? `“${b.name}” is shared.` : `“${b.name}” is private again.`,
       );
     } catch (e) {
+      if (!this.ownsBuffer(owner)) return;
       this.error.set(toScriptingError(e, 'Changing who can see the script failed.').message);
     } finally {
-      this.sharing.set(false);
+      if (this.ownsBuffer(owner)) this.sharing.set(false);
     }
   }
 
@@ -1131,6 +1168,7 @@ export class ScriptEditorPanelComponent {
 
   async importFromTradingView(): Promise<void> {
     if (!this.ownsBuffer()) return;
+    const owner = this.buffer?.signal;
     const r = await this.ask({
       title: 'Import from TradingView',
       message:
@@ -1147,12 +1185,12 @@ export class ScriptEditorPanelComponent {
       },
       choices: [{ id: 'import', label: 'Import', tone: 'primary', needsText: true }],
     });
-    if (!this.ownsBuffer() || r.choice !== 'import') return;
+    if (!this.ownsBuffer(owner) || r.choice !== 'import') return;
     this.importing.set(true);
     this.error.set(null);
     try {
       const d = await firstValueFrom(this.scripts.importFromTradingView(r.text));
-      if (!this.ownsBuffer()) return;
+      if (!this.ownsBuffer(owner)) return;
       if (d.kind === 'library') {
         this.error.set(
           `“${d.name}” is a library, which a chart cannot run. Publish it from Strategies → Pine libraries.`,
@@ -1161,7 +1199,7 @@ export class ScriptEditorPanelComponent {
       }
       // Whatever was unsaved stays in this browser (autosave); the import starts a new script.
       this.autosaver.flush();
-      if (this.access) this.cancelHistory();
+      this.renewBuffer();
       this.bound.set(null);
       this.historyOpen.set(false);
       this.replaceBuffer(d.pineSource.replace(/\r\n?/g, '\n'));
@@ -1176,9 +1214,10 @@ export class ScriptEditorPanelComponent {
       this.result.set(null);
       this.savedNote.set(null);
     } catch (e) {
+      if (!this.ownsBuffer(owner)) return;
       this.error.set(toScriptingError(e, 'Importing from TradingView failed.').message);
     } finally {
-      this.importing.set(false);
+      if (this.ownsBuffer(owner)) this.importing.set(false);
     }
   }
 
