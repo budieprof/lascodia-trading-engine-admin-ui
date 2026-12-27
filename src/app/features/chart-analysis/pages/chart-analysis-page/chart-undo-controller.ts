@@ -52,13 +52,57 @@ export interface ChartUndoDeps {
  * {@link noteUndoable}, and applying a layout calls {@link rebase}.
  */
 export class ChartUndoController {
-  constructor(private readonly deps: ChartUndoDeps) {}
+  constructor(private readonly deps: ChartUndoDeps) {
+    this.owner = this.reader();
+  }
 
   readonly undoHistory = new UndoHistory();
+  // A return to the same reader after a switch starts a new history.
+  private readonly reader = computed(() => ({ id: this.deps.readerIdentity?.() }));
+  private owner: { id?: string };
+
+  // Keep per-price result updates out of the chart snapshot comparison.
+  private readonly ownedKeys = computed(
+    () => {
+      const reader = this.reader().id;
+      return new Set(
+        this.deps.attachments
+          .rows()
+          .flatMap(({ key, run, definition }) =>
+            reader && (run ?? definition)?.reader === reader ? [key] : [],
+          ),
+      );
+    },
+    { equal: (a, b) => a.size === b.size && [...a].every((key) => b.has(key)) },
+  );
+
+  private ownsScript(key: string): boolean {
+    return !this.deps.readerIdentity || this.ownedKeys().has(key);
+  }
+
+  /** Also checked by commands that can beat the page effect. Drawing
+   * steps stay with the drawing store and its per-symbol history. */
+  syncReader(): void {
+    const reader = this.reader();
+    if (reader === this.owner) return;
+    this.owner = reader;
+    clearTimeout(this.undoTimer);
+    this.undoPending = this.undoBaseline = null;
+    this.undoing = false;
+    this.undoHistory.clearChart();
+  }
+
   /** What undo covers of the chart as it stands (studies, scripts, settings), changing only when that changes. */
-  readonly undoableState = computed(() => undoableOf(this.deps.captureState()), {
-    equal: sameUndoable,
-  });
+  readonly undoableState = computed(
+    () => {
+      const state = undoableOf(this.deps.captureState());
+      state.scripts = state.scripts.filter((w) => this.ownsScript(w.key));
+      return state;
+    },
+    {
+      equal: sameUndoable,
+    },
+  );
   /** The chart as the last recorded step left it. */
   private undoBaseline: UndoableChart | null = null;
   /** The chart before a burst of changes still settling; recorded as one step when it settles. */
@@ -67,9 +111,9 @@ export class ChartUndoController {
   /** True while an undo / redo puts the chart back: that is not a new step. */
   private undoing = false;
 
-  /** A step of the history applies to the chart on screen: chart steps always, drawing steps of this symbol. */
+  /** List rows, titles and buttons must reject a previous reader immediately. */
   readonly undoApplies = (e: UndoEntry): boolean =>
-    e.kind === 'chart' || e.symbol === this.deps.symbol();
+    e.kind === 'chart' ? this.reader() === this.owner : e.symbol === this.deps.symbol();
 
   readonly undoTitle = computed(() => {
     this.undoHistory.revision();
@@ -133,6 +177,7 @@ export class ChartUndoController {
 
   /** The undoable chart changed: a new step once the burst settles (not while a layout or an undo is applied). */
   noteUndoable(now: UndoableChart): void {
+    this.syncReader();
     if (!this.deps.restored() || this.deps.applyingState() || this.undoing) {
       if (!this.undoPending) this.undoBaseline = now;
       return;
@@ -149,6 +194,7 @@ export class ChartUndoController {
   }
 
   commitUndoStep(): void {
+    this.syncReader();
     clearTimeout(this.undoTimer);
     const before = this.undoPending;
     const after = this.undoBaseline;
@@ -177,6 +223,7 @@ export class ChartUndoController {
   });
 
   retainedScriptKeys(): Set<string> {
+    if (this.reader() !== this.owner) return new Set();
     const keys = new Set(this.historyScripts());
     for (const state of [this.undoPending, this.undoBaseline])
       for (const script of state?.scripts ?? []) keys.add(script.key);
@@ -205,6 +252,7 @@ export class ChartUndoController {
    * symbol), and the chart as it now reads is the baseline.
    */
   rebase(): void {
+    this.owner = this.reader();
     clearTimeout(this.undoTimer);
     this.undoPending = null;
     this.undoBaseline = this.undoableState();
@@ -223,13 +271,16 @@ export class ChartUndoController {
    */
   private restoreUndoable(u: UndoableChart): void {
     const d = this.deps;
+    const owner = this.owner;
     this.undoing = true;
     try {
       d.applyChartSettings(u.settings);
       d.active.set(u.indicators.map((i) => ({ ...i, params: { ...i.params } })));
       const target = new Map(u.scripts.map((w) => [w.key, w]));
-      for (const w of d.workspaceScripts()) if (!target.has(w.key)) d.removeScriptFromChart(w.key);
+      for (const w of d.workspaceScripts())
+        if (!target.has(w.key) && this.ownsScript(w.key)) d.removeScriptFromChart(w.key);
       for (const w of u.scripts) {
+        if (d.attachments.find(w.key) && !this.ownsScript(w.key)) continue;
         const run = d.attachments.runs().find((r) => r.item.key === w.key);
         if (run && JSON.stringify(run.values) === JSON.stringify(w.values)) {
           if (JSON.stringify(run.display ?? {}) !== JSON.stringify(w.display ?? {}))
@@ -246,6 +297,7 @@ export class ChartUndoController {
       }
     } finally {
       queueMicrotask(() => {
+        if (owner !== this.reader()) return;
         this.undoBaseline = this.undoableState();
         this.undoing = false;
       });

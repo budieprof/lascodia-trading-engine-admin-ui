@@ -1210,6 +1210,122 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     expect(entry.latest).toBeUndefined();
   });
 
+  function chartHistory(p: Page) {
+    const undo = new ChartUndoController({
+      captureState: () => ({ v: 1, scripts: p.workspaceScripts() }),
+      symbol: p.symbol,
+      drawings: { undo: vi.fn(), redo: vi.fn(), canUndo: signal(false), canRedo: signal(false) },
+      restored: () => true,
+      applyingState: () => false,
+      labelFor: () => 'chart',
+      applyChartSettings: vi.fn(),
+      active: signal([]),
+      workspaceScripts: () => p.workspaceScripts(),
+      removeScriptFromChart: (key) => p.removeScriptFromChart(key),
+      attachments: p.attachments,
+      readerIdentity: () => p.readerIdentity(),
+      runScript: p.runScript.bind(p),
+      savedScripts: p.chartScripts.savedScripts,
+    });
+    p.chartUndo = undo;
+    undo.rebase();
+    return undo;
+  }
+
+  it.each(['Undo', 'Redo', 'pending', 'jump', 'open read', 'baseline'])(
+    'retires private chart history across a reader change (%s)',
+    async (stage) => {
+      const { p, reader, send, trigger, requests, runOnChart } = recoveringSavedScript('main');
+      send(0, 'private');
+      TestBed.tick();
+      const key = 'mine:9';
+      const undo = chartHistory(p);
+      const entry = p.savedEntries.get(9);
+      const before = undo.undoableState();
+      if (stage === 'open read') trigger('push');
+      if (stage !== 'baseline') {
+        p.removeScriptFromChart(key);
+        undo.noteUndoable(undo.undoableState());
+        if (stage !== 'pending') undo.commitUndoStep();
+      }
+      if (stage === 'Redo') {
+        undo.undo();
+        await Promise.resolve();
+        TestBed.tick();
+        expect(undo.canRedo()).toBe(true);
+      }
+      expect(undo.retainedScriptKeys()).toEqual(new Set([key]));
+      expect(before.scripts).toHaveLength(1);
+      const stageRow = vi.spyOn(p.attachments, 'stage');
+      const remove = vi.spyOn(p, 'removeScriptFromChart');
+      const count = requests.length;
+      runOnChart.mockClear();
+      reader.set('two');
+      // Commands and toolbar projections can beat the reader effect.
+      expect.soft(undo.canUndo()).toBe(false);
+      expect.soft(undo.canRedo()).toBe(false);
+      expect.soft(undo.undoList().rows.map((r) => r.kind)).toEqual(['start']);
+      expect.soft(undo.retainedScriptKeys()).toEqual(new Set());
+      expect.soft(undo.undoableState().scripts).toEqual([]);
+      if (stage === 'jump') undo.jumpTo(0);
+      if (stage === 'Redo') undo.redo();
+      else undo.undo();
+      await Promise.resolve();
+      undo.redo();
+      await Promise.resolve();
+      TestBed.tick();
+      expect.soft(stageRow).not.toHaveBeenCalled();
+      expect.soft(remove).not.toHaveBeenCalled();
+      expect.soft(runOnChart).not.toHaveBeenCalled();
+      expect.soft(requests).toHaveLength(count);
+      expect(entry.latest).toBeUndefined();
+      expect(p.savedEntries.get(9)).toBeUndefined();
+      if (stage === 'open read') {
+        expect(requests[1].observed).toBe(false);
+        send(1, 'late private');
+      }
+      reader.set('one');
+      TestBed.tick();
+      undo.undo();
+      await Promise.resolve();
+      expect(undo.retainedScriptKeys().size).toBe(0);
+      expect(stageRow).not.toHaveBeenCalled();
+      expect(remove).not.toHaveBeenCalled();
+      expect(runOnChart).not.toHaveBeenCalled();
+      expect(requests).toHaveLength(count);
+      expect(p.savedEntries.get(9)).toBeUndefined();
+    },
+  );
+
+  it('starts a new reader history without dropping the symbol drawing steps', async () => {
+    const { p, reader, send, requests, runOnChart } = recoveringSavedScript('main');
+    send(0, 'private');
+    TestBed.tick();
+    const undo = chartHistory(p);
+    undo.undoHistory.record({ kind: 'drawing', symbol: p.symbol() });
+    p.removeScriptFromChart('mine:9');
+    undo.noteUndoable(undo.undoableState());
+    undo.commitUndoStep();
+    reader.set('two');
+    TestBed.tick();
+    undo.noteUndoable(undo.undoableState());
+    expect(undo.undoList().rows.map((r) => r.kind)).toEqual(['start', 'drawing']);
+    expect(undo.undoHistory.timeline().waiting).toBe(0);
+    p.runScript(item('editor:b', 'indicator', 'reader two'), {});
+    TestBed.tick();
+    undo.noteUndoable(undo.undoableState());
+    undo.commitUndoStep();
+    expect(undo.undoTitle()).toContain('editor:b');
+    expect(undo.retainedScriptKeys()).toEqual(new Set(['editor:b']));
+    runOnChart.mockClear();
+    undo.undo();
+    await Promise.resolve();
+    expect(p.workspaceScripts()).toEqual([]);
+    expect(undo.undoTitle()).toContain('drawing');
+    expect(runOnChart).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(1);
+  });
+
   function focusWithScripts(p: Page, switchSeries = true, candlesAvailable = true) {
     let capture: () => void;
     const hold = { holdForFocus: () => vi.fn() };

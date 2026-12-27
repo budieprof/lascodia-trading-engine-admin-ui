@@ -3559,6 +3559,7 @@ export class ChartAnalysisPageComponent {
       this.chartUndo.dispose();
     });
     effect(() => {
+      this.chartUndo.syncReader();
       const now = this.chartUndo.undoableState();
       if (!this.readability || (!this.focusSession.active() && !this.returningFocus))
         untracked(() => this.chartUndo.noteUndoable(now));
