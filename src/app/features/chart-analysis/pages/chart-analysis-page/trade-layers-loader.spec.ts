@@ -2,6 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { Subject, of } from 'rxjs';
 import { TradeLayersLoader, type TradeLayersDeps } from './trade-layers-loader';
+import { DENSE_PAPER } from '../../overlays/__fixtures__/eurusd-h1-dense';
+import { paperTradeLinks } from '../../overlays/trade-layer';
+import { chartRecords } from '../../display/inspector/chart-records';
+import { inspectorPage } from '../../display/inspector/inspector-model';
+import { strategyCandidates, strategyChip } from '../../display/strategy-filter/strategy-filter';
+import { subjectFromRecord } from '../../display/trade-inspector/trade-inspector-subject';
 
 function setup() {
   const symbol = signal('EURUSD');
@@ -471,6 +477,77 @@ describe('readability data independent of chart visibility', () => {
     expect(open).toHaveLength(3);
   });
 
+  const recordsFor = (loader: TradeLayersLoader) =>
+    chartRecords({
+      symbol: 'EURUSD',
+      paper: loader.isolatedPaper()?.rows ?? loader.paperTrades(),
+      closed: loader.closedPositions(),
+      timeline: null,
+      replay: null,
+      units: { distanceUnit: 0.0001, distanceLabel: 'pips', quantityDecimals: 2 },
+      inScope: (id) => id === 7,
+      currencyOf: () => 'USD',
+    });
+  it.each([false, true])(
+    'uses one complete paper correction per ID and keeps distinct fills (isolated %s)',
+    (isolated) => {
+      const { loader, paper } = readable();
+      loader.load();
+      if (isolated) loader.selectPaper([1208]);
+      const original = DENSE_PAPER[0];
+      const partial = { ...original, id: 7088 };
+      const correction = {
+        ...original,
+        lotSize: 0.73,
+        entryPrice: 1.14127,
+        status: 'Open',
+        closedAt: null,
+        exitPrice: null,
+        exitReason: null,
+        netPnl: null,
+      };
+      const data = [original, partial, { ...partial }, correction];
+      const before = structuredClone(data);
+      paper.at(-1)!.next({ status: true, data });
+      const rows = loader.isolatedPaper()?.rows ?? loader.paperTrades();
+      expect(strategyCandidates('EURUSD', rows, null)[0].paperTrades).toBe(2);
+      expect(rows).toEqual([correction, partial]);
+      expect(paperTradeLinks(rows, 'EURUSD', true).map((l) => l.recordId)).toEqual([7088]);
+      const records = recordsFor(loader);
+      const id = 'paper:paper:7001:entry';
+      expect(records.has('paper:paper:7001:exit')).toBe(false);
+      expect(records.size).toBe(3);
+      const page = inspectorPage([...records.keys()], records, {
+        nowMs: 0,
+        zone: 'UTC',
+        strategiesReadable: true,
+      });
+      expect(page.rows.find((r) => r.id === id)?.summary).toContain('0.73');
+      expect(records.get(id)?.entry).toEqual({
+        price: 1.14127,
+        timeMs: Date.parse(original.entryAt),
+      });
+      expect(subjectFromRecord(records.get(id)!, { paper: rows })?.paper).toBe(correction);
+      expect(data).toEqual(before);
+    },
+  );
+
+  it('uses the raw received count for the cap on an overlapping paper page', () => {
+    const { loader, paper } = readable();
+    loader.load();
+    const data = Array.from({ length: 300 }, (_, i) => ({ ...DENSE_PAPER[0], id: (i % 299) + 1 }));
+    paper[0].next({ status: true, data });
+    expect(loader.paperTrades()).toHaveLength(299);
+    expect(loader.paperReceived()).toBe(300);
+    expect(strategyChip({ ids: [1208] }, [], loader.paperReceived())).toContain(
+      'capped at newest 300',
+    );
+    loader.selectPaper([1208]);
+    paper[1].next({ status: true, data });
+    expect(loader.isolatedPaper()?.rows).toHaveLength(299);
+    expect(loader.isolatedPaper()?.received).toBe(300);
+  });
+
   it('keeps the original page for restore and isolates locally when the engine ignores IDs', () => {
     const { loader, paper, getChartTrades, orders } = readable();
     loader.load();
@@ -513,6 +590,19 @@ describe('readability data independent of chart visibility', () => {
     expect(getChartTrades).toHaveBeenCalledTimes(5);
     expect(loader.isolatedPaper()).toBeNull();
     expect(loader.paperNotice()).toContain('needs strategies.read');
+  });
+
+  it('keeps legacy paper responses unchanged when readability is off', () => {
+    const { deps } = setup();
+    const data = [DENSE_PAPER[0], { ...DENSE_PAPER[0] }];
+    const loader = new TradeLayersLoader({
+      ...deps,
+      paper: {
+        getChartTrades: () => of({ status: true, data, responseCode: '00', message: null }),
+      },
+    });
+    loader.loadPaper();
+    expect(loader.paperTrades()).toBe(data);
   });
 
   it('makes no event or selection reads on the legacy path', () => {

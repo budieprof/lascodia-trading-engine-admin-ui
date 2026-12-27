@@ -1777,7 +1777,7 @@ export class ChartAnalysisPageComponent {
       chip: strategyChip(
         this.overlaySettings.strategyFilter(),
         candidates,
-        selected?.received ?? paper.length,
+        allowed ? (selected?.received ?? this.tradeLayers.paperReceived()) : 0,
       ),
       notice: this.liveSymbol()
         ? this.strategiesOnChart.notice()
