@@ -2385,6 +2385,45 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
         );
     });
 
+  it('keeps a returning pane confirmation with its number across an item copy and a layout load', () => {
+    const { p, send, trigger, panels } = recoveringSavedScript('shared');
+    send(0, 'first');
+    TestBed.tick();
+    Object.assign(p, {
+      splitLayouts: [{ id: '2', panels: 1 }],
+      setSplitLayout: vi.fn(),
+      loadPanel: vi.fn(),
+    });
+    const definition = p.workspaceScripts();
+    const load = () => {
+      p.split.cancelReads = vi.fn();
+      p.restoreSplit({ layout: '2' }, [
+        { symbol: 'EURUSD', resolution: '60', scripts: definition },
+      ]);
+      panels.update(([panel]) => [{ ...panel, bars: [{ time: 1234 }], load: { kind: 'ready' } }]);
+      return panels()[0].scripts[0];
+    };
+    const initial = load();
+    focusWithScripts(p, false);
+    trigger('push');
+    p.returnFromFocus();
+    TestBed.tick();
+    const script = panels()[0].scripts[0];
+    const copy = { ...script, item: { ...script.item } };
+    const source = p.returningPaneSource(script);
+    expect(source).toBeDefined();
+    expect.soft(p.returningPaneSource(copy)).toBe(source);
+    expect.soft(Number.isSafeInteger(initial.attachment)).toBe(true);
+    expect(script.attachment).toBe(initial.attachment);
+    const next = load();
+    expect(p.returningPaneSource({ ...script, attachment: next.attachment })).toBeUndefined();
+    expect(p.returningPaneSource(next)).toBeUndefined();
+    expect(next.attachment).not.toBe(initial.attachment);
+    send(1, 'later');
+    TestBed.tick();
+    expect(panels()[0].scripts[0].item.pineSource).toBe('first');
+  });
+
   it.each([
     'before paint',
     'during run',

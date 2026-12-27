@@ -2,6 +2,7 @@ import { computed, signal, type DestroyRef, type WritableSignal } from '@angular
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, finalize, map, type Observable, of, Subscription, switchMap, take } from 'rxjs';
 import { refreshedItem, savedIdOfKey } from '../../scripts/script-changes';
+import { nextScriptAttachment } from '../../scripts/script-attachment';
 
 import type { ChartHostComponent } from '../../chart/chart-host.component';
 import type { ComparePanel } from '../../compare/split-panels.controller';
@@ -460,7 +461,7 @@ export class ChartLinkedCharts {
                   ...p.scripts,
                   {
                     item,
-                    ...(reader !== undefined ? { reader, attachment: Symbol() } : {}),
+                    ...(reader !== undefined ? { reader, attachment: nextScriptAttachment() } : {}),
                     values: {},
                     result: null,
                     error: null,
@@ -701,6 +702,7 @@ export class ChartLinkedCharts {
     if (this.superseded.has(run.result)) return true;
     this.refreshOnResume.delete(script.item);
     const shared = { ...script, item: { ...item }, error: null, result: null, ranTo: null };
+    delete shared.confirmation;
     this.sharedAfterGrant.add(shared.item);
     this.deps.comparePanels.update((panels) =>
       panels.map((p) =>
@@ -833,6 +835,7 @@ export class ChartLinkedCharts {
           next: ({ item, result }) => {
             if (!current()) return;
             this.refreshOnResume.delete(script.item);
+            if (script.confirmation) delete script.confirmation;
             land(result.error ? { item, error: result.error } : { item, result, error: null });
           },
           error: (e: unknown) =>

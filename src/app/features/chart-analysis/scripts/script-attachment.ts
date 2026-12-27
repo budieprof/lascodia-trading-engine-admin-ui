@@ -1,0 +1,20 @@
+import type { Observable } from 'rxjs';
+import type { ChartScriptItem, SavedChartScript } from './chart-script.service';
+
+// Session only. Layout ids, pane ids and library keys can all be reused.
+// Keep the sequence outside the page so navigation cannot reset it.
+let lastAttachment = 0;
+export function nextScriptAttachment(): number {
+  return ++lastAttachment;
+}
+
+export type SavedSource = Pick<SavedChartScript, 'id' | 'name' | 'source' | 'kind'>;
+
+/** A pane can need the main read after an input change. A copied row
+ * keeps the confirmation only for its own number and uninterrupted grant. */
+export interface PaneConfirmation {
+  readonly attachment: number;
+  readonly access: object;
+  source?: Observable<SavedSource>;
+  retry?: ChartScriptItem;
+}

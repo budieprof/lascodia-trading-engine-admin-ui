@@ -142,6 +142,32 @@ describe('chart page — the other charts’ studies and scripts (CC-I5)', () =>
       ...over,
     }) as ComparePanel;
 
+  it.each([true, false])(
+    'numbers each linked attachment once across key reuse (readability=%s)',
+    (readable) => {
+      const { linked, split } = setup({}, readable ? { readScope: () => 'viewer' } : {});
+      split.panels.set([panel(), panel({ id: 'b' })]);
+      const add = (id: string) => linked.panelAdd(id, 'script:mine:7');
+      const ids = () => split.panels().map((p) => p.scripts[0]?.attachment);
+      add('a');
+      add('b');
+      const [a, b] = ids();
+      add('a');
+      linked.runPanelScript('b', 'mine:7');
+      expect(ids()).toEqual([a, b]);
+      linked.removePanelScript('a', 'mine:7');
+      add('a');
+      if (!readable) {
+        expect([a, b, ...ids()]).toEqual([undefined, undefined, undefined, undefined]);
+        return;
+      }
+      expect(Number.isSafeInteger(a)).toBe(true);
+      expect(b).toBeGreaterThan(a!);
+      expect(ids()[0]).toBeGreaterThan(b!);
+      expect(ids()[1]).toBe(b);
+    },
+  );
+
   it('adds a study and a script to one chart, and removes them', () => {
     const { linked, split } = setup();
     split.panels.set([panel()]);

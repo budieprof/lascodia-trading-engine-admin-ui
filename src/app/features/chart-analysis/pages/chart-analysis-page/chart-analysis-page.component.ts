@@ -37,6 +37,7 @@ import {
   type LayoutPreview,
 } from '../../workspace/layout-versions/layout-preview';
 import { FocusSession } from '../../workspace/modes/focus-session';
+import { nextScriptAttachment, type SavedSource } from '../../scripts/script-attachment';
 import { ChartShell } from '../../workspace/modes/chart-shell';
 import { WorkspaceStripComponent } from '../../workspace/modes/workspace-strip.component';
 import { WorkspaceResizerComponent } from '../../workspace/modes/workspace-resizer.component';
@@ -427,8 +428,6 @@ import { orderFlowCount } from '../../orderflow/orderflow.types';
 
 const PAUSED_PINE = 'Paused; reload to update';
 const BEFORE_SAVE = 'Showing the version before the last save.';
-
-type SavedSource = Pick<SavedChartScript, 'id' | 'name' | 'source' | 'kind'>;
 
 function savedSource(
   id: number,
@@ -5050,40 +5049,26 @@ export class ChartAnalysisPageComponent {
     }
   >;
 
-  // A pane held in Focus may stop matching while the main calculation
-  // is pending. Share only the saved source for this exact pane and
-  // uninterrupted grant. The pane still calculates with its own inputs.
-  private returningPanes?: WeakMap<
-    ChartScriptItem,
-    {
-      access: object;
-      attachment?: symbol;
-      source?: Observable<SavedSource>;
-      retry?: ChartScriptItem;
-    }
-  >;
+  private paneConfirmation(script: ComparePanel['scripts'][number]) {
+    const held = script.confirmation;
+    return held && held.attachment === script.attachment && held.access === this.scriptAccess()
+      ? held
+      : undefined;
+  }
 
   // A failed same-series confirmation belongs to the waiting pane.
   // The main indicator can keep receiving prices. Its next result is
   // still the unverified revision and cannot release the pane.
   private failedFocusMain(script: ComparePanel['scripts'][number]): ChartScriptRun | undefined {
-    const held = this.returningPanes?.get(script.item);
-    if (
-      !held?.retry ||
-      held.access !== this.scriptAccess() ||
-      held.attachment !== script.attachment
-    )
-      return;
+    const held = this.paneConfirmation(script);
+    if (!held?.retry) return;
     return this.scriptRuns().find((r) => r.item === held.retry && r.reader === script.reader);
   }
 
   private returningPaneSource(
     script: ComparePanel['scripts'][number],
   ): Observable<SavedSource> | undefined {
-    const held = this.returningPanes?.get(script.item);
-    return held && held.access === this.scriptAccess() && held.attachment === script.attachment
-      ? held.source
-      : undefined;
+    return this.paneConfirmation(script)?.source;
   }
 
   private shareReturningSource(
@@ -5091,19 +5076,11 @@ export class ChartAnalysisPageComponent {
     source?: Observable<SavedSource>,
     previous?: Observable<SavedSource>,
   ): void {
-    if (!this.returningPanes) return;
-    const access = this.scriptAccess();
-    for (const panel of this.comparePanels()) {
+    for (const panel of this.comparePanels?.() ?? []) {
       for (const script of panel.scripts) {
         if (key && script.item.key !== key) continue;
-        const held = this.returningPanes.get(script.item);
-        if (
-          !held ||
-          held.access !== access ||
-          held.attachment !== script.attachment ||
-          (previous && held.source !== previous)
-        )
-          continue;
+        const held = this.paneConfirmation(script);
+        if (!held || (previous && held.source !== previous)) continue;
         held.source = source;
       }
     }
@@ -5330,11 +5307,9 @@ export class ChartAnalysisPageComponent {
           held.readFailed = true;
         for (const panel of this.comparePanels()) {
           for (const script of panel.scripts) {
-            const held = this.returningPanes?.get(script.item);
+            const held = this.paneConfirmation(script);
             if (
               held &&
-              held.access === access &&
-              held.attachment === script.attachment &&
               script.item.key === item.key &&
               script.reader === reader &&
               this.linked.needsSavedRefresh(script.item)
@@ -5650,7 +5625,12 @@ export class ChartAnalysisPageComponent {
   /** Only an accepted candle page for the same reader can resume a layout.
    * A retry that is pending or failed must not replay an old calculation. */
   private resumePine(): void {
-    if (this.returningPanes && this.pausedScriptReader === undefined && this.navigationReader()) {
+    if (
+      this.readability &&
+      this.pausedScriptReader === undefined &&
+      this.comparePanels?.().length &&
+      this.navigationReader()
+    ) {
       const retry = new Set<number>();
       for (const panel of this.comparePanels())
         for (const script of panel.scripts) {
@@ -6311,13 +6291,13 @@ export class ChartAnalysisPageComponent {
       this.waitForSavedRead(row.item, reader);
     }
     let confirm: ChartScriptRun | undefined;
-    if (row && reader && access && this.returningPanes) {
+    if (row && reader && access) {
       for (const panel of this.comparePanels())
         for (const script of panel.scripts) {
           const failed = this.failedFocusMain(script);
           if (!failed || failed.item !== row.item) continue;
           confirm = failed;
-          delete this.returningPanes.get(script.item)!.retry;
+          delete script.confirmation!.retry;
         }
       if (confirm) {
         (this.permissionPauses ??= new Map()).set(confirm.item, reader);
@@ -7439,7 +7419,9 @@ export class ChartAnalysisPageComponent {
       link: linkGroupOf(p.link),
       ...(p.view ? { view: restoredPanelView(p.view) } : {}),
       scripts: (p.scripts ?? []).map((w) => ({
-        ...(this.readability ? { reader: this.readerIdentity(), attachment: Symbol() } : {}),
+        ...(this.readability
+          ? { reader: this.readerIdentity(), attachment: nextScriptAttachment() }
+          : {}),
         item: restoredScriptItem(w, this.chartScripts.savedScripts()),
         values: { ...w.values },
         result: null,
@@ -8087,13 +8069,8 @@ export class ChartAnalysisPageComponent {
       this.markSavedRefresh(this.restoringScripts(), key ?? 'all');
     const access = this.scriptAccess?.();
     if (!access?.reader) return;
-    if (this.returningPanes) {
-      const id = key ? savedIdOfKey(key) : null;
-      this.shareReturningSource(
-        key,
-        latest && id !== null ? savedSource(id, of(latest)) : undefined,
-      );
-    }
+    const id = key ? savedIdOfKey(key) : null;
+    this.shareReturningSource(key, latest && id !== null ? savedSource(id, of(latest)) : undefined);
     const record = (held: HeldScript | undefined) => {
       if (!held || held.reader !== access.reader) return;
       held.latest = latest;
@@ -8191,16 +8168,17 @@ export class ChartAnalysisPageComponent {
           )
         : undefined;
     this.linked.deferSavedRefresh(reader, key, { current: current?.result });
-    const attached = new Map<ChartScriptItem, symbol | undefined>();
+    const attached = new Set<number>();
     for (const panel of this.comparePanels()) {
       const script = panel.scripts.find((s) => s.reader === reader && s.item.key === key);
       if (!script || !this.linked.needsSavedRefresh(script.item)) continue;
-      attached.set(script.item, script.attachment);
+      if (script.attachment === undefined) continue;
+      attached.add(script.attachment);
       if (row && sameGrant)
-        (this.returningPanes ??= new WeakMap()).set(script.item, {
+        script.confirmation = {
           access,
           attachment: script.attachment,
-        });
+        };
     }
     snapshot.afterReturn = () => {
       if (reader !== this.secondaryReader() || !this.scriptAccess()?.allowed) return;
@@ -8241,9 +8219,7 @@ export class ChartAnalysisPageComponent {
           this.linked.runPanelScript(
             panel.id,
             key,
-            attached.has(script.item) && attached.get(script.item) === script.attachment
-              ? source
-              : undefined,
+            script.attachment !== undefined && attached.has(script.attachment) ? source : undefined,
             // A detail requested before the main row was removed
             // still belongs to its original linked copy alone.
             snapshot.removed,
@@ -8272,7 +8248,6 @@ export class ChartAnalysisPageComponent {
     this.returningFocus = false;
     this.focusMain = undefined;
     this.focusScripts = undefined;
-    this.returningPanes = undefined;
     if (this.returnedReplacements().length) this.returnedReplacements.set([]);
     for (const { read } of this.savedScriptReads?.values() ?? []) read.unsubscribe();
     for (const { read } of this.permissionReads?.values() ?? []) read.unsubscribe();

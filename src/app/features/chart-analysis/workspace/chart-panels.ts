@@ -1,6 +1,7 @@
 import type { ActiveIndicator } from '../chart/chart-host.component';
 import type { ScriptInputValues } from '@core/api/scripting.types';
 import type { ChartScriptItem } from '../scripts/chart-script.service';
+import type { PaneConfirmation } from '../scripts/script-attachment';
 import type { ChartScriptResult } from '../scripts/chart-script.model';
 import type { ChartScriptLayer } from '../scripts/script-layers';
 import { defaultParams, type IndicatorDef } from '../indicators/registry';
@@ -13,7 +14,8 @@ import { defaultParams, type IndicatorDef } from '../indicators/registry';
 /** A Pine indicator on one of the other charts, and its latest run there. */
 export interface PanelScript {
   /** Session identity survives input changes. A new addition gets a fresh identity. */
-  attachment?: symbol;
+  attachment?: number;
+  confirmation?: PaneConfirmation;
   item: ChartScriptItem;
   /** In memory only. A candle retry must never adopt another reader's source or inputs. */
   reader?: string | null;
