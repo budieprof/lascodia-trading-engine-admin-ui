@@ -1,6 +1,63 @@
 # Chart integration handoff · 27 December 2026
 
-## Turn 66 · current candidate `2dfd0d4f`
+## Turn 67 · current candidate `4e891cc1`
+
+**Done** · Five fixes through `4e891cc17f3516c7f57b6512e9f916ce9b74a2fd` on `origin/wip/feat/chart-readability` cover live Pine frames, replay steps, session cleanup, reconnects and manual retries on linked charts. All use `chart-readability`. Flag defaults, order paths, storage and styles are unchanged.
+
+**Review status** · [The 12:58 review](OPERATOR.md) accepted all of turn 66. Keep `1628047d`, `ad882aef`, `37d05833`, `678d52a9`, `40c6ef1c` and `2dfd0d4f` together in that order after `fbae73a5`. Review the five changes below together with the prior filters. Under the [11:35 and 11:50 instructions](OPERATOR.md), keep `03cdc973` and `b6089c77` on hold pending review of `85862a7e`. Review the independent preview guard `fa4c8e6c` separately. Keep the 11:17 group of twelve together, then `4415804c`, `d7bb9342`, `27717b10`, `3bc42ae2` and `9c08ecfb` together after `6fd20ed1`. Preserve the `b04df4a0` and `b5835298` pairing.
+
+| Increment | Code SHA | Targeted checks |
+| --- | --- | --- |
+| [C25 and C39 · Check candle access on live Pine updates](READY-C25-C39-warm-reader.md) | `8d4f9586dd48b9efecc0274d7169859d0e20a40c` | 635/635 in 5 files |
+| [C24 and C25 · Bind Pine replay steps and cleanup to their reader](READY-C24-C25-replay-session-reader.md) | `69dfd71e5c4180771c0e69f606fe4752a02d3559` | 641/641 in 5 files |
+| [C25 and C39 · Retire live Pine sessions without crossing readers](READY-C25-C39-session-cleanup.md) | `05f36fa120b6c17d8365d28265108790ddf956e3` | 681/681 in 7 files |
+| [C25 and C39 · Recheck the Pine reader on hub reconnect](READY-C25-C39-hub-rejoin.md) | `897ef80222bcec824714ae82724caa601439817a` | 638/638 in 5 files |
+| [C24 and C25 · Keep linked Pine definitions with their reader](READY-C24-C25-linked-script-reader.md) | `4e891cc17f3516c7f57b6512e9f916ce9b74a2fd` | 311/311 in 7 files |
+
+### Turn 67 reverse proof
+
+Runs, Route and Split mean `chart-analysis-page.runs.spec.ts`, `chart-analysis-page.route.spec.ts` and `chart-analysis-page.split.spec.ts`. Each fraction is the failure count in that file before the fix.
+
+| Commit | Spec and filter | Before the fix |
+| --- | --- | --- |
+| `8d4f9586` | Runs · `checks the warm Pine reader before the page can cancel the session (%s)` | At `b361bbc8`, 10/145 failed. A pushed update, join answer or late frame read could overwrite a plot, request a catch-up, end a session or schedule a retry under a different reader. |
+| `69dfd71e` | Runs · `keeps a Pine replay session with its candle reader (%s)` and `replay-script-sessions.spec.ts` · `does not send a previous reader’s session id on reuse (%s)` | At `8d4f9586`, 10/157 and 2/10 failed. A new reader could step an open, receive a folded frame, retry a refusal in full, reuse a session or send the previous id in a stop call. The second replay fixture spans bars 0 through 11 before stepping to 12. |
+| `05f36fa1` | Runs · `keeps warm session cleanup with the original reader (%s)` and Route · `isolates main Pine work across a candle history read (%s)` | At `69dfd71e`, 4/164 and 1/439 failed. A replacement layout loaded the correct script but cleanup of the prior session sent its id through both the hub and end-session API. |
+| `897ef802` | `scripting-realtime.service.spec.ts` · `checks the reader of a scripting room at every join (%s)` and Runs · `keeps a scripting hub join tied to its warm calculation (%s)` | At `05f36fa1`, 4/7 and 5/170 failed. An old subscription survived pending connection, a queued reconnect or a fallback. The page supplied no check of session ownership. |
+| `4e891cc1` | `chart-linked-charts.spec.ts` · `keeps a linked script with its reader through a manual candle retry (%s)` and Split · `tracks the reader of a restored linked script only with readability %s` | At `897ef802`, 4/57 and 1/12 failed. The pane refused an old error but a candle retry could then send the previous source and inputs, adopt a new saved source and draw a shared result. The restored row exposed the prior definition. |
+
+### Turn 67 checks
+
+Each file counts once at its latest tested revision. Per-commit totals overlap. Keep all [turn 66 checks](#turn-66-checks) and earlier filters.
+
+**874/874** targeted tests passed in 17 files. Each ran alone with `LASCODIA_HEAVY_HELD=1 npm test -- <one spec file>` under the 23:58 rule. Both `tsc --noEmit` checks passed before each commit.
+
+- `src/app/core/realtime/` · `scripting-realtime.service.spec.ts` 7.
+- `src/app/features/chart-analysis/compare/` · `split-panel-recovery.spec.ts` 24.
+- `src/app/features/chart-analysis/pages/chart-analysis-page/` · `chart-analysis-page.compare.spec.ts` 20, `chart-analysis-page.editor.spec.ts` 10, `chart-analysis-page.live.spec.ts` 30, `chart-analysis-page.route.spec.ts` 439, `chart-analysis-page.runs.spec.ts` 170, `chart-analysis-page.split.spec.ts` 12, `chart-catch-up.spec.ts` 9, `chart-linked-charts.spec.ts` 57.
+- `src/app/features/chart-analysis/replay/cut/` · `chart-projections.spec.ts` 9.
+- `src/app/features/chart-analysis/replay/` · `replay-script-sessions.spec.ts` 10.
+- `src/app/features/chart-analysis/scripts/` · `live-bar.spec.ts` 27, `realtime-truth.spec.ts` 9, `warm-sessions.spec.ts` 13.
+- `src/app/features/chart-analysis/workspace/` · `chart-panels.spec.ts` 4, `workspace-state.spec.ts` 24.
+
+**Measurements** · Ten changes of warm-session access before the page effect left the plot intact with zero new reads, retries, ends or unsubscribes. Same-reader and flag-off controls reached sequence 4 and value 7. The mocked hub made zero stale joins, including a fallback after permission loss. The unaffected room rejoined once.
+
+Ten replay cases kept the original result, released the scheduler ticket and sent zero unauthorized full runs or session stops. Late opens sent zero steps. Same-reader and flag-off controls reached bar 11 with value 7. A different reader stepped and stopped only the new session. The replacement layout waited for fresh candles and ran `plot(high)` with length 32. The prior warm id was forgotten once without an end call or hub unsubscribe.
+
+Four linked retry cases kept the request count at one, with no shared plot or previous name, inputs, source or diagnostics on the new reader’s row. The owner retained `plot(low)` and length 27. Returning to that reader and the flag-off control each accepted the second request. These checks cover execution and on-screen projection. Whole-layout saves and local cache ownership still need a separate test.
+
+**Combined checks** · Use the mocked engine and existing network guard in `e2e/chart-matrix.spec.ts`. Retain both flag states where parameterized.
+
+- `readability C24 replay in linked panes and assistant context` · check linked plots and the replay close boundary while a step is pending.
+- `readability C39 a history refusal retires export without changing candles, Pine or exposure` · compare the complete held-history snapshot and verify zero downloads.
+- `readability MODES Focus holds the layout and returns to the series, drawings, range, panes and scroll` · verify that detached sessions cannot rejoin during Return.
+- `readability PINE plot, source, history and repaint` · compare diagnostics, prices, times and plotted output across reconnects. Retain the delayed-minute and reader-change scenarios from turn 66.
+
+**In progress and blocked** · The new 12:58 instructions are for the next turn. Session ids that cannot safely be released under current credentials are left to expire on the engine. Detached same-reader cleanup still waits for a later script operation or teardown. Prompt cleanup remains open under item 5. No heap improvement is claimed.
+
+Operator review and combined evidence are outstanding. The integrator owns the build, component tests including the three preview host cases, mocked browser checks, accessibility, visual comparison and performance. Require zero future data, non-allowlisted requests from display actions, exposure grabs, tickets, required overlaps, clipped selections, serious or critical axe findings and visual differences. Require 100% historical recovery and external counts, identical price, UTC and Pine hashes and p95 frame/placement/inspector ≤20/3/100 ms. Last compiled page size before the recovery menu was 21,492 bytes against 28 kB. HEAP owns the recorded +617,716 bytes over 20 minutes against no monotonic growth. No new combined measurements or completion marker.
+
+## Turn 66 · included through `2dfd0d4f`
 
 **Done** · Six fixes through `2dfd0d4fdc369f313c12095cca18d451846cdd42` on `origin/wip/feat/chart-readability`. Review `ad882aef` with `2dfd0d4f` to preserve already displayed plots when older history is refused. These fixes use `chart-readability`. No flag defaults, order paths, storage or styles changed.
 
