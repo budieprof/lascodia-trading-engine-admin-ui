@@ -1765,11 +1765,19 @@ The list owns main failures, retained plots, pending saves, recovery calculation
 
 **In progress and blocked** · Awaiting the operator’s attachment review. Combined acceptance is still with the integrator. No build, browser, visual or sustained run this turn. The historical 30-minute heap sample in turn 86 still misses the no-monotonic-growth bar. HEAP owns current evidence. DONE.md remains absent.
 
+## Turn 88 · Attachment handoff and save recovery · 27 December 2026
+
+**Done** · The [operator accepted all 15 attachment commits](OPERATOR.md#closing-review-of-the-script-attachments-27-december-2026). [SCRIPT-ATTACHMENTS.md](SCRIPT-ATTACHMENTS.md) at `c63f337d` records their order, ownership, regressions, risks and combined checks. Verified 2,215 historical passes against 13 saved logs. The first-tick Reload after refusal remains an integration risk identified by reading.
+
+- [59](READY-59.md) · `5326065b` · tests only. `chart-analysis-page.route.spec.ts` **464/464**. Both accepted controls retained prices and clocks. Six refused spread and ratio cases showed zero retained prices and ages. Fresh prices restored a 200 ms age.
+- [54](READY-54.md) · `5b9daab1` · `watchlist.service.spec.ts` **69**, `watchlist-panel.c12.component.spec.ts` **18**, `watchlist-panel.component.spec.ts` **3**. Verified one keepalive for a waiting stored edit, no blind repeat creates and backoff from 1.5 to 30 seconds. Keyboard retry passed.
+- [55](READY-55.md) · `66535401` · `chart-prefs-recovery.spec.ts` **30**, `chart-prefs.service.spec.ts` **8**, `chart-save-reader.spec.ts` **60**, `mode-store.service.spec.ts` **7**. All 11 synced preferences recovered once on unchanged bases. Conflicts produced one warning and zero uploads.
+
+**Measurements and blocked work** · 659 targeted passes in eight serial runs through 55. [Review evidence](REPORT.md#review-of-54-and-55--27-december-2026) includes prior failures and controls. Both type checks, scoped formatting, lint and diff checks passed. No combined build, browser, visual or sustained measurements. The historical 617,716-byte monotonic increase still misses the sustained bar. HEAP owns current evidence. No DONE.md.
+
 ## Next
 
-1. Resume on the verdict for `9b6c871f` and `31900ff7`. Resolve any findings first. After the review closes the attachment work, update [SCRIPT-ATTACHMENTS.md](SCRIPT-ATTACHMENTS.md) with the final code commits after `2d99c4f6` in branch order, remaining risks and combined-run specs. Do not start short turns to poll.
-2. Only then start the [next assignment](OPERATOR.md#next-assignment-after-the-attachment-work-27-december-2026). Take 54 (watchlist saves) then 55 (unsent preferences), one commit each, and report for review. That review does not hold up 56 (active-chart drawing selection), then 57 (drawing history by symbol). Report again and stop. Hold 58 until an explicit note confirms console-9 on this branch.
-3. Demonstrate failures on prior source, name controls and preserve every existing assertion and count. Run single specs directly in series and both tsconfigs before every commit. Preserve U185. Leave `chart-keyboard.ts`, `liveQuote`, ticket, ladder, order lines, P1-E, P2, HEAP and shipping to their owners. Keep DONE.md absent until every P0 and P1 bar has evidence and completion is authorised.
+Continue with 56 then 57 under the [latest operator note](OPERATOR.md#working-alone-until-tuesday-29-december-2026). Report each increment for Tuesday review and stop the driver after 57. Hold 58 for the console-9 note. Preserve U185, chart-keyboard.ts, liveQuote, ticket, ladder and order lines. Leave P1-E, P2, HEAP and shipping to their owners.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 

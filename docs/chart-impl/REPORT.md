@@ -1,5 +1,15 @@
 # Chart integration handoff · 27 December 2026
 
+## Review of 54 and 55 · 27 December 2026
+
+The [attachment closeout](SCRIPT-ATTACHMENTS.md) is `c63f337d`. The [operator](OPERATOR.md#working-alone-until-tuesday-29-december-2026) deferred review until Tuesday. All hashes below are on `origin/wip/feat/chart-readability`. The linked notes list the individual specs, prior failures, controls and remaining risks.
+
+- [59](READY-59.md) · `5326065b` · tests only. All eight spread and ratio checks passed on first run, **464/464** in route.
+- [54](READY-54.md) · `5b9daab1` · **90/90**. Reopening replaced an unsaved edit with Default. A failed create had no confirming read. Page close sent zero waiting edits. The panel now retains the edit, recovers by list and offers a keyboard retry.
+- [55](READY-55.md) · `66535401` · **105/105**. Reload replaced all 11 unsent settings with the older engine value. The reader’s persisted base now protects unsent changes and detects conflicting edits.
+
+**Integration risk for 51** · By reading only, the refused first-tick test ends at Return. Include a Reload while still before the first close in the combined check. The refusal discards the tape and `indexAt([])` returns 1. Confirm that an original 10:40 tick cannot expose the complete 10:00–11:00 candle or allow a Pine request to 11:00.
+
 ## Step 5 corrections for review
 
 Review [item 51](READY-SCRIPT-ATTACHMENTS-51.md) at `9b6c871f058140913393dae9f1df0d930973e296` and then [49, 50, 52 and 53](READY-SCRIPT-ATTACHMENTS-49-50-52-53.md) at `31900ff7058e81ce4961b86d7688d9ef3bd1ad9c` on `origin/wip/feat/chart-readability`. Both belong to the attachment set. The two READY notes include the exact spec filters and counts.
