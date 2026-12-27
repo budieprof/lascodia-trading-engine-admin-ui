@@ -5331,9 +5331,8 @@ export class ChartAnalysisPageComponent {
     // The pending lookup can belong to a panel with no main row. Its
     // result cannot be used across a break in candle access.
     if (this.savedScriptReads?.size && !this.secondaryReader()) {
-      const reader = this.readerIdentity();
-      for (const id of this.savedScriptReads.keys())
-        this.linked.deferSavedRefresh(reader, `mine:${id}`);
+      // Each lookup's teardown remembers only its original attachments.
+      for (const { read } of this.savedScriptReads.values()) read.unsubscribe();
     }
     const scripts = this.workspaceScripts();
     if (scripts.length) {
@@ -5932,7 +5931,7 @@ export class ChartAnalysisPageComponent {
       return;
     const reader = this.readability ? this.secondaryReader() : undefined;
     if (reader === null) {
-      if (savedIdOfKey(key) !== null) this.linked.deferSavedRefresh(this.readerIdentity(), key);
+      if (savedIdOfKey(key) !== null) this.deferSavedChange(key);
       return;
     }
     const attached = this.chartScriptRows().filter((row) => row.item.key === key);
@@ -5949,6 +5948,29 @@ export class ChartAnalysisPageComponent {
       return;
     }
     if (attached.length) this.refreshSavedScript(id);
+  }
+
+  // A notification or the end of a lookup can beat the candle access
+  // effect. Pause the affected rows before suspension captures the layout.
+  private deferSavedChange(
+    key?: string,
+    attached: (item: ChartScriptItem) => boolean = () => true,
+    panelAttached?: (script: ComparePanel['scripts'][number]) => boolean,
+  ): void {
+    const reader = this.readerIdentity();
+    if (!reader) return;
+    for (const row of this.refreshableMainScripts()) {
+      const item = row.item;
+      if (
+        row.reader !== reader ||
+        (key && item.key !== key) ||
+        savedIdOfKey(item.key) === null ||
+        !attached(item)
+      )
+        continue;
+      this.waitForSavedRead(item, reader);
+    }
+    this.linked.deferSavedRefresh(reader, key, { attached: panelAttached });
   }
 
   private refreshableMainScripts() {
@@ -5977,7 +5999,7 @@ export class ChartAnalysisPageComponent {
     if (this.readability && !this.scriptAccess()?.allowed) return;
     const reader = this.readability ? this.secondaryReader() : undefined;
     if (reader === null) {
-      this.linked.deferSavedRefresh(this.readerIdentity());
+      this.deferSavedChange();
       return;
     }
     const ids = new Set<number>();
@@ -6178,6 +6200,24 @@ export class ChartAnalysisPageComponent {
       reads.set(id, { read, attachment, source: shared });
       read.add(() => {
         if (reads.get(id)?.read === read) reads.delete(id);
+        if (
+          !this.destroyRef.destroyed &&
+          reader &&
+          reader === this.readerIdentity() &&
+          !this.secondaryReader()
+        ) {
+          this.deferSavedChange(
+            key,
+            (item) =>
+              !attachment.removed && (item === attachment.main || item === attachment.calculating),
+            (script) =>
+              !!copies?.some((copy) =>
+                copy.attachment !== undefined
+                  ? copy.attachment === script.attachment
+                  : copy.item === script.item && copy.values === script.values,
+              ),
+          );
+        }
       });
     }
   }
@@ -7699,7 +7739,7 @@ export class ChartAnalysisPageComponent {
                 this.canRestartScript(r),
             )
           : undefined;
-      this.linked.deferSavedRefresh(reader, key, current?.result);
+      this.linked.deferSavedRefresh(reader, key, { current: current?.result });
       work.push(() => {
         if (reader !== this.secondaryReader() || !this.scriptAccess()?.allowed) return;
         const trusted = access === this.scriptAccess();

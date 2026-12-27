@@ -575,13 +575,21 @@ export class ChartLinkedCharts {
 
   /** A save can arrive when no candles are readable. Keep the affected
    * attachment paused until a matching main result or its own fresh read. */
-  deferSavedRefresh(reader: string, key?: string, current?: MainRun['result']): void {
+  deferSavedRefresh(
+    reader: string,
+    key?: string,
+    {
+      current,
+      attached,
+    }: { current?: MainRun['result']; attached?: (script: PanelScript) => boolean } = {},
+  ): void {
     if (!reader || !this.deps.readScope) return;
     this.pauseScripts(
       (script) =>
         script.reader === reader &&
         (!key || script.item.key === key) &&
-        savedIdOfKey(script.item.key) !== null
+        savedIdOfKey(script.item.key) !== null &&
+        (!attached || attached(script))
           ? 'Paused · waiting for the saved script.'
           : null,
       current,

@@ -1855,6 +1855,83 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     else expect(layers[0].result).toBe(p.scriptRuns()[0].result);
   });
 
+  it.each([
+    'push',
+    'reconnect',
+    'reply',
+    'refused',
+    'removed',
+    'reader',
+    'other script',
+    'replaced pane',
+  ])('keeps only the original attachments when a save beats candle suspension (%s)', (stage) => {
+    const {
+      p,
+      reader,
+      requests,
+      runOnChart,
+      trigger,
+      send,
+      panels,
+      outage,
+      ready,
+      resume,
+      candles,
+    } = linkedCandleGap();
+    const key = 'mine:9';
+    const early = ['reply', 'refused', 'removed', 'reader', 'replaced pane'].includes(stage);
+    if (early) trigger('push');
+    const prior = requests.length;
+    runOnChart.mockClear();
+    candles.set(false);
+    if (stage === 'reader') reader.set('other');
+    if (stage === 'removed') {
+      p.removeScriptFromChart(key);
+      p.linked.removePanelScript('p', key);
+    }
+    if (stage === 'replaced pane') {
+      panels.update(([panel]) => [
+        {
+          ...panel,
+          symbol: 'USDJPY',
+          scripts: [
+            {
+              ...panel.scripts[0],
+              attachment: Symbol(),
+              item: item(key, 'indicator', 'replacement'),
+            },
+          ],
+        },
+      ]);
+    }
+    if (stage === 'refused') requests[1].error(new Error('Disconnected'));
+    else if (early) send(1, 'late');
+    else if (stage === 'reconnect') p.recheckSavedScripts();
+    else p.onChartScriptChanged({ chartScriptId: stage === 'other script' ? 8 : 9 });
+    outage();
+    expect(runOnChart).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(prior);
+    ready(stage === 'replaced pane' ? 'USDJPY' : 'EURUSD');
+    resume();
+    if (stage === 'removed' || stage === 'reader') {
+      expect(requests).toHaveLength(prior);
+      expect(runOnChart).not.toHaveBeenCalled();
+      return;
+    }
+    if (stage === 'other script') {
+      expect(requests).toHaveLength(prior);
+      expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(['first']);
+      return;
+    }
+    const independent = stage === 'replaced pane' ? ['replacement'] : [];
+    expect.soft(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual(independent);
+    expect(requests).toHaveLength(prior + 1);
+    send(prior, 'latest');
+    TestBed.tick();
+    expect(runOnChart.mock.calls.map(([it]) => it.pineSource)).toEqual([...independent, 'latest']);
+    expect(panels()[0].scripts[0].item.pineSource).toBe(independent[0] ?? 'latest');
+  });
+
   function recoveringReplay(where: 'main' | 'layout' | 'shared' | 'shared layout') {
     const fixture = recoveringSavedScript(where, true);
     const { p } = fixture;
