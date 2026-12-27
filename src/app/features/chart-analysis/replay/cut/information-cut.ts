@@ -66,6 +66,14 @@ export function admitsClosed(cut: InformationCut, end: number | null | undefined
   return typeof end === 'number' && Number.isFinite(end) && end <= cut.until;
 }
 
+/** The final candle, like the main replay cursor, waits for its close
+ * instant. A tick cut includes the observed tick via an extra millisecond,
+ * which does not advance the clock. Bar and intrabar clocks already stand
+ * at the close. */
+export function admitsCandleClose(cut: InformationCut, end: number): boolean {
+  return cut.basis === 'tick' ? admits(cut, end) : admitsClosed(cut, end);
+}
+
 /** A bar's end from its own facts only — its close, else its open + `resolutionMs` (never the next bar's open). */
 export function ownBarEnd(bar: Pick<Bar, 'time' | 'closeTime'>, resolutionMs: number): number {
   if (bar.closeTime !== undefined && bar.closeTime > bar.time) return bar.closeTime;
@@ -103,7 +111,7 @@ export function cutBars(
   let forming: Bar | null = null;
   for (const b of bars) {
     if (!admits(cut, b.time)) break;
-    if (admitsClosed(cut, endOf(b))) out.push(b);
+    if (admitsCandleClose(cut, endOf(b))) out.push(b);
     else {
       forming = b;
       break;
@@ -112,7 +120,7 @@ export function cutBars(
   if (forming && finer) {
     const end = endOf(forming);
     const parts = finer.bars.filter(
-      (m) => m.time >= forming.time && m.time < end && admitsClosed(cut, finer.endOf(m)),
+      (m) => m.time >= forming.time && m.time < end && admitsCandleClose(cut, finer.endOf(m)),
     );
     if (parts.length) out.push(foldBars(forming, parts));
   }
@@ -149,7 +157,7 @@ export function cutSeries<P extends { time: number }>(
   endOf: (p: P) => number,
 ): P[] {
   if (isLive(cut)) return points.slice();
-  return points.filter((p) => admits(cut, p.time) && admitsClosed(cut, endOf(p)));
+  return points.filter((p) => admits(cut, p.time) && admitsCandleClose(cut, endOf(p)));
 }
 
 /** How to read a record that spans time: a trade, an order, a position. */

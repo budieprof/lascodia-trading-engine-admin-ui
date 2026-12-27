@@ -7,6 +7,7 @@ import { isSessionResolution, resolutionMs } from '../../datafeed/resolution';
 import { indexAt } from '../replay-cursor';
 import {
   admits,
+  admitsCandleClose,
   admitsClosed,
   cutDisplayMarks,
   cutSpans,
@@ -117,8 +118,7 @@ export function runKnownAt(
   if (isLive(cut)) return true;
   const last = result.run?.bars?.at(-1)?.t;
   if (lastClosed === null || last == null || !admits(cut, last) || last > lastClosed) return false;
-  const clock = cut.basis === 'tick' ? cut.until - 1 : cut.until;
-  if (!Number.isFinite(lastEnd) || lastEnd <= last || lastEnd > clock) return false;
+  if (lastEnd <= last || !admitsCandleClose(cut, lastEnd)) return false;
   const strategy = result.strategy;
   if (!strategy) return true;
   if (strategy.report.equityCurve.some((p) => !admits(cut, p.time))) return false;

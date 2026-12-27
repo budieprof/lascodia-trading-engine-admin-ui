@@ -72,6 +72,40 @@ describe('the cut instant', () => {
 describe('cutBars (a linked pane)', () => {
   const bars = Array.from({ length: 10 }, (_, i) => bar(i, 1.1 + i / 1000));
 
+  it.each(['hour', 'session'])(
+    'waits until the tick clock reaches the %s close for a candle and its indicator',
+    (grid) => {
+      const candle = {
+        ...bar(10, 1.2),
+        ...(grid === 'session' ? { closeTime: T0 + 10 * H + 40 * M } : {}),
+      };
+      const end = endH(candle);
+      const prior = cutAt(end, 'tick'); // the tick at close − 1 ms
+      const atClose = cutAt(end + 1, 'tick');
+      expect(admits(prior, end - 1)).toBe(true);
+      expect.soft(cutBars(prior, [candle], endH)).toEqual([]);
+      expect.soft(cutSeries(prior, [candle], endH)).toEqual([]);
+      for (const cut of [atClose, cutAt(end, 'bar'), cutAt(end, 'intrabar')]) {
+        expect(cutBars(cut, [candle], endH)).toEqual([candle]);
+        expect(cutSeries(cut, [candle], endH)).toEqual([candle]);
+      }
+    },
+  );
+
+  it('does not fold the last unfinished minute into a linked candle at the preceding tick', () => {
+    const first = bar(0, 1.1, M);
+    const minute = bar(1, 1.2, M);
+    const view = (cut: InformationCut, final: Bar) =>
+      cutBars(cut, bars, endH, { bars: [first, final], endOf: endM });
+    const before = cutAt(endM(minute), 'tick');
+    expect.soft(view(before, minute)).toEqual(view(before, bar(1, 7.5, M)));
+    expect.soft(view(before, minute)[0]).toMatchObject({ close: 1.1, volume: 10 });
+    expect(view(cutAt(endM(minute) + 1, 'tick'), minute)[0]).toMatchObject({
+      close: 1.2,
+      volume: 20,
+    });
+  });
+
   it('keeps the bars that closed by the cut and drops the forming bar without finer bars', () => {
     expect(cutBars(CUT, bars, endH).map((b) => b.time)).toEqual(
       bars.slice(0, 6).map((b) => b.time),
