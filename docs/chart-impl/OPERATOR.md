@@ -854,3 +854,29 @@ Line numbers are at `07bee0e1`, in `pages/chart-analysis-page/chart-analysis-pag
     - Tests: r2 waiting for candles, r3 announced, candles arrive: one read and one run, with r3. The same on a first layout run. Reader changed or script removed meanwhile: nothing runs.
 
 Order: 21, 20, 22, then the next chart item of the plan. Commits `aaa5e465`, `d5552fde` and `30180719` of turn 77 extend item 19 to candle outages; they are reviewed with turn 77. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item, new commits only.
+
+## Review of turn 77 (27 December 2026)
+
+Independent review, by reading; no builds or tests were run for it. Range `07bee0e1..9c5a3436`. Items 21 and 22 are closed. The three cases described in item 20 are closed, but the gaps below remain. Line numbers are at `9c5a3436`. "Page" is `chart-analysis-page.component.ts`; "linked charts" is `chart-linked-charts.ts`.
+
+**Accepted for the list of the release after next**, in branch order, together with turn 76 from `24fd0fd8` on: `aaa5e465`, `d5552fde`, `30180719`, `23a77d0e`, `e439b584`, and `678af465`, `2cb32a2f`, `e7bb74f4` as one set. That whole set ships only with the fixes for 23 and 24; 25 may follow later. `e168685a` and `9c5a3436` are documents only.
+
+23. **Replacing a saved script during Focus on another symbol loses both scripts at Return.** (page:7893-7903, `retained` in `resumeFocus`)
+    - **How it goes wrong:** open Focus and select another symbol. Replace the saved script with another strategy, or use "Update on chart" in the editor. Then press Return. The original row is dropped because no active row has its key any more. The replacement is not among the held rows, so `scriptRuns.set(runs)` drops it too. The chart then has neither script, and a layout saved afterwards loses it as well.
+    - **Since when:** `678af465`. Before it, the original came back.
+    - **What the fix must do:** a script the user removed stays away. After a replacement, either the replacement stays with its text and inputs, or the original returns. The chart must never end up with neither. The saved layout must match the chart.
+    - Tests: strategy replaced, editor "Update on chart", and script removed; each with a switched symbol and with the same series. Check the rows and the saved layout. The present editor test only checks that the old key is gone.
+
+24. **A script that already has the newest text is recalculated at Return and labelled as old.** (page:7709-7757, `restoreFocusScripts`)
+    - **How it goes wrong:** a save arrives during Focus and is calculated on the original series. Then the user selects another symbol and presses Return. The held row already has the new text, but the code never compares it with `snapshot.latest`. It withholds the correct result, shows "Showing the version before the last save." and calculates again. If that calculation fails, the correct result stays labelled as old.
+    - **Since when:** `678af465`.
+    - **What the fix must do:** if the held row was calculated from the newest verified text under the same grant, keep it as current, with no label and no new run. In every other case keep today's behaviour.
+    - Tests: save calculated before the symbol switch, then Return: no label, no new run, linked panes may use the result. The same with a changed grant: one new read. The same with a newer save that has not been read: label and one run.
+
+25. **A linked pane can stay paused after Return when the save changed nothing or could not be read.** (page:7733-7742; linked charts:578-597, 599-625 and 690-694)
+    - **How it goes wrong:** Focus stays on the same series and a save is announced but not yet read. At Return, `current` is empty, so `deferSavedRefresh` withholds the main result although it may be correct. If the read then returns the same text, or fails, the main script does not run again. `recoverFromMain` finds the withheld result and returns `true`, so the pane does not run either. An indicator recovers at the next price. A strategy, a hidden script or a closed market stays paused until the main script gets a new result. Rare, low severity.
+    - **Since when:** `678af465`.
+    - **What the fix must do:** if the read confirms the main text, release that result for the pane. If the read fails, the pane shows the failure and offers a retry, or makes its own read. It must not wait for a run that will not come.
+    - Tests: strategy in the main chart and a linked pane, same series, save announced during Focus. Read returns the same text: the pane shows the result without a new price. Read fails: the pane does not keep waiting silently.
+
+Order: 23, 24, 25, then the next chart item of the plan. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per item, new commits only.
