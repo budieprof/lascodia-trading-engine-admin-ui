@@ -1,6 +1,7 @@
 import { canSee, rulesFor, satisfies, type AccessSubject } from '@core/auth/route-access';
 
 import { decisionMs } from './trade-inspector-model';
+import { msOf } from './trade-inspector-format';
 import {
   dataOf,
   type ReadState,
@@ -53,9 +54,12 @@ export function inspectorLinks(
     if (read?.state === 'unavailable' && read.reason === 'hidden')
       out.push({ id, label, url: null, blocked: 'hidden from you or does not exist' });
     else if (!canSee(url, who)) out.push({ id, label, url: null, blocked: needs(url, who) });
+    else if (read?.state === 'unavailable' && read.reason === 'not-entitled')
+      out.push({ id, label, url: null, blocked: read.text });
     else out.push({ id, label, url, ...(queryParams ? { queryParams } : {}) });
   };
-  if (subject.source === 'simulation' || subject.source === 'replay') return out;
+  if (subject.source === 'simulation' || subject.source === 'replay' || subject.cutMs != null)
+    return out;
   const position = dataOf(ev.position);
   const order = dataOf(ev.order);
   const signal = dataOf(ev.signal);
@@ -64,14 +68,27 @@ export function inspectorLinks(
   const signalId = signal?.id ?? order?.tradeSignalId ?? subject.signalId ?? null;
   const decided = decisionMs(subject, ev);
 
-  if (strategyId !== null)
-    add(
-      'dossier',
-      'Strategy dossier at the decision',
-      `/strategy-intelligence/dossier/strategies/${strategyId}`,
-      ev.dossier,
-      decided !== null ? { asOf: new Date(decided).toISOString() } : undefined,
-    );
+  if (strategyId !== null) {
+    // Use the same historical instant as the loader. An unqualified dossier
+    // URL would show today's strategy revision for an earlier decision.
+    const asOf =
+      decided ?? msOf(subject.paper?.entryAt) ?? msOf(position?.openedAt) ?? msOf(order?.filledAt);
+    if (asOf === null)
+      out.push({
+        id: 'dossier',
+        label: 'Strategy dossier',
+        url: null,
+        blocked: 'decision and entry times unavailable',
+      });
+    else
+      add(
+        'dossier',
+        decided !== null ? 'Strategy dossier at the decision' : 'Strategy dossier at entry',
+        `/strategy-intelligence/dossier/strategies/${strategyId}`,
+        ev.dossier,
+        { asOf: new Date(asOf).toISOString() },
+      );
+  }
   if (signalId !== null) {
     add(
       'signal',
