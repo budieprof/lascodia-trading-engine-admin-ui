@@ -3816,11 +3816,15 @@ export class ChartAnalysisPageComponent {
     rerunScripts((r) => r.result.kind !== 'strategy' && !this.warmCovered(r.item.key));
     // Paper trades raise no realtime event: re-read them (one small request). Fills, positions and signals do: after
     // the trading hub was down, those events may be lost too.
+    if (this.readability && reasons.has('trading-reconnected')) {
+      // The account poller already refreshed on visibility. The full book
+      // load includes paper, so a separate GET would be cancelled at once.
+      if (!reasons.has('visible')) this.externalAccounts?.refresh();
+      this.loadTradingOverlays();
+      return;
+    }
     this.tradeLayers.loadPaper();
-    if (
-      reasons.has('trading-reconnected') &&
-      (this.readability || this.anyTradeOverlay() || this.showClosedTrades())
-    )
+    if (reasons.has('trading-reconnected') && (this.anyTradeOverlay() || this.showClosedTrades()))
       this.loadTradingOverlays();
   }
 

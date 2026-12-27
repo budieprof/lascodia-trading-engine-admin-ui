@@ -55,6 +55,36 @@ describe('chart live v2 — catch-up after a reconnect or a hidden tab', () => {
     expect(tradeLayers.load).toHaveBeenCalled();
   });
 
+  it('catches up external exposure and the full book once after a trading reconnect with layers hidden', () => {
+    const { p, tradeLayers } = page({ overlays: false });
+    p.readability = true;
+    p.externalAccounts = { refresh: vi.fn() };
+    p.runCatchUp(new Set(['trading-reconnected', 'scripting-reconnected']), vi.fn());
+    expect(p.externalAccounts.refresh).toHaveBeenCalledOnce();
+    expect(tradeLayers.load).toHaveBeenCalledOnce();
+    // The full loader already includes the paper GET.
+    expect(tradeLayers.loadPaper).not.toHaveBeenCalled();
+  });
+
+  it('leaves tab visibility to the external poller and reconnects to the legacy path with readability off', () => {
+    const { p, tradeLayers } = page();
+    p.externalAccounts = { refresh: vi.fn() };
+    p.readability = true;
+    p.runCatchUp(new Set(['trading-reconnected', 'visible']), vi.fn());
+    expect(p.externalAccounts.refresh).not.toHaveBeenCalled();
+    expect(tradeLayers.load).toHaveBeenCalledOnce();
+    p.readability = false;
+    p.runCatchUp(new Set(['trading-reconnected']), vi.fn());
+    expect(p.externalAccounts.refresh).not.toHaveBeenCalled();
+    expect(tradeLayers.loadPaper).toHaveBeenCalledOnce();
+    expect(tradeLayers.load).toHaveBeenCalledTimes(2);
+    p.readability = true;
+    p.replayActive = () => true;
+    p.runCatchUp(new Set(['trading-reconnected']), vi.fn());
+    expect(p.externalAccounts.refresh).not.toHaveBeenCalled();
+    expect(tradeLayers.load).toHaveBeenCalledTimes(2);
+  });
+
   it('does nothing in Bar Replay', () => {
     const { p, session, tradeLayers } = page({ replay: true });
     p.runCatchUp(new Set(['visible']), vi.fn());
