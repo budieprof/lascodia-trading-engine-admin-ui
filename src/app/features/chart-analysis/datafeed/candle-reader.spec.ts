@@ -1,10 +1,13 @@
-import { Injector, runInInjectionContext } from '@angular/core';
+import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
-import { of, Subject } from 'rxjs';
+import { type Observable, of, Subject } from 'rxjs';
 import type { PagerRequest } from '@core/api/api.types';
 import type { ChartBarsRequest } from '@core/api/scripting.types';
 import { MarketDataService } from '@core/services/market-data.service';
 import { ScriptingService } from '@core/services/scripting.service';
+import type { ScaleMode } from '../chart/chart-host.component';
+import { SplitPanelsController, type SplitPanelsDeps } from '../compare/split-panels.controller';
+import { ChartCompareState } from '../pages/chart-analysis-page/chart-compare-state';
 import { CandleFeedService } from './candle-feed.service';
 
 const t = Date.UTC(2026, 8, 18, 10);
@@ -189,6 +192,83 @@ describe('C39 reader changes on cached charts', () => {
     expect(await tail).toBeNull();
     expect(feed.sessionOf('GBPUSD')).toBeNull();
     expect(feed.cachedSeries()).toBe(0);
+  });
+
+  describe('reads under way when the account list fills', () => {
+    const late = () => {
+      const f = fixture();
+      const answers: (() => void)[] = [];
+      for (const read of [f.listCandles, f.chartBars]) {
+        const reply = read.getMockImplementation() as (req: unknown) => Observable<unknown>;
+        read.mockImplementation((req: unknown) => {
+          const answer = new Subject<unknown>();
+          answers.push(() => reply(req).subscribe(answer));
+          return answer;
+        });
+      }
+      f.feed.selectReader('org1', '');
+      return { ...f, answer: () => answers.splice(0).forEach((send) => send()) };
+    };
+
+    it('keeps an unguarded load, a session tail and a synthetic on an account-only change', async () => {
+      const { feed, answer } = late();
+      const load = feed.getBars('EURUSD', '60', 0, t + 3600000, 1);
+      const tail = feed.sessionTail('GBPUSD', '1D', t);
+      const joined = feed.getBars(ratio, '60', 0, t + 3600000, 1);
+      feed.selectReader('org1', '7');
+      answer();
+      expect((await load).bars).toHaveLength(1);
+      expect(await tail).toHaveLength(1);
+      expect((await joined).bars[0].close).toBe(1.5);
+      expect(feed.syntheticBuildOf(ratio, '60')?.lastA).toBe(3);
+    });
+
+    it('drops the same reads on a change of organisation', async () => {
+      const { feed, answer } = late();
+      const load = feed.getBars('EURUSD', '60', 0, t + 3600000, 1);
+      const tail = feed.sessionTail('GBPUSD', '1D', t);
+      feed.selectReader('org2', '7');
+      answer();
+      await expect(load).rejects.toMatchObject({ name: 'AbortError' });
+      expect(await tail).toBeNull();
+    });
+
+    it('fills a split panel and a compare series, without an error', async () => {
+      const { feed, answer } = late();
+      const panels = new SplitPanelsController({
+        feed,
+        isSessionResolution: () => false,
+        noDataMessage: () => 'No data',
+        hostAt: () => undefined,
+      } as unknown as SplitPanelsDeps);
+      panels.panels.set([
+        {
+          id: 'p1',
+          symbol: 'GBPUSD',
+          resolution: '60',
+          bars: [],
+          indicators: [],
+          link: 0,
+          scripts: [],
+        },
+      ]);
+      const compare = new ChartCompareState({
+        feed,
+        resolution: () => '60',
+        oldestBarTime: () => undefined,
+        now: () => t,
+        calendarOf: () => null,
+        scaleMode: () => signal<ScaleMode>('normal'),
+        notify: vi.fn(),
+      });
+      const loads = [panels.load('p1'), compare.loadBars(['EURUSD'], '60')];
+      feed.selectReader('org1', '7');
+      answer();
+      await Promise.all(loads);
+      expect(panels.panels()[0].load).toEqual({ kind: 'ready' });
+      expect(panels.panels()[0].bars).toHaveLength(1);
+      expect(compare.bars()['EURUSD']).toHaveLength(1);
+    });
   });
 
   it('keeps a confirmed venue grid on an account-only switch, but drops all cached legs', async () => {

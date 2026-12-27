@@ -141,8 +141,9 @@ export class CandleFeedService {
   private readerVersion = 0;
 
   /** Clear the previous selection's candle data, including both legs of
-   * synthetic series. Account-only changes keep the reader's confirmed
-   * venue calendar so held bars continue to use the same trading grid. */
+   * synthetic series. Candles do not depend on the account: an account-only
+   * change empties the cache but keeps every read under way (split panels,
+   * compare series and studies do not ask again) and the venue calendars. */
   selectReader(reader: string | null, accounts = ''): boolean {
     if (this.reader === reader && this.accounts === accounts) return false;
     if (this.reader !== reader) {
@@ -150,13 +151,13 @@ export class CandleFeedService {
       this.factsState.set(new Map());
       this.firstBars.set(new Map());
       this.gridCalendars.clear();
+      this.learning.clear();
+      this.readerVersion++;
     }
     this.reader = reader;
     this.accounts = accounts;
-    this.readerVersion++;
     this.cache.clear();
     this.syntheticBuilds.clear();
-    this.learning.clear();
     return true;
   }
 
