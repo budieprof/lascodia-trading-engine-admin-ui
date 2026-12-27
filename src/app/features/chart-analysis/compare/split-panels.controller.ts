@@ -62,6 +62,7 @@ const PAGE = 1500;
 export interface SplitPanelsDeps {
   /** Absent on the legacy path. Null when market data is unavailable. */
   readScope?: () => string | null;
+  refused?: (symbol: string) => void;
   feed: {
     getBars(
       symbol: string,
@@ -302,11 +303,16 @@ export class SplitPanelsController {
     const panel = this.panels().find((p) => p.id === id);
     if (!panel) return;
     this.deps.feed.invalidate?.(panel.symbol);
-    this.focusRefusals?.add(panel.symbol);
-    for (const p of this.panels()) if (p.symbol === panel.symbol) this.retire(p.id);
-    const message = candleDenial(error)?.entitlement ?? 'Candle access is unavailable.';
+    this.deny(panel.symbol, candleDenial(error)?.entitlement ?? undefined);
+    this.deps.refused?.(panel.symbol);
+  }
+
+  deny(symbol: string, message = 'Candle access is unavailable.'): void {
+    this.focusRefusals?.add(symbol);
+    if (!this.panels().some((p) => p.symbol === symbol)) return;
+    for (const p of this.panels()) if (p.symbol === symbol) this.retire(p.id);
     this.panels.update((list) =>
-      list.map((p) => (p.symbol === panel.symbol ? this.unavailable(p, message) : p)),
+      list.map((p) => (p.symbol === symbol ? this.unavailable(p, message) : p)),
     );
   }
 

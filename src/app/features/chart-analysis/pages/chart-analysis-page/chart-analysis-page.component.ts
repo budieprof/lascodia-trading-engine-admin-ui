@@ -1617,8 +1617,13 @@ export class ChartAnalysisPageComponent {
 
   /** Other symbols' bars for compare studies, keyed by symbol. */
   /** Compare overlays + compare studies' other symbols (CC-I12, CC-13) — U13: {@link ChartCompareState}. */
-  private readonly compareState = new ChartCompareState({
-    feed: { getBars: (sym, res, from, to, limit) => this.feed.getBars(sym, res, from, to, limit) },
+  private readonly compareState: ChartCompareState = new ChartCompareState({
+    feed: this.feed,
+    readScope: this.readability ? () => this.secondaryScope!() : undefined,
+    selection: this.readability
+      ? () => JSON.stringify([this.symbol(), this.resolution(), this.compareSymbols()])
+      : undefined,
+    refused: (symbol) => this.split.deny(symbol),
     resolution: () => this.resolution(),
     oldestBarTime: () => this.bars()[0]?.time,
     now: () => this.serverClock.now(),
@@ -1628,6 +1633,7 @@ export class ChartAnalysisPageComponent {
     notify: (text) => this.notify.info(text),
   });
   readonly compareBars = this.compareState.bars;
+  readonly compareIssue = this.compareState.issue;
   readonly observedCompare = computed(() => {
     const others = this.compareBars();
     return !this.replayLimited()
@@ -2893,6 +2899,7 @@ export class ChartAnalysisPageComponent {
   /** US02: the split view's other charts ({@link SplitPanelsController}); the page keeps their ties to the main chart. */
   readonly split = new SplitPanelsController({
     readScope: this.secondaryScope,
+    refused: (symbol) => this.compareState.deny(symbol),
     feed: this.feed,
     isSessionResolution: (r) => isSessionResolution(r),
     noDataMessage: (symbol, r) =>
@@ -3169,7 +3176,10 @@ export class ChartAnalysisPageComponent {
     if (this.readability) {
       effect(() => {
         this.secondaryScope?.();
-        untracked(() => this.split.syncScope());
+        untracked(() => {
+          this.split.syncScope();
+          this.compareState.syncScope();
+        });
       });
       effect(() => {
         if (!this.canReadCandles()) untracked(() => this.revokeCandleAccess());
@@ -3179,6 +3189,7 @@ export class ChartAnalysisPageComponent {
       });
       this.destroyRef.onDestroy(() => {
         this.split.cancelReads();
+        this.compareState.cancelReads();
         this.session.cancelRecovery(true);
         this.candleRequests?.dispose();
         this.candleAbort?.abort();

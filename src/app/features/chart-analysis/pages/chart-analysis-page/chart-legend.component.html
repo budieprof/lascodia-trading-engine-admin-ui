@@ -60,6 +60,9 @@
     }
   }
   <!-- Compare overlays and synthetic series (CC-I12). -->
+  @if (compareIssue(); as issue) {
+    <div class="legend-indicator" role="status">{{ issue }}</div>
+  }
   @for (c of compareSeries(); track c.id) {
     <div class="legend-indicator">
       <span [style.color]="c.color">● {{ compareTitleOf(c) }}</span>
