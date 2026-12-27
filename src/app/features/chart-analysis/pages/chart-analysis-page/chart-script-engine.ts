@@ -65,6 +65,7 @@ export const LIVE_RERUN_MS = 2_000;
 export type RunOutcome = ChartScriptResult | { error: string };
 /** Told to whoever waits on a run that a newer run of the same script replaced. */
 export const SUPERSEDED = 'A newer run of this script replaced this one.';
+const ACCESS_CHANGED = 'Candle access changed. Reload the chart.';
 
 function replayWaitMessage(hasClosedBar: boolean): string {
   return hasClosedBar
@@ -325,6 +326,12 @@ export class ChartScriptEngine {
   ): void {
     const key = item.key;
     const explicit = quiet === undefined;
+    const reader = this.host.runReader?.();
+    if (this.host.readability && reader === null) {
+      if (quiet !== undefined) this.runScheduler.cancel(key);
+      done?.({ error: ACCESS_CHANGED });
+      return;
+    }
     const symbol = this.host.symbol();
     const resolution = this.host.resolution();
     // The bars it computes on: the chart's Heikin-Ashi candles, else the standard bars — also on
@@ -365,7 +372,19 @@ export class ChartScriptEngine {
       this.clearUpdatesBy(key);
       return this.runScheduler.isCurrent(key, ticket);
     };
+    // A retry is still the original request, including its saved source
+    // and inputs. A response may beat the page's reader-change effect.
+    const lostAccess = (): boolean => {
+      if (!this.host.readability || reader === this.host.runReader?.()) return false;
+      if (finish()) {
+        this.runScheduler.cancel(key);
+        this.dropPending(key);
+      }
+      done?.({ error: ACCESS_CHANGED });
+      return true;
+    };
     const send = (): void => {
+      if (lostAccess()) return;
       // In Bar Replay, up to the head (PC-08, PC-I8): the bars opening before its close, so the
       // head is the run's last bar and nothing past it is computed. Else up to now, with the
       // chart's forming bar — only once the bars on screen are this symbol's and timeframe's, on
@@ -401,7 +420,6 @@ export class ChartScriptEngine {
         done?.({ error: current ? message : SUPERSEDED });
         return;
       }
-      const reader = this.host.runReader?.();
       until = head?.time ?? null;
       const liveBar = head
         ? null
@@ -428,6 +446,7 @@ export class ChartScriptEngine {
         .pipe(takeUntilDestroyed(this.host.destroyRef))
         .subscribe({
           next: (result) => {
+            if (lostAccess()) return;
             const current = finish();
             try {
               // A newer run of this script, or its removal, superseded this one.
@@ -473,6 +492,7 @@ export class ChartScriptEngine {
             }
           },
           error: (err: unknown) => {
+            if (lostAccess()) return;
             if (isBusy(err)) {
               const wait = busyWaitMs(err, busyRetries);
               if (!explicit) {

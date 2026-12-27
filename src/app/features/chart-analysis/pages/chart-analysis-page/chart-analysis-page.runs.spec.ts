@@ -536,6 +536,58 @@ describe('chart page — runs on the bars the chart draws (PC-09)', () => {
     expect(legacy.scriptRuns()[0]).not.toHaveProperty('reader');
   });
 
+  it.each([
+    'different person',
+    'different organisation',
+    'permission lost',
+    'no reader',
+    'compile failure',
+    'transport error',
+    'busy response',
+    'busy retry',
+    'account list',
+    'flag off',
+  ])('keeps the original reader through a full Pine request and retry (%s)', (state) => {
+    vi.useFakeTimers();
+    const mine = item('mine:9');
+    const { p, answers, runOnChart, showCompile } = page();
+    const reader = signal<string | null>(state === 'no reader' ? null : 'first@org');
+    p.readability = state !== 'flag off';
+    if (p.readability) p.runReader = reader;
+    const result = new Subject<ChartScriptResult>();
+    const done = vi.fn();
+    answers.set(mine.key, [() => result, () => of(ok(mine))]);
+    p.runScript(mine, { len: 14 }, false, done);
+    const busyError = new ScriptingApiError('Script runs are busy.', '-429', null, 200, 1500);
+    const retry = ['busy retry', 'account list', 'flag off'].includes(state);
+    if (retry) {
+      result.error(busyError);
+      expect(p.waitingScripts().size).toBe(1);
+    }
+    if (state === 'permission lost') reader.set(null);
+    else if (state !== 'account list' && state !== 'no reader')
+      reader.set(state === 'different organisation' ? 'first@other' : 'other@org');
+    if (state === 'transport error') result.error(new Error('private error'));
+    else if (state === 'busy response') result.error(busyError);
+    else if (!retry) result.next(state === 'compile failure' ? compileError(mine) : ok(mine));
+    result.complete();
+    vi.advanceTimersByTime(10_000);
+    const accepted = state === 'account list' || state === 'flag off';
+    expect.soft(runOnChart).toHaveBeenCalledTimes(accepted ? 2 : state === 'no reader' ? 0 : 1);
+    expect.soft(keys(p)).toEqual(accepted ? [mine.key] : []);
+    expect.soft(p.runsInFlight.size).toBe(0);
+    expect.soft(p.runningKeys().size).toBe(0);
+    expect.soft(p.waitingScripts().size).toBe(0);
+    expect.soft(p.pendingScripts().size).toBe(0);
+    expect.soft(p.scriptFailures().size).toBe(0);
+    expect.soft(showCompile).not.toHaveBeenCalled();
+    expect(done).toHaveBeenCalledOnce();
+    if (accepted) {
+      expect(done).toHaveBeenCalledWith(ok(mine));
+      expect(p.scriptRuns()[0].reader).toBe(p.readability ? 'first@org' : undefined);
+    } else expect(done).toHaveBeenCalledWith({ error: 'Candle access changed. Reload the chart.' });
+  });
+
   it('under Heikin-Ashi candles a run is made on the Heikin-Ashi bars, and says so', () => {
     const m = item('mine:9');
     const { p, runOnChart } = page();
