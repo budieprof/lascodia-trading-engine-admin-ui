@@ -970,3 +970,23 @@ Independent review, by reading; no builds or tests were run for it. Item 31 is c
 - Inputs, display and strategy properties changed on the other symbol stay after Return. A result with other inputs or properties is not reused.
 
 Order: step 1 with point 1, then the corrected note, then steps 2 to 5. No other single fixes to the Focus rules. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per step, new commits only.
+
+## Review of script attachments, step 1 (27 December 2026)
+
+Independent review, by reading; no builds or tests were run for it. "Page" is `chart-analysis-page.component.ts` at `1ca20f67`.
+
+**Accepted: `1ca20f67`.** It belongs to the script-attachment set, not to the set closed at `2d99c4f6`. The retry record belongs to the row and its number, a copied item cannot take it over, it starts nothing by itself, and neither field reaches a saved layout.
+
+32. **A detached pane can keep an answer that a newer save has replaced.** (page:5074-5087, 5308-5319) Fix it in step 3, not as a single fix.
+    - **How it goes wrong:** Return starts a read, and a second Focus begins before the answer. The answer arrives, then a newer version is saved, all during Focus. After Return the pane's inputs are changed while the main chart still calculates. The pane then runs the earlier answer and shows it as current.
+    - **Since when:** older than step 1. The record is shared, but only visible panes are visited when it changes, and Focus has none.
+    - **What step 3 must do:** visible and detached rows, main and linked, take text and read from the one shared entry per saved script. No row keeps its own copy of a read or an answer. A newer save replaces the requested version for all of them at once.
+    - **Tests:** the case above, and the same with a failed main calculation instead of changed inputs. The pane must never run or show the earlier text. The changed-inputs case must fail before step 3.
+
+**Tests to add, in a commit of their own before step 2:**
+1. In the strict saved-layout test in `workspace-sync.service.spec.ts`, give the pane row a number and a retry record. The saved layout must stay exactly the same.
+2. A failed retry stays with its row when the item is copied. Another row that reuses the same item does not get it.
+3. Setting or clearing the retry record alone starts no read and no calculation.
+4. Use numbers instead of `Symbol()` in the four test rows in `chart-analysis-page.runs.spec.ts` (lines 786, 1324, 1397, 4222). This is setup only; every expectation stays.
+
+Order: these tests, the corrected note, then steps 2 to 5. Leave the order quote (`liveQuote`), ticket, ladder and order lines untouched. One commit per step, new commits only.
