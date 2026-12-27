@@ -236,7 +236,7 @@ export class CandleFeedService {
   }
 
   /** Calendars built for {@link gridOf}, by session identity. */
-  private readonly gridCalendars = new Map<string, TradingCalendar>();
+  private readonly gridCalendars = new Map<string | SessionSpec, TradingCalendar>();
 
   /**
    * Where `symbol`'s stored bars fall (UD02, {@link BarGrid}): its session's periods for a VENUE instrument whose
@@ -250,7 +250,12 @@ export class CandleFeedService {
     if (!facts || !spec || !isVenueSource(facts.source)) return EPOCH_GRID;
     if (/^0000-0000(:1234567)?$/.test(spec.session) && /^(etc\/)?utc$/i.test(spec.timeZone))
       return EPOCH_GRID;
-    const key = `${spec.session}|${spec.timeZone}|${spec.closures?.length ?? 0}`;
+    // Two venues can share trading hours and a closure count without
+    // closing on the same days. A scoped reader keeps the exact calendar.
+    const key =
+      this.reader !== undefined
+        ? spec
+        : `${spec.session}|${spec.timeZone}|${spec.closures?.length ?? 0}`;
     let calendar = this.gridCalendars.get(key);
     if (!calendar) {
       calendar = new TradingCalendar(spec);
@@ -270,6 +275,7 @@ export class CandleFeedService {
     symbol: string,
     signal?: AbortSignal,
     current?: () => boolean,
+    reportDenial = false,
   ): Promise<SessionSpec | null> {
     current = this.withinReader(current);
     const key = symbol.toUpperCase();
@@ -284,7 +290,9 @@ export class CandleFeedService {
       .then((res) =>
         signal?.aborted || current?.() === false ? null : this.recordSession(key, res, '1D'),
       )
-      .catch(() => null)
+      .catch((error: unknown) =>
+        reportDenial && current?.() ? recoveryFailure(error, signal) : null,
+      )
       .finally(() => {
         if (this.learning.get(key)?.result === result) this.learning.delete(key);
       });
@@ -439,6 +447,22 @@ export class CandleFeedService {
   ): Promise<BarsResult> {
     const guard: [() => boolean] | [] = current ? [current] : [];
     const selected = this.withinReader(current);
+    // As for a single instrument, a stored-grid main load needs the
+    // calendar behind each leg. Session bars already supply it. Neither a
+    // history page nor a resync should trigger new metadata reads.
+    if (
+      signal &&
+      current &&
+      fromMs === 0 &&
+      toMs >= Date.now() - LIVE_EDGE_MS &&
+      !isSessionResolution(resolution) &&
+      resolution !== '1'
+    ) {
+      await Promise.all(
+        [spec.a, spec.b].map((leg) => this.learnSession(leg, signal, selected, true)),
+      );
+      checkSelection(signal, selected);
+    }
     const [a, b] = await Promise.all([
       this.getBars(spec.a, resolution, fromMs, toMs, countBack, signal, ...guard),
       this.getBars(spec.b, resolution, fromMs, toMs, countBack, signal, ...guard),

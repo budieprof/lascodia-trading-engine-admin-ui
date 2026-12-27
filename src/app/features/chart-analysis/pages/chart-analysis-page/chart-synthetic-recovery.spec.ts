@@ -385,3 +385,67 @@ describe('C39 synthetic minute recovery', () => {
     expect(listCandles.mock.calls.map(([r]) => r.filter.symbol)).toEqual([spread]);
   });
 });
+
+describe('C39 reading two venue calendars', () => {
+  function venue() {
+    const state = stored();
+    const { feed, chartBars, a, b } = state;
+    const early = T + 2 * H,
+      next = early + 24 * H;
+    chartBars.mockImplementation((r) => {
+      const fromMs = r.symbol === 'EURUSD' ? early : next;
+      return of({
+        ...answer(r.symbol, []),
+        timeframe: '1D',
+        session: '0930-1600:23456',
+        source: { kind: 'venue', id: 'x', label: 'Exchange' },
+        closures: [{ fromMs, toMs: fromMs + 6 * H, kind: 'EarlyClose', label: 'Early close' }],
+      });
+    });
+    a.splice(0, a.length, bar(T + H + 30 * M, 10), bar(T + 2 * H + 30 * M, 20));
+    b.splice(0, b.length, bar(T + H + 30 * M, 3), bar(T + 2 * H + 30 * M, 4));
+    const main = (signal = new AbortController().signal, current = () => true) =>
+      feed.getBars(spread, '60', 0, Date.now(), 1500, signal, current);
+    return { ...state, main };
+  }
+  it('learns both session grids once for a guarded stored load, never on a timer or scroll back', async () => {
+    const { main, feed, store, chartBars } = venue();
+    await main();
+    expect(chartBars.mock.calls.map(([r]) => r.symbol)).toEqual(['EURUSD', 'GBPUSD']);
+    for (const [req] of chartBars.mock.calls)
+      expect(req).toMatchObject({ timeframe: '1D', count: 1, includeForming: false });
+    await main();
+    await store.syncFormingBars(true);
+    await feed.getBars(spread, '60', 0, T - 5 * H, 1500, new AbortController().signal, () => true);
+    expect(chartBars).toHaveBeenCalledTimes(2);
+  });
+  it('keeps two equally sized holiday lists separate when the trading hours match', async () => {
+    const { feed, store } = venue();
+    await Promise.all(['EURUSD', 'GBPUSD'].map((s) => feed.learnSession(s)));
+    await store.syncFormingBars(true);
+    expect(store.bars()).toEqual([bar(T, 6), bar(T + H + 30 * M, 4), bar(T + 2 * H + 30 * M, 2)]);
+    store.applyPrice(3, T + 2 * H + 31 * M);
+    expect(store.bars().at(-1)).toEqual(bar(T + 2 * H + 30 * M, 2, 3, 2, 3));
+  });
+  it('does not start stored reads after a revoked calendar request', async () => {
+    const { main, chartBars, listCandles } = venue();
+    chartBars.mockReturnValueOnce(throwError(() => denial));
+    await expect(main()).rejects.toBe(denial);
+    expect(listCandles).not.toHaveBeenCalled();
+  });
+  it('abandons calendar answers after the selection changes before starting either stored leg', async () => {
+    const { main, feed, listCandles } = venue();
+    let current = true;
+    const pending = main(new AbortController().signal, () => current);
+    current = false;
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(feed.sessionOf('GBPUSD')).toBeNull();
+    expect(listCandles).not.toHaveBeenCalled();
+  });
+  it('does not learn extra calendars for an unscoped or historical request', async () => {
+    const { feed, chartBars } = venue();
+    await feed.getBars(spread, '60', 0, Date.now(), 10);
+    await feed.getBars(spread, '60', 0, T - 10 * H, 10, new AbortController().signal, () => true);
+    expect(chartBars).not.toHaveBeenCalled();
+  });
+});
