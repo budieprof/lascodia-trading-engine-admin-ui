@@ -6307,19 +6307,23 @@ export class ChartAnalysisPageComponent {
         this.candleAbort?.abort();
         this.candleRequests?.select(this.candleScope());
         this.abortAllRuns('Returned from Focus.');
-        if (restoreReader()) {
+        const allowed = restoreReader();
+        if (allowed && resumeCandles()) {
           this.candleRefusal.set(null);
           this.scriptRuns.set(runs);
-          resumeCandles();
           this.relearnSession();
           this.syntheticNote.set(note);
         } else {
-          // Neither series belongs on the restored axes. Leave the
-          // explicit reload to the current reader, including after denial.
+          // A discarded snapshot must never leave the other symbol's
+          // candles on these axes, even when the reader is unchanged.
+          this.exportReader.set('');
           this.session.discardFocus();
           this.session.resumeHeld(point.symbol, resolution, [], null);
           this.error.set(
-            this.candleRefusal() ?? 'Candle access changed. Reload to read this chart.',
+            this.candleRefusal() ??
+              (allowed
+                ? 'Saved candles are unavailable. Reload to read this chart.'
+                : 'Candle access changed. Reload to read this chart.'),
           );
           this.scriptRuns.set([]);
           this.syntheticNote.set(null);

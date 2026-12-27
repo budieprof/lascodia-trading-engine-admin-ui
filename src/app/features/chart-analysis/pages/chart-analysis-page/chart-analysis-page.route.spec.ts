@@ -1755,6 +1755,89 @@ describe('C26 main candle selection', () => {
       return { ...fixture, back, held, tail, opening, clock, quote, delay };
     }
 
+    describe.each(['120', '240'] as const)('refresh on the %s session', (resolution) => {
+      it.each(['before', 'inside'])(
+        'returns to the original candles without reading again after a 500 %s Focus',
+        async (when) => {
+          const { p, feed, pending } = controlled();
+          prepareFocus(p);
+          p.resolution.set(resolution);
+          const series = { symbol: p.symbol(), resolution };
+          const start = Date.UTC(2026, 8, 18, 8);
+          const opening = {
+            ...bars[0],
+            time: start,
+            closeTime: start + Number(resolution) * 60_000,
+            forming: true,
+          };
+          const original = [opening];
+          const tail = vi.fn<ChartSessionFeed['sessionTail']>().mockResolvedValue(original);
+          Object.assign(feed, { sessionTail: tail });
+          const first = p.reload();
+          pending[0].resolve({ bars: original });
+          await first;
+          p.session.historyStart.set(p.session.dataKey());
+          if (when === 'inside') p.enterFocus();
+          const refresh = p.reload();
+          // A buffered print belongs to this failed request, never to
+          // the previously accepted series saved at Focus entry.
+          p.session.applyPrice(7, start + 500);
+          pending[1].reject({ status: 500 });
+          await refresh;
+          expect(p.error()).toMatch(/could not load candles/i);
+          expect(p.loading()).toBe(false);
+          expect(p.session.bars()).toBe(original);
+          if (when === 'before') p.enterFocus();
+          expect(p.focusSession.active()).toBe(true);
+
+          p.symbol.set('USDJPY');
+          p.resolution.set(resolution === '120' ? '240' : '120');
+          const other = p.reload();
+          pending[2].resolve({ bars: [{ ...opening, close: 100, high: 100 }] });
+          await other;
+          expect(p.session.barsFor()?.symbol).toBe('USDJPY');
+          expect(p.session.bars().at(-1)?.close).toBe(100);
+
+          p.returnFromFocus();
+          expect(p.symbol()).toBe(series.symbol);
+          expect(p.resolution()).toBe(series.resolution);
+          expect(p.session.barsFor()).toEqual(series);
+          expect(p.session.requested).toEqual(series);
+          expect(p.session.bars()).toBe(original);
+          expect(p.session.historyComplete()).toBe(true);
+          expect(p.loading()).toBe(false);
+          expect(p.error()).toBeNull();
+          expect(p['recoveryScope']()).toBe(p['candleScope']());
+          expect(feed.getBars).toHaveBeenCalledTimes(3);
+          expect(feed.learnSession).not.toHaveBeenCalled();
+          expect(tail).not.toHaveBeenCalled();
+
+          await p.session.syncFormingBars();
+          expect(tail).toHaveBeenCalledOnce();
+          expect(tail.mock.calls[0].slice(0, 2)).toEqual([series.symbol, resolution]);
+          expect(p.session.bars().at(-1)).toMatchObject({
+            high: opening.high,
+            close: opening.close,
+          });
+          p.session.applyPrice(2.25, start + 600);
+          expect(p.session.bars().at(-1)?.close).toBe(2.25);
+        },
+      );
+
+      it('clears foreign candles and asks for a reload if the return point was discarded', async () => {
+        const { p, back, tail } = await away(resolution);
+        p.session.discardFocus();
+        await back();
+        expect(p.session.barsFor()).toEqual({ symbol: 'EURUSD', resolution });
+        expect(p.session.bars()).toEqual([]);
+        expect(p.error()).toMatch(/reload/i);
+        expect(p['exportReader']()).toBe('');
+        expect(p['recoveryScope']()).toBeNull();
+        await p.session.syncFormingBars(true);
+        expect(tail).toHaveBeenCalledOnce();
+      });
+    });
+
     describe.each(['120', '240'] as const)('delayed %s session', (resolution) => {
       it.each([false, true])(
         'keeps the price on the feed clock across Return (already open = %s)',

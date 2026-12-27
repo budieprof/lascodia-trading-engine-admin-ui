@@ -167,7 +167,8 @@ export class ChartSessionStore {
   private catchUpOnAccept = false;
   private pendingPrices?: MinutePrints<PendingPrice>;
   private focusOpening?: SeriesId & {
-    restore?: () => void;
+    restore: () => boolean;
+    capturedAtSwitch: boolean;
     prices?: MinutePrints<PendingPrice>;
     holdLegs?: () => void;
   };
@@ -188,8 +189,9 @@ export class ChartSessionStore {
     // Focus leaves the main series live until the first replacement load.
     // Save that last accepted state before cancelling its rollover read.
     const held = this.focusOpening;
-    if (held && !held.restore && this.accepted && sameSeries(this.barsFor(), held)) {
+    if (held && !held.capturedAtSwitch && this.accepted && sameSeries(this.barsFor(), held)) {
       held.restore = this.holdBars(held.symbol, held.resolution);
+      held.capturedAtSwitch = true;
       held.prices = this.pendingPrices;
       held.holdLegs?.();
     }
@@ -219,24 +221,31 @@ export class ChartSessionStore {
 
   /** The held array can end with a tick or a partial fold. Restore the
    * corresponding recovery state along with it, without re-reading bars. */
-  holdForFocus(holdLegs?: () => void): () => void {
+  holdForFocus(holdLegs?: () => void): () => boolean {
     const symbol = this.symbol(),
       resolution = this.resolution();
-    if (!this.deps.recovery) return this.holdBars(symbol, resolution);
+    // A failed refresh leaves the displayed series in place but cannot
+    // supply a new snapshot at the switch. Keep the entry state without
+    // the failed request's pending prices until an accepted load replaces it.
+    const restore = this.holdBars(symbol, resolution);
+    if (!this.deps.recovery) return restore;
     const pair = parseSynthetic(symbol);
-    // Only an accepted pair can advance between Focus and the switch.
-    // Keep the displayed snapshot if its last refresh already failed.
-    if (pair ? !this.accepted : !isSessionResolution(resolution))
-      return this.holdBars(symbol, resolution);
-    const held = { symbol, resolution, holdLegs: pair ? holdLegs : undefined };
+    if (!pair && !isSessionResolution(resolution)) return restore;
+    const held = {
+      symbol,
+      resolution,
+      restore,
+      capturedAtSwitch: false,
+      holdLegs: pair ? holdLegs : undefined,
+    };
     this.focusOpening = held;
     return () => {
       const opening = this.focusOpening;
-      if (!opening || opening !== held) return;
+      if (opening !== held) return false;
       this.focusOpening = undefined;
-      if (!this.isCurrent(symbol, resolution) || !opening.restore) return;
-      opening.restore();
+      if (!opening.restore()) return false;
       if (this.deps.recovery?.live()) this.pendingPrices = opening.prices;
+      return true;
     };
   }
 
@@ -245,7 +254,7 @@ export class ChartSessionStore {
     this.focusOpening = undefined;
   }
 
-  private holdBars(symbol: string, resolution: TvResolution): () => void {
+  private holdBars(symbol: string, resolution: TvResolution): () => boolean {
     const bars = this.bars(),
       start = this.historyStart();
     const stored = this.lastStored,
@@ -258,7 +267,7 @@ export class ChartSessionStore {
       tick = this.lastTickAt;
     const ticked = this.ticksApplied !== this.tailMergedAt;
     return () => {
-      if (!this.isCurrent(symbol, resolution)) return;
+      if (!this.isCurrent(symbol, resolution)) return false;
       this.resumeHeld(symbol, resolution, bars, start);
       this.lastStored = stored;
       this.minuteThrough = through;
@@ -269,6 +278,7 @@ export class ChartSessionStore {
       this.sessionDelayMinutes = delay;
       this.lastTickAt = tick;
       if (ticked) this.tailMergedAt = this.ticksApplied - 1;
+      return true;
     };
   }
 
