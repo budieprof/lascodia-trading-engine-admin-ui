@@ -217,6 +217,10 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
       .main-area.notices-beside .notices-row > .first {
         order: -1;
       }
+      /* A notice that is not there takes no gap: the others end at the page's edge. */
+      .main-area.notices-beside .notices-row > :empty {
+        display: none;
+      }
       /* No room for all three in one line: the kill switch above, the two others below it, cut short rather than
          wrapped. The band holds two lines, not three. */
       @media (max-width: 1150px) {
@@ -225,11 +229,14 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
           grid-template-columns: minmax(0, auto) minmax(0, auto);
           justify-content: end;
           justify-items: end;
-          gap: 2px 8px;
+          gap: 2px 0;
           max-width: calc(100% - 2 * var(--space-8) - 56px);
         }
         .main-area.notices-beside .notices-row > .first {
           grid-column: 1 / -1;
+        }
+        .main-area.notices-beside .notices-row > :last-child {
+          margin-left: 8px;
         }
       }
       @media (max-width: 768px) {

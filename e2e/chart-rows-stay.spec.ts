@@ -170,6 +170,18 @@ const underHeader = (page: Page) =>
       .filter((b) => b.top < b.header - 0.01);
   });
 
+/** How far the last notice ends from the edge they share: none that is missing may leave a gap. */
+const short = (page: Page) =>
+  page.evaluate(() => {
+    const row = document.querySelector('.main-area .notices-row');
+    const ends = [...document.querySelectorAll('.main-area .banner')].map(
+      (b) => b.getBoundingClientRect().right,
+    );
+    return row && ends.length
+      ? Math.round(row.getBoundingClientRect().right - Math.max(...ends))
+      : 0;
+  });
+
 test.describe('readability chart rows stay', () => {
   test.use({ serviceWorkers: 'block' });
   for (const [width, height] of SIZES) {
@@ -304,6 +316,7 @@ test.describe('readability chart rows stay', () => {
           expect(await places(page), what).toEqual(before);
           expect(await covered(page), what).toEqual([]);
           expect(await underHeader(page), what).toEqual([]);
+          expect(await short(page), what).toBe(0);
         };
         await online(page, false);
         await expect(notice(page, 'offline')).toBeVisible();
@@ -343,6 +356,7 @@ test.describe('readability chart rows stay', () => {
           expect(await places(page), 'alone').toEqual(before);
           expect(await covered(page), 'alone').toEqual([]);
           expect(await underHeader(page), 'alone').toEqual([]);
+          expect(await short(page), 'alone').toBe(0);
           await online(page, false);
           await shell.connection(false);
           await expect(notice(page, 'offline')).toBeVisible();
@@ -352,6 +366,7 @@ test.describe('readability chart rows stay', () => {
           expect(await places(page), 'all three').toEqual(before);
           expect(await covered(page), 'all three').toEqual([]);
           expect(await underHeader(page), 'all three').toEqual([]);
+          expect(await short(page), 'all three').toBe(0);
           // First of the three, and its full text one press away.
           const tops = await page
             .locator('.main-area .banner')
@@ -360,6 +375,7 @@ test.describe('readability chart rows stay', () => {
             );
           expect(tops[0]).toBe(Math.min(...tops));
           await n.getByRole('button', { name: 'Full text' }).click();
+          await expect(n.getByRole('button', { name: 'Less' })).toBeVisible();
           const words = n.locator('> span');
           await expect(words).toBeVisible();
           expect(await words.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
