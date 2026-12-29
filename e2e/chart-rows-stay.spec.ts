@@ -12,7 +12,9 @@ const SIZES = [
   [1280, 720],
   [1366, 768],
   [1440, 900],
+  [820, 1180],
   [390, 844],
+  [360, 740],
 ] as const;
 
 /** RAIL_MIN.right of the full-screen workspace. */

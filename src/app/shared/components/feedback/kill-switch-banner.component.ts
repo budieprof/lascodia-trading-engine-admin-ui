@@ -150,6 +150,13 @@ import { Permission } from '@core/auth/permissions.generated';
         margin-left: 0;
         padding: 1px 8px;
       }
+      /* Two lines of notices must fit the 50px band of a narrow window: 24px each. */
+      @media (max-width: 768px) {
+        :host-context(.notices-beside) .more,
+        :host-context(.notices-beside) .action {
+          padding-block: 0;
+        }
+      }
       :host-context(.notices-beside) .banner.open {
         background: color-mix(in srgb, currentColor 12%, var(--bg-primary));
       }

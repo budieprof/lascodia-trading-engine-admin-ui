@@ -53,6 +53,18 @@ import { LucideWifiOff } from '@lucide/angular';
         }
         :host-context(.notices-beside) .short {
           display: inline;
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+      }
+      :host-context(.notices-beside) .banner > svg {
+        flex: none;
+      }
+      @media (max-width: 768px) {
+        :host-context(.notices-beside) .banner {
+          padding: 2px 6px;
+          gap: 4px;
         }
       }
     `,

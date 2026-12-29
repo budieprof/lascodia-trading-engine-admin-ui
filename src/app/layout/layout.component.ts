@@ -202,7 +202,8 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
         height: 58px;
         max-width: calc(100% - 2 * var(--space-8) - 240px);
         flex-flow: row wrap;
-        align-content: center;
+        /* What is too high (the kill switch's full text) grows down over the page, never up under the header. */
+        align-content: safe center;
         align-items: center;
         justify-content: flex-end;
         gap: 4px 8px;
@@ -216,11 +217,26 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
       .main-area.notices-beside .notices-row > .first {
         order: -1;
       }
+      /* No room for all three in one line: the kill switch above, the two others below it, cut short rather than
+         wrapped. The band holds two lines, not three. */
+      @media (max-width: 1150px) {
+        .main-area.notices-beside .notices-row {
+          display: grid;
+          grid-template-columns: minmax(0, auto) minmax(0, auto);
+          justify-content: end;
+          justify-items: end;
+          gap: 2px 8px;
+          max-width: calc(100% - 2 * var(--space-8) - 56px);
+        }
+        .main-area.notices-beside .notices-row > .first {
+          grid-column: 1 / -1;
+        }
+      }
       @media (max-width: 768px) {
         .main-area.notices-beside .notices-row {
           right: var(--space-4);
           height: 50px;
-          max-width: calc(100% - 2 * var(--space-4) - 120px);
+          max-width: calc(100% - 2 * var(--space-4) - 56px);
         }
       }
 
