@@ -1819,9 +1819,19 @@ The list owns main failures, retained plots, pending saves, recovery calculation
 
 **In progress and blocked** · The operator reviews 65–66. The integrator owns the [seven-route browser check](READY-66.md#browser-checks-for-integration), including scrolling and focus visibility, and combined chart acceptance. Item 58 remains blocked on console-9. No DONE.md.
 
+## Turn 92 · Important release notice · 29 December 2026
+
+**Done** · The [operator](OPERATOR.md#65-and-66-accepted-next-a-notice-for-an-important-release--29-december-2026) accepted 65 and 66 and assigned 67. [READY-67](READY-67.md) and the [review handoff](REPORT.md#review-of-67--29-december-2026) cover local commit `d6a5f67d` in `ui-codex-console` on `fix/important-release-notice`. The existing config check warns older tabs of a marked release, even after skipped publishes or a switch during bootstrap. A single live region announces the notice. The shared arming service refuses one-click until reload. No automatic reload, price or row changes, order flag changes or push.
+
+**Tests** · **30 new failures before, 256/256 passed after**. `release-metadata.test.mjs` 6, `release-watch.service.spec.ts` 15, `runtime-config.spec.ts` 8, `important-release-banner.component.spec.ts` 4, `ladder-arming.service.spec.ts` 4, `ladder-panel.component.spec.ts` 27, `ladder-live-edit.component.spec.ts` 177 and `chart-trading.component.spec.ts` 15. No existing arming test changed. Both type checks, scoped formatting, lint, Git whitespace and shell syntax passed.
+
+**Measurements** · The waiting one-click attempt went from one mocked send to zero. The sent OCO pair had zero cancellations. The notice had one live announcement region and zero repeat text mutations across two more polls and route changes. No real browser or build measurements under the operator’s machine rules. Chart evidence remains historical. Mocked frame p95 was 18 ms against 20 ms. The [historical heap run](evidence/heap-instructions.json) missed the no-monotonic-growth bar with a 617,716-byte increase between minutes 10 and 30. HEAP owns current evidence.
+
+**In progress and blocked** · Operator review of 67 and combined chart acceptance remain open. The integrator still needs the 390 px and desktop checks for actual focus, overlap, scrolling and speech. Tabs that predate this reader need an initial manual reload. Item 58 waits for console-9. No DONE.md.
+
 ## Next
 
-The driver STOP marker is set after 66. Wait for a new operator note before further work. Item 58 requires confirmation that console-9 is on this branch. Preserve U185 and leave the order quote, ticket, ladder, order lines, P1-E, P2, memory work and shipping to their owners.
+The driver STOP marker is set after 67. Wait for another operator note. Item 58 requires confirmation that console-9 is on this branch. Preserve U185 and leave order editing, P1-E, P2, memory work and shipping to their owners.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 

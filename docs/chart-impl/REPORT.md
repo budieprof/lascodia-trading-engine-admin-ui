@@ -1,5 +1,13 @@
 # Chart integration handoff · 29 December 2026
 
+## Review of 67 · 29 December 2026
+
+The [operator](OPERATOR.md#65-and-66-accepted-next-a-notice-for-an-important-release--29-december-2026) accepted 65–66. [67](READY-67.md) is ready for review on the local `fix/important-release-notice` branch in `ui-codex-console`, commit **`d6a5f67d9fd2e25d7ba323ec993aa54935d7dfcd`** from `a281f029`. No push. Only these handoff documents changed on the chart branch.
+
+The index carries the running release number, even if config rolls forward during startup. `--important="Reload for the safety fix."` marks the first fixed release. Ordinary successors retain the threshold. The watcher compares numbers, keeps the notice through failed checks and rollback, and clears the lock only on reload. The shell and public pages share one announcement. All ladders refuse one-click synchronously. The ordinary footer, confirmed orders and protective controls remain available on their existing paths.
+
+**30 red cases first, 256/256 passed** across seven Vitest files and one Node test file. No existing arming tests changed. In the lock race the original code sent one mocked order. The new code sent zero. The already submitted pair stayed in flight. The [evidence and risks](READY-67.md#evidence) cover the script checks, public and signed-in navigation, both ladder safety settings, retained editor guard, real browser checks still owed and the limitation for tabs that predate the reader. No build, browser, release or full suite ran. The driver is paused. Item 58 waits for console-9.
+
 ## Review of 65 and 66 · 29 December 2026
 
 The [operator](OPERATOR.md#64-accepted-next-work-outside-the-chart--29-december-2026) accepted both parts of 64. The new work is local to `ui-codex-console`, branch `fix/console-e2e-types`, based on `6ba0ba14`. Review through **`a281f029e66b3dfb7490b3ccc40460d64cf7f050`**. No push or install. Only handoff documents changed on the chart branch.
