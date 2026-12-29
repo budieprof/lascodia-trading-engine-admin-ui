@@ -216,7 +216,8 @@ import { DrawingGroups } from './drawing-groups.service';
             class="ot-icon danger"
             title="Remove"
             [attr.aria-label]="'Remove ' + label(d)"
-            (click)="store.remove(d.id)"
+            [disabled]="store.readability && d.locked"
+            (click)="store.readability ? store.removeUnlocked(d.id) : store.remove(d.id)"
           >
             <app-chart-icon name="trash" [size]="16" />
           </button>
@@ -523,7 +524,9 @@ export class ObjectTreeComponent {
   }
 
   bulk(action: 'hide' | 'show' | 'lock' | 'unlock' | 'remove'): void {
-    const ids = this.selection().map((d) => d.id);
+    const ids = this.selection()
+      .filter((d) => action !== 'remove' || !this.store.readability || !d.locked)
+      .map((d) => d.id);
     if (!ids.length) return;
     if (action === 'remove') this.store.removeMany(ids);
     else if (action === 'hide' || action === 'show')

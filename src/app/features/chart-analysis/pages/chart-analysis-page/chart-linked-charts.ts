@@ -109,7 +109,9 @@ export interface ChartLinkedChartsDeps {
  * behaviour for behaviour; the template and the page's effects call it as `linked`.
  */
 export class ChartLinkedCharts {
-  constructor(private readonly deps: ChartLinkedChartsDeps) {}
+  constructor(private readonly deps: ChartLinkedChartsDeps) {
+    if (deps.drawingStore) this.selectionPane = this.panes()[0];
+  }
 
   // ── Linked charts (CC-I5) ──────────────────────────────────────────────────
 
@@ -305,17 +307,29 @@ export class ChartLinkedCharts {
     this.restoreActivePane(stepActivePane(this.activePane(), this.panes(), dir));
   }
 
-  /** Focus and drawing selection can arrive in either order for one click.
-   * Keep exactly the selected rows editable on the destination chart. */
+  private selectionPane?: PaneRef;
+
+  /** The main chart's Drawings list also edits hidden and off-interval rows.
+   * Only a real transition restricts that selection to the new visible set.
+   * Record the scope even with no selection, before the next click or key. */
   retainActiveSelection(): void {
     const store = this.deps.drawingStore;
-    if (!store?.selectedIds().size) return;
+    if (!store) return;
+    const previous = this.selectionPane;
     const pane = this.panes().find((p) => p.id === this.activePane());
-    const editable =
-      pane && !this.showsCopies(pane.id) && !store.hidden()
+    this.selectionPane = pane;
+    const ids = store.selectedIds();
+    if (!ids.size) return;
+    const sameMain =
+      pane?.id === 'main' &&
+      previous?.id === 'main' &&
+      previous.symbol === pane.symbol &&
+      previous.resolution === pane.resolution;
+    const editable = sameMain
+      ? store.forSymbol(pane.symbol)
+      : pane && !this.showsCopies(pane.id) && !store.hidden()
         ? store.forScope(pane.symbol, pane.resolution).filter((d) => !d.hidden)
         : [];
-    const ids = store.selectedIds();
     const keep = [...ids].filter((id) => editable.some((d) => d.id === id));
     if (keep.length === ids.size) return;
     const primary = store.selectedId();

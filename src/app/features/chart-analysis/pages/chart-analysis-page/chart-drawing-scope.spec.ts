@@ -136,6 +136,35 @@ afterEach(() => {
 });
 
 describe('C14 · editing drawings on the active chart', () => {
+  describe.each(['', 'GBPUSD'])('list selection with secondary symbol "%s"', (other) => {
+    it.each(['hidden', 'interval'])(
+      'deletes the selected %s drawing on the same chart and keeps locks',
+      (stage) => {
+        const { store, linked, key, a } = setup(other);
+        const locked = store.add('horizontal-line', [{ time: 1000, price: 15 }], DEFAULT_STYLE);
+        store.update(locked.id, { locked: true });
+        store.update(a.id, stage === 'hidden' ? { hidden: true } : { visibleOn: ['15'] });
+        linked.activate('main');
+        store.selectMany([locked.id, a.id]);
+        linked.activate('main');
+        expect.soft(store.selectedIds().size).toBe(2);
+        expect(key('Delete')).toBe(true);
+        expect(store.forSymbol(a.symbol).map((d) => d.id)).not.toContain(a.id);
+        expect(store.forSymbol(a.symbol).map((d) => d.id)).toContain(locked.id);
+      },
+    );
+    it('protects a selection across a real interval change before the page effect runs', () => {
+      const { store, linked, key, deps, a } = setup(other);
+      linked.activate('main');
+      store.update(a.id, { visibleOn: ['60'] });
+      store.selectedId.set(a.id);
+      deps.resolution.set('15');
+      key('Delete');
+      expect(store.forSymbol(a.symbol).map((d) => d.id)).toContain(a.id);
+      expect(store.selectedIds().size).toBe(0);
+    });
+  });
+
   it.each(['close', 'copies', 'switch'])(
     'protects the old drawing before effects run after %s',
     (stage) => {

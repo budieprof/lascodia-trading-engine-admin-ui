@@ -471,7 +471,7 @@ export class DrawingStore {
 
   /**
    * Delete a drawing unless it is locked — what the Delete key does (DR-06: it deleted locked drawings).
-   * Returns whether it went. The menu's and the object tree's Remove are explicit and use {@link remove}.
+   * The Drawings list also respects locks when chart readability is on.
    */
   removeUnlocked(id: string): boolean {
     const d = this.byId(id);
@@ -602,7 +602,7 @@ export class DrawingStore {
     this.mutate(first.symbol, (list) => list.map((d) => (set.has(d.id) ? { ...d, ...patch } : d)));
   }
 
-  /** Remove several drawings as one undo step (the object tree's Delete — explicit, so locks do not stop it). */
+  /** Remove several drawings as one undo step. The caller filters any protected rows. */
   removeMany(ids: readonly string[]): void {
     const set = new Set(ids);
     const first = ids.length ? this.byId(ids[0]) : undefined;
