@@ -1,6 +1,7 @@
 import { Injector } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { of, Subject, throwError } from 'rxjs';
+import { ApiError } from '@core/api/api.types';
 import { ApiService } from '@core/api/api.service';
 import { ChartLayoutsService } from '@core/services/chart-layouts.service';
 import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
@@ -52,6 +53,160 @@ describe('C12 and C39 · pending watchlist saves belong to the original reader',
     appStorage.setIdentity(null);
     vi.useRealTimers();
   });
+  function missing() {
+    return new ApiError('-14', 'Missing', {
+      status: false,
+      data: null,
+      responseCode: '-14',
+      message: 'Missing',
+    });
+  }
+
+  it.each(['missing', 'refused', 'offline'])(
+    'keeps a failed edit until Delete confirms the list is gone (%s)',
+    async (reason) => {
+      const { service, api, sendOnUnload } = make(7);
+      api.putEnvelope.mockReturnValueOnce(
+        throwError(() => (reason === 'missing' ? missing() : { status: 403 })),
+      );
+      service.update(row(7, 'held'));
+      await vi.advanceTimersByTimeAsync(61000);
+      expect(api.putEnvelope).toHaveBeenCalledOnce();
+      expect(api.postEnvelope).not.toHaveBeenCalled();
+      expect(service.hasUnsaved()).toBe(true);
+      expect(service.active()?.name).toBe('held');
+      api.deleteEnvelope.mockReturnValueOnce(
+        throwError(() =>
+          reason === 'missing' ? missing() : { status: reason === 'offline' ? 503 : 403 },
+        ),
+      );
+      api.getEnvelope.mockReturnValue(of([row(0)]));
+      await service.remove(7);
+      if (reason !== 'missing') {
+        expect(service.active()?.name).toBe('held');
+        expect(service.hasUnsaved()).toBe(true);
+        expect(api.getEnvelope).not.toHaveBeenCalled();
+        expect(service.actionError()).toBe('The watchlist could not be deleted. Try again.');
+        api.deleteEnvelope.mockReturnValueOnce(of(true));
+        await service.remove(7);
+      }
+      expect(service.hasUnsaved()).toBe(false);
+      expect(service.active()?.id).toBe(0);
+      expect(api.getEnvelope).toHaveBeenCalledOnce();
+      expect(service.actionError()).toBeNull();
+      window.dispatchEvent(new Event('pagehide'));
+      expect(sendOnUnload).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['read fails', 'edit during read', 'empty reply', 'late save'])(
+    'drops a deleted row before the follow-up read settles (%s)',
+    async (stage) => {
+      const { service, api } = make(7);
+      const read = new Subject<ChartWatchlist[]>(),
+        save = new Subject<ChartWatchlist>();
+      service.lists.set([row(7), row(8, 'Next')]);
+      api.getEnvelope.mockReturnValueOnce(read);
+      api.deleteEnvelope.mockReturnValueOnce(of(stage === 'empty reply' ? null : true));
+      if (stage === 'late save') {
+        api.putEnvelope.mockReturnValueOnce(save);
+        service.update(row(7, 'old'));
+        service.flush();
+      }
+      const removing = service.remove(7);
+      await vi.advanceTimersByTimeAsync(0);
+      expect.soft(service.lists().map((l) => l.id)).toEqual([8]);
+      expect.soft(api.getEnvelope).toHaveBeenCalledOnce();
+      if (stage === 'edit during read') service.update(row(8, 'latest'));
+      if (stage === 'read fails') read.error(new Error('Offline'));
+      else read.next([row(8, 'Next')]);
+      await removing;
+      save.error(missing());
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(service.lists().map((l) => l.id)).toEqual([8]);
+      expect(service.active()?.name).toBe(stage === 'edit during read' ? 'latest' : 'Next');
+      expect(service.hasUnsaved()).toBe(false);
+    },
+  );
+
+  it.each(['same', 'newer'])(
+    'sends the newest edit once on page close during a save (%s)',
+    async (stage) => {
+      const { service, api, sendOnUnload } = make(7);
+      api.putEnvelope.mockReturnValueOnce(new Subject());
+      service.update(row(7, 'same'));
+      await vi.advanceTimersByTimeAsync(600);
+      expect(api.putEnvelope).toHaveBeenCalledOnce();
+      if (stage === 'newer') service.update(row(7, 'newer'));
+      window.dispatchEvent(new Event('pagehide'));
+      window.dispatchEvent(new Event('pagehide'));
+      expect(sendOnUnload).toHaveBeenCalledExactlyOnceWith(
+        '/chart-watchlist/7',
+        'PUT',
+        expect.objectContaining({ name: stage }),
+      );
+    },
+  );
+
+  it.each(['created', 'copied', 'deleted'])(
+    'reports a failed action until the next success without retrying (%s)',
+    async (action) => {
+      const { service, api } = make(7);
+      const call = action === 'deleted' ? api.deleteEnvelope : api.postEnvelope;
+      call.mockReturnValueOnce(throwError(() => ({ status: 503 })));
+      if (action === 'deleted') await service.remove(7);
+      else await service.create('More', action === 'copied' ? row(7) : undefined);
+      await service.load();
+      await vi.advanceTimersByTimeAsync(65000);
+      expect(call).toHaveBeenCalledOnce();
+      expect(service.active()?.id).toBe(7);
+      expect(service.actionError()).toBe(`The watchlist could not be ${action}. Try again.`);
+      appStorage.setIdentity(b);
+      expect(service.actionError()).toBeNull();
+      appStorage.setIdentity(a);
+      await service.create('Working');
+      expect(service.actionError()).toBeNull();
+    },
+  );
+
+  it.each(['normal', 'last', 'seed', 'other reader', 'flag off'])(
+    'keeps delete controls (%s)',
+    async (stage) => {
+      const id = stage === 'seed' ? 0 : 7;
+      const { service, api } = make(id, stage !== 'flag off');
+      const next = stage === 'normal' ? 8 : 0;
+      api.getEnvelope.mockReturnValue(of([row(next)]));
+      api.deleteEnvelope.mockReturnValue(
+        stage === 'flag off' ? throwError(() => ({ status: 403 })) : of(true),
+      );
+      if (stage === 'seed') service.update(row(0, 'draft'));
+      if (stage === 'other reader') appStorage.setIdentity(b);
+      await service.remove(id);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(api.deleteEnvelope).toHaveBeenCalledTimes(
+        stage === 'seed' || stage === 'other reader' ? 0 : 1,
+      );
+      expect(api.getEnvelope).toHaveBeenCalledTimes(stage === 'other reader' ? 0 : 1);
+      expect(api.postEnvelope).not.toHaveBeenCalled();
+      expect(service.active()?.id).toBe(stage === 'other reader' ? 7 : next);
+    },
+  );
+
+  it.each(['created', 'deleted'])('reports an unanswered action once (%s)', async (action) => {
+    const { service, api } = make(7);
+    const call = action === 'deleted' ? api.deleteEnvelope : api.postEnvelope;
+    const pending = new Subject<ChartWatchlist>();
+    call.mockReturnValueOnce(pending);
+    const request = action === 'deleted' ? service.remove(7) : service.create('Wait');
+    await vi.advanceTimersByTimeAsync(65000);
+    expect.soft(service.saving()).toBe(false);
+    pending.next(row(9));
+    await request;
+    expect(call).toHaveBeenCalledOnce();
+    expect(service.active()?.id).toBe(7);
+    expect(service.actionError()).toBe(`The watchlist could not be ${action}. Try again.`);
+  });
+
   it.each([0, 503])(
     'keeps a failed edit after panel close and reopen and saves only the newest text (%i)',
     async (status) => {

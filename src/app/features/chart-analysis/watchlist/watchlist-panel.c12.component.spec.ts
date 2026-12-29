@@ -1,4 +1,4 @@
-import { ApplicationRef } from '@angular/core';
+import { ApplicationRef, signal } from '@angular/core';
 import userEvent from '@testing-library/user-event';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { readFileSync } from 'node:fs';
@@ -67,6 +67,7 @@ async function render(opts: { current?: string; list?: ChartWatchlist } = {}) {
     load: vi.fn(),
     loaded: () => true,
     saving: () => false,
+    actionError: signal<string | null>(null),
     hasUnsaved: vi.fn(() => false),
     retryUnsaved: vi.fn(),
     error: () => null,
@@ -147,6 +148,20 @@ function clearPrefs() {
 describe('Watchlist column sorting', () => {
   beforeEach(clearPrefs);
   afterEach(clearPrefs);
+  it('announces a failed action while the current watchlist is still visible', async () => {
+    const { fixture, el, store } = await render();
+    fixture.componentRef.setInput('readableGrid', true);
+    store.actionError.set('The watchlist could not be deleted. Try again.');
+    settle(fixture);
+    expect(rows(el)).toHaveLength(3);
+    const message = el.querySelector('[data-testid="watchlist-action-error"]');
+    expect(message?.textContent?.trim()).toBe('The watchlist could not be deleted. Try again.');
+    expect(message?.getAttribute('role')).toBe('status');
+    store.actionError.set(null);
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    settle(fixture);
+    expect(el.contains(message)).toBe(false);
+  });
   it('reaches the unsaved watchlist message and Try again with Tab and Enter', async () => {
     const user = userEvent.setup();
     const { fixture, el, store } = await render();

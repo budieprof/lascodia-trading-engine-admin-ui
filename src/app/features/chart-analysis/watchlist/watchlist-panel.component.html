@@ -201,6 +201,9 @@
   </div>
 }
 
+@if (readableGrid() && store.actionError(); as message) {
+  <div class="wl-notice" role="status" data-testid="watchlist-action-error">{{ message }}</div>
+}
 @if (readableGrid() && store.hasUnsaved()) {
   <div class="wl-notice" role="status" tabindex="0" data-testid="watchlist-unsaved">
     Your watchlist changes have not been saved.

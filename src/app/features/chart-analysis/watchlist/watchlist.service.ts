@@ -105,6 +105,7 @@ export class WatchlistService {
   private saveTimers = new Map<number, ReturnType<typeof setTimeout>>();
   private readonly changes = new Map<number, Change>();
   private readonly unsaved = signal(false);
+  private readonly failedAction = signal<string | null>(null);
   private revision = 0;
   private leaving = false;
 
@@ -118,7 +119,8 @@ export class WatchlistService {
         clearTimeout(change.timer);
         change.timer = undefined;
         const list = this.lists().find((l) => l.id === id);
-        if (id && list && !change.refused && change.sending !== list)
+        // Even an in-flight PUT may be cancelled when the page closes.
+        if (id && list && !change.refused)
           remote?.sendOnUnload(`/chart-watchlist/${id}`, 'PUT', bodyOf(list));
       }
     };
@@ -236,10 +238,13 @@ export class WatchlistService {
     opts: { activate?: boolean } = {},
   ): Promise<ChartWatchlist | null> {
     const body = { name, sections: from?.sections ?? [], settings: from?.settings ?? null };
-    const created = await this.write(() =>
-      this.api.postEnvelope<ChartWatchlist>('/chart-watchlist', body, SILENT),
+    const result = await this.write(
+      () => this.api.postEnvelope<ChartWatchlist>('/chart-watchlist', body, SILENT),
+      from ? 'copied' : 'created',
     );
+    const created = result?.value;
     if (!created || !this.reader.current()) return null;
+    if (this.readability) this.revision++;
     this.lists.update((all) => [...all, created]);
     if (opts.activate !== false) await this.activate(created.id);
     return created;
@@ -259,12 +264,18 @@ export class WatchlistService {
   async remove(id: number): Promise<void> {
     if (!this.reader.current()) return;
     if (id !== 0) {
-      const removed = await this.write(() =>
-        this.api.deleteEnvelope<unknown>(`/chart-watchlist/${id}`, SILENT),
+      const removed = await this.write(
+        () => this.api.deleteEnvelope<unknown>(`/chart-watchlist/${id}`, SILENT),
+        'deleted',
       );
-      if (this.readability && removed === null) return;
+      if (this.readability && (!removed || !this.reader.current())) return;
     }
-    if (this.readability) this.forget(id);
+    if (this.readability) {
+      // The refresh can fail or be overtaken by an edit to a different list.
+      this.forget(id);
+      this.lists.update((all) => all.filter((list) => list.id !== id));
+      this.failedAction.set(null);
+    }
     // The engine reseeds a default when the last list goes, so re-read rather than guess.
     await this.load();
   }
@@ -291,6 +302,10 @@ export class WatchlistService {
 
   hasUnsaved(): boolean {
     return this.reader.current() && this.unsaved();
+  }
+
+  actionError(): string | null {
+    return this.reader.current() ? this.failedAction() : null;
   }
 
   retryUnsaved(): void {
@@ -406,6 +421,7 @@ export class WatchlistService {
       const latest = this.lists().find((l) => l.id === id);
       if (!latest) return;
       this.error.set(null);
+      this.failedAction.set(null);
       if (created) {
         const adopted = { ...latest, id: created.id, isActive: true };
         this.lists.update((all) => all.map((l) => (l.id === 0 ? adopted : l)));
@@ -479,22 +495,38 @@ export class WatchlistService {
     );
   }
 
-  private async write<T>(call: () => import('rxjs').Observable<T>): Promise<T | null> {
+  /** Successful DELETE may carry null data. Keep that distinct from failure. */
+  private async write<T>(
+    call: () => import('rxjs').Observable<T>,
+    action?: 'created' | 'copied' | 'deleted',
+  ): Promise<{ value?: T } | null> {
     if (!this.reader.current()) return null;
     this.saving.set(true);
     try {
-      const r = await firstValueFrom(call());
+      const request = call();
+      const value = await firstValueFrom(
+        this.readability ? request.pipe(timeout(SAVE_TIMEOUT_MS)) : request,
+      );
       if (!this.reader.current()) return null;
       this.error.set(null);
-      return r;
+      this.failedAction.set(null);
+      return { value };
     } catch (err) {
       if (!this.reader.current()) {
         return null;
       }
-      this.error.set(err instanceof Error ? err.message : 'The watchlist could not be saved.');
+      if (this.readability && action) {
+        if (action === 'deleted' && err instanceof ApiError && err.isNotFound) {
+          this.error.set(null);
+          return {};
+        }
+        this.failedAction.set(`The watchlist could not be ${action}. Try again.`);
+      } else
+        this.error.set(err instanceof Error ? err.message : 'The watchlist could not be saved.');
       return null;
     } finally {
-      this.saving.set(false);
+      if (this.readability) this.status();
+      else this.saving.set(false);
     }
   }
 }
