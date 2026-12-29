@@ -1,7 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
-import { openReadableChart, stepToSharedCluster } from './support/chart-readability';
+import {
+  expectSharedTrades,
+  openReadableChart,
+  stepToSharedCluster,
+} from './support/chart-readability';
 import { signedOut } from './support/console-session';
 
 /**
@@ -71,7 +75,7 @@ test.describe('chart readability accessibility', () => {
     await plot.focus();
     await stepToSharedCluster(page);
     await page.keyboard.press('Enter');
-    await expect(dialog.getByRole('article')).toHaveCount(14);
+    await expectSharedTrades(dialog);
     await scan('Cluster list');
     await dialog.getByRole('button', { name: 'Focus #7001' }).click();
     await expect(dialog.getByRole('article')).toHaveCount(1);

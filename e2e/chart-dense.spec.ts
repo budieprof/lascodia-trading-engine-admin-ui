@@ -5,6 +5,8 @@ import {
   closeOverlaysAfterIsolation,
   openReadableChart,
   paintedLabels,
+  expectSharedTrades,
+  sharedClusterLabel,
   stepToSharedCluster,
   watchDisplayRequests,
 } from './support/chart-readability';
@@ -133,9 +135,11 @@ test('readability keyboard opens every shared fill, isolates #1208 and restores 
   await page.keyboard.press('Enter');
   const close = dialog.getByRole('button', { name: 'Close' });
   await expect(close).toBeFocused();
-  await expect(dialog.getByRole('button', { name: /^Focus #/ })).toHaveText(
-    DENSE_SHARED_IDS.map((id) => 'Focus #' + id),
-  );
+  await expectSharedTrades(dialog);
+  const listed = await dialog.getByRole('button', { name: /^Focus #/ }).allTextContents();
+  expect(
+    listed.map((text) => +text.trim().slice(7)).filter((id) => DENSE_SHARED_IDS.includes(id)),
+  ).toEqual(DENSE_SHARED_IDS);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(plot).toBeFocused();
@@ -143,7 +147,12 @@ test('readability keyboard opens every shared fill, isolates #1208 and restores 
   await page.keyboard.press('Enter');
   await expect(close).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(dialog.getByRole('button', { name: 'Focus #7001' })).toBeFocused();
+  await expect(dialog.getByRole('button', { name: /^Focus #/ }).first()).toBeFocused();
+  const first = dialog.getByRole('button', { name: 'Focus #7001' });
+  // An older exit that shares the group comes before it.
+  for (let i = 0; i < 8 && !(await first.evaluate((el) => el === document.activeElement)); i++)
+    await page.keyboard.press('Tab');
+  await expect(first).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(dialog.getByRole('article')).toHaveCount(1);
   await expect(dialog).toContainText('#7001');
@@ -204,12 +213,12 @@ test('readability local inspector latency for the 14-fill cluster', async ({
 }, info) => {
   const { dialog, errors } = await openReadableChart(page, baseURL!);
   const assertRequests = await watchDisplayRequests(page);
-  const cluster = (await paintedLabels(page)).find((l) => l.visible && l.text === '14▲');
+  const cluster = sharedClusterLabel(await paintedLabels(page));
   expect(cluster).toBeDefined();
   const durations: number[] = [];
   for (let i = 0; i < 24; i++) {
     // Time in the page from the actual pointer release until a complete
-    // 14-row dialog has had a frame to paint. Exclude driver round trips.
+    // dialog (at least the 14 rows, and all its heading counts) has had a frame to paint. Exclude driver round trips.
     const measurement = await page.evaluateHandle(() => {
       let elapsed = 0;
       document.addEventListener(
@@ -217,7 +226,9 @@ test('readability local inspector latency for the 14-fill cluster', async ({
         () => {
           const start = performance.now();
           const painted = () => {
-            if (document.querySelectorAll('app-mark-inspector [role=dialog] article').length === 14)
+            const list = document.querySelector('app-mark-inspector [role=dialog]');
+            const rows = list?.querySelectorAll('article').length ?? 0;
+            if (rows >= 14 && rows === parseInt(list!.querySelector('header strong')!.textContent!))
               requestAnimationFrame(() => (elapsed = performance.now() - start));
             else requestAnimationFrame(painted);
           };
@@ -228,7 +239,7 @@ test('readability local inspector latency for the 14-fill cluster', async ({
       return () => elapsed;
     });
     await page.mouse.click(cluster!.clientX, cluster!.clientY);
-    await expect(dialog.getByRole('article')).toHaveCount(14);
+    await expectSharedTrades(dialog);
     await page.waitForFunction((read) => read() > 0, measurement);
     durations.push(await measurement.evaluate((read) => read()));
     await measurement.dispose();

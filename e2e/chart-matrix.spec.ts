@@ -15,6 +15,7 @@ import {
 import { chartDenseEngine, denseRun } from './support/chart-dense-engine';
 import { expect, test, type Locator } from '@playwright/test';
 import {
+  expectSharedTrades,
   openReadableChart,
   paintedLabels,
   stepToSharedCluster,
@@ -344,7 +345,7 @@ test('readability keyboard selection remains reachable across a resize', async (
   const preview = await snapshot(probe);
   expect(preview.errors).toEqual([]);
   await page.keyboard.press('Enter');
-  await expect(dialog.locator('article')).toHaveCount(14);
+  await expectSharedTrades(dialog);
   await page.setViewportSize(viewports[0]);
   const pinned = await snapshot(probe);
   expect(pinned.selected).toBe(preview.selected);
@@ -354,10 +355,19 @@ test('readability keyboard selection remains reachable across a resize', async (
   expect(errors).toEqual([]);
 });
 
+// Within 500 ms of a click the chart library takes the next one for a double click and sends no click event at all.
+// Its timer runs in the page and was set first, so it has fired when ours does.
+const testerClicks = new WeakSet<import('@playwright/test').Page>();
+const separateClick = async (page: import('@playwright/test').Page) => {
+  if (testerClicks.has(page)) await page.evaluate(() => new Promise(done => setTimeout(done, 501)));
+  testerClicks.add(page);
+};
+
 async function openTesterMark(
   page: import('@playwright/test').Page,
   probe: Awaited<ReturnType<typeof instrumentChart>>,
 ) {
+  await separateClick(page);
   const target = await probe.evaluate(async ({ host, settle }) => {
     await settle();
     const bounds = document.querySelector('app-chart-host .chart-host')!.getBoundingClientRect();
@@ -484,7 +494,10 @@ test('readability isolates from the cluster marker in two actions and restores i
     const marker = await snapshot(probe);
     expect(marker.point).toBeTruthy();
     await page.mouse.click(marker.point!.x, marker.point!.y);
-    await expect(dialog.getByRole('article')).toHaveCount(ids.length ? 6 : 14);
+    await expectSharedTrades(
+      dialog,
+      DENSE_PAPER.slice(0, 14).filter(row => !ids.length || ids.includes(row.strategyId)).map(row => row.id),
+    );
     const row = dialog.getByRole('article').filter({
       has: page.getByRole('button', { name: 'Focus #7001', exact: true }),
     });
@@ -824,10 +837,14 @@ test('readability C23 replays one paper execution from the 14-entry cluster', as
   const guard = await watchDisplayRequests(page);
   const plot = page.locator('app-chart-host .chart-host[tabindex="0"]').first();
   await plot.focus();
-  await stepToSharedCluster(page);
+  const announced = await stepToSharedCluster(page);
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Chart mark details' });
-  await expect(dialog.getByRole('button', { name: 'Replay this trade' })).toHaveCount(14);
+  expect(await expectSharedTrades(dialog)).toBe(announced);
+  await expect(dialog.getByRole('button', { name: 'Replay this trade' })).toHaveCount(announced);
+  for (const { id } of DENSE_PAPER.slice(0, 14))
+    await expect(dialog.getByRole('article').filter({ hasText: 'Focus #' + id })
+      .getByRole('button', { name: 'Replay this trade' })).toHaveCount(1);
   const row = dialog.getByRole('article').filter({ hasText: 'Focus #7013' });
   await row.getByRole('button', { name: 'Replay this trade' }).click();
   await expect(page.getByTestId('replay-trade-focus')).toContainText('Replaying Trade #7013');
@@ -914,11 +931,13 @@ test('readability INSP opens the announced trade and highlights the mismatched H
   await expect(plot).toHaveAttribute('aria-keyshortcuts', 'Shift+Enter');
   await plot.focus();
   await stepToSharedCluster(page);
-  await expect(announcement).toContainText('#7001');
+  // The oldest mark of the group is announced: the first entry, or an older exit that shares the group.
+  await expect(announcement).toContainText(/#70\d\d$/);
+  const announced = Number((await announcement.textContent())!.trim().slice(-4));
   await page.keyboard.press('Shift+Enter');
   await expect(inspector.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
-  expect(await subject()).toBe(7001);
-  await expect.poll(() => reads).toContain(7001);
+  expect(await subject()).toBe(announced);
+  await expect.poll(() => reads).toContain(announced);
   await scan('Trade inspector');
   await page.keyboard.press('Escape');
   await expect(inspector).toHaveCount(0);
