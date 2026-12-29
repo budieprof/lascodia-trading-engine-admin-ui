@@ -9,6 +9,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -86,7 +87,13 @@ import {
   resolveTradeTarget,
   type AccountChoice,
 } from '../workspace/linking/trade-target';
-import { ARM_IDLE_CHOICES, LadderArmingService, armingStaleReason } from './ladder-arming.service';
+import {
+  ARM_IDLE_CHOICES,
+  LadderArmingService,
+  ONE_CLICK_OFF_TEXT,
+  armingStaleReason,
+} from './ladder-arming.service';
+import { LadderAim, type RowsPlace } from './ladder-aim';
 import { VenueTicketBus } from '../trading/venue-ticket-bus.service';
 import { unitWord, venueInstrumentFor } from '@features/venues/venues.logic';
 import { MarketDataApiService } from '@core/realtime/marketdata-api.service';
@@ -297,7 +304,8 @@ type LadderAction = { ctx?: ActionContext } & (
           type="button"
           class="lp-mkt buy"
           [disabled]="!canPlace() || inFlight()"
-          (click)="market('Buy')"
+          data-aim="market:Buy"
+          (click)="market('Buy', $event)"
           data-testid="ladder-buy-mkt"
         >
           Buy MKT
@@ -306,7 +314,8 @@ type LadderAction = { ctx?: ActionContext } & (
           type="button"
           class="lp-mkt sell"
           [disabled]="!canPlace() || inFlight()"
-          (click)="market('Sell')"
+          data-aim="market:Sell"
+          (click)="market('Sell', $event)"
           data-testid="ladder-sell-mkt"
         >
           Sell MKT
@@ -319,7 +328,10 @@ type LadderAction = { ctx?: ActionContext } & (
           title="OCO: click two prices — one buy and one sell leg — and send them as one pair"
           data-testid="ladder-oco"
         >
-          OCO{{ ocoFirst() ? ' · leg 2…' : '' }}
+          OCO
+          @if (ocoFirst()) {
+            <span class="sr">· leg 2…</span>
+          }
         </button>
         @if (armedHere()) {
           <button
@@ -333,18 +345,22 @@ type LadderAction = { ctx?: ActionContext } & (
               ' min without a ladder click, when the tab is hidden, or when the account or the book goes stale.'
             "
           >
-            ARMED · one-click
+            ARMED<span class="sr"> · one-click</span>
           </button>
         } @else {
           <button
             type="button"
+            [class.lp-off]="!arming.available"
             [disabled]="!canArm()"
             (click)="askArm()"
             [title]="
-              mode() === 'Live'
-                ? 'Send ladder clicks without a confirmation'
-                : 'One-click trading is for live orders only'
+              !arming.available
+                ? oneClickOffText
+                : mode() === 'Live'
+                  ? 'Send ladder clicks without a confirmation'
+                  : 'One-click trading is for live orders only'
             "
+            [attr.aria-describedby]="arming.available ? null : 'ladder-one-click-off'"
             data-testid="ladder-arm"
           >
             One-click
@@ -362,9 +378,6 @@ type LadderAction = { ctx?: ActionContext } & (
           </select>
         </label>
       </div>
-      @if (!armedHere() && arming.lastDisarm(); as d) {
-        <p class="lp-note" data-testid="ladder-disarmed">One-click disarmed: {{ d.reason }}.</p>
-      }
       <div class="lp-controls lp-small">
         <label title="Stop distance of a ladder order, in ATRs (the ticket's default)"
           >SL
@@ -417,9 +430,19 @@ type LadderAction = { ctx?: ActionContext } & (
           You can watch the ladder; trading from it needs the access.trader permission.
         </p>
       }
-      @if (hint(); as h) {
-        <p class="lp-hint" data-testid="ladder-hint">{{ h }}</p>
-      }
+      <!-- A place of its own at a fixed height: a message must not move the rows. -->
+      <div class="lp-say" aria-live="polite" data-testid="ladder-say">
+        @if (hint(); as h) {
+          <p class="lp-hint" data-testid="ladder-hint">{{ h }}</p>
+        } @else if (marketAway()) {
+          <p class="lp-hint" data-testid="ladder-away">
+            The market has left these rows. Press ⌖ to re-centre.
+          </p>
+        }
+        @if (!armedHere() && arming.lastDisarm(); as d) {
+          <p class="lp-note" data-testid="ladder-disarmed">One-click disarmed: {{ d.reason }}.</p>
+        }
+      </div>
     </div>
 
     <div
@@ -461,7 +484,8 @@ type LadderAction = { ctx?: ActionContext } & (
                   type="button"
                   class="x"
                   (pointerdown)="$event.stopPropagation()"
-                  (click)="askCancel(o)"
+                  [attr.data-aim]="cancelAim(o)"
+                  (click)="askCancel(o, $event)"
                   [attr.aria-label]="'Cancel ' + chipTitle(o)"
                 >
                   ×
@@ -473,6 +497,7 @@ type LadderAction = { ctx?: ActionContext } & (
             class="lp-cell bid"
             role="gridcell"
             tabindex="-1"
+            [attr.data-aim]="'bid:' + r.price"
             (click)="onCell($event, 'bid', r)"
             (keydown.enter)="onCellKey($event, 'bid', r)"
             [attr.data-testid]="'bid-' + r.index"
@@ -492,6 +517,7 @@ type LadderAction = { ctx?: ActionContext } & (
             class="lp-cell ask"
             role="gridcell"
             tabindex="-1"
+            [attr.data-aim]="'ask:' + r.price"
             (click)="onCell($event, 'ask', r)"
             (keydown.enter)="onCellKey($event, 'ask', r)"
             [attr.data-testid]="'ask-' + r.index"
@@ -512,7 +538,8 @@ type LadderAction = { ctx?: ActionContext } & (
                   type="button"
                   class="x"
                   (pointerdown)="$event.stopPropagation()"
-                  (click)="askCancel(o)"
+                  [attr.data-aim]="cancelAim(o)"
+                  (click)="askCancel(o, $event)"
                   [attr.aria-label]="'Cancel ' + chipTitle(o)"
                 >
                   ×
@@ -527,6 +554,12 @@ type LadderAction = { ctx?: ActionContext } & (
       }
     </div>
     <p class="lp-foot">
+      <!-- Below the rows, so it never moves them. -->
+      @if (!arming.available) {
+        <strong id="ladder-one-click-off" data-testid="ladder-one-click-off">{{
+          oneClickOffText
+        }}</strong>
+      }
       Ticks = {{ tickNote() }}. Bid column: buy limit (Shift: sell stop) · Ask column: sell limit
       (Shift: buy stop) · drag a chip to move it · × cancels.
     </p>
@@ -803,6 +836,9 @@ type LadderAction = { ctx?: ActionContext } & (
               </p>
             }
           }
+          @if (surprise(); as s) {
+            <p class="fail" role="alert" data-testid="ladder-dialog-surprise">{{ s }}</p>
+          }
           @if (actionError(); as e) {
             <p class="fail" data-testid="ladder-dialog-error">{{ e }}</p>
           }
@@ -852,8 +888,16 @@ type LadderAction = { ctx?: ActionContext } & (
         margin: 2px 0;
         color: #f9a825;
       }
+      .lp-say {
+        height: 28px;
+        overflow-y: auto;
+        line-height: 14px;
+      }
+      .lp-say .lp-note {
+        margin: 0;
+      }
       .lp-hint {
-        margin: 2px 0;
+        margin: 0;
         color: #f23645;
       }
       .lp-controls {
@@ -893,6 +937,10 @@ type LadderAction = { ctx?: ActionContext } & (
       }
       .lp-mkt.sell {
         color: #f23645;
+      }
+      /* Struck out, not reworded: a wider button would wrap the line and move the rows. */
+      .lp-off {
+        text-decoration: line-through;
       }
       .lp-armed {
         background: #f23645 !important;
@@ -1312,7 +1360,10 @@ export class LadderPanelComponent {
   });
   readonly canPlace = computed(() => this.permitted() && this.accountId() !== null);
   readonly canOco = computed(() => this.canPlace() && this.mode() === 'Live');
-  readonly canArm = computed(() => this.canPlace() && this.mode() === 'Live');
+  readonly canArm = computed(
+    () => this.arming.available && this.canPlace() && this.mode() === 'Live',
+  );
+  readonly oneClickOffText = ONE_CLICK_OFF_TEXT;
 
   /** UF03: the registry (`md/sources`, cached), to name a venue's book as the venue's — never "one broker's MT5 depth". */
   private readonly mdSources = signal<MdSource[] | null>(null);
@@ -1331,12 +1382,173 @@ export class LadderPanelComponent {
     return ladderQuantityTitle(v, this.facts());
   }
 
+  // ── What the person aims at ({@link LadderAim}) ──
+
+  /** Its times are `performance.now()`: a changed system clock must neither end the wait after a shift nor extend it. */
+  private readonly aim = new LadderAim();
+  private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly overGrid = signal(false);
+  /** The rows stand still by themselves while the pointer is over them or one-click is armed. */
+  private readonly hold = computed(() => this.overGrid() || this.armedHere());
+  /** The middle row from when the hold began (or from the first price in it). */
+  private readonly heldCentre = linkedSignal<
+    { hold: boolean; symbol: string; rowSize: number; priced: boolean },
+    number | null
+  >({
+    source: () => {
+      const q = this.view().quote;
+      return {
+        hold: this.hold(),
+        symbol: this.symbol(),
+        rowSize: this.rowSize(),
+        priced: centreIndexFor(q.bid, q.ask, this.rowSize()) !== null,
+      };
+    },
+    computation: (s, was) => {
+      if (!s.hold) return null;
+      const kept =
+        was?.source.hold && was.source.symbol === s.symbol && was.source.rowSize === s.rowSize;
+      if (kept && was.value !== null) return was.value;
+      const q = untracked(this.view).quote;
+      return centreIndexFor(q.bid, q.ask, s.rowSize);
+    },
+  });
+  /** Held rows that the market has left: said, never corrected under the pointer. */
+  readonly marketAway = computed(() => {
+    const c = this.centre() ?? this.heldCentre();
+    if (c === null || !this.hold() || !this.autoCentre()) return false;
+    const q = this.view().quote;
+    return needsRecentre(
+      { rowSize: this.rowSize(), centerIndex: c, halfRows: HALF_ROWS },
+      q.bid,
+      q.ask,
+    );
+  });
+  /** In the dialog: it stands for something else than the person aimed at. */
+  readonly surprise = signal<string | null>(null);
+  private touchPress = false;
+
+  cancelAim(o: LadderOrder): string {
+    return `cancel:${o.isSignal ? 'signal' : 'order'}:${o.id}`;
+  }
+
+  private aimOf(el: EventTarget | null): string | null {
+    const at = el as HTMLElement | null;
+    if (!at?.closest || !this.hostEl.nativeElement.contains(at)) return null;
+    // While an order is dragged its aim is the row, whatever column or chip lies there.
+    if (this.drag) {
+      const row = at.closest('[data-index]');
+      return row && `drop:${row.getAttribute('data-index')}`;
+    }
+    return at.closest('[data-aim]')?.getAttribute('data-aim') ?? null;
+  }
+
+  /** Reads where the rows stand and what lies under the resting pointer. */
+  private lookAtRows(): void {
+    const el = this.gridEl()?.nativeElement;
+    if (!el) return;
+    const row = el.querySelector<HTMLElement>('[data-index]');
+    const box = el.getBoundingClientRect();
+    const place: RowsPlace = {
+      top: box.top,
+      left: box.left,
+      firstRow: row ? Number(row.dataset['index']) : null,
+      rowSize: this.rowSize(),
+      rowHeight: row?.offsetHeight ?? 0,
+    };
+    const at = this.aim.at();
+    // Under an open dialog nothing of the ladder can be hit.
+    const known = at && !this.action() && typeof document.elementFromPoint === 'function';
+    const under = known ? this.aimOf(document.elementFromPoint(at.x, at.y)) : undefined;
+    this.aim.look(place, under, performance.now());
+  }
+
+  /** The pointer, followed over the whole page: only so is a jump of the page not taken for a movement. */
+  private followPointer(): void {
+    const moved = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      const over = !!this.gridEl()?.nativeElement.contains(e.target as Node | null);
+      const near = this.hostEl.nativeElement.contains(e.target as Node | null);
+      if (near || this.hold()) this.lookAtRows();
+      this.aim.move(e.clientX, e.clientY, this.aimOf(e.target));
+      if (over !== this.overGrid()) this.overGrid.set(over);
+    };
+    const pressed = (e: PointerEvent) => {
+      this.touchPress = e.pointerType === 'touch';
+      moved(e);
+      if (this.touchPress) this.lookAtRows();
+      this.aim.press(this.aimOf(e.target), this.touchPress, performance.now());
+    };
+    const left = () => this.overGrid.set(false);
+    const opts = { capture: true, passive: true } as const;
+    this.zone.runOutsideAngular(() => {
+      document.addEventListener('pointermove', moved, opts);
+      document.addEventListener('pointerdown', pressed, opts);
+      document.documentElement.addEventListener('pointerleave', left);
+    });
+    this.destroyRef.onDestroy(() => {
+      document.removeEventListener('pointermove', moved, opts);
+      document.removeEventListener('pointerdown', pressed, opts);
+      document.documentElement.removeEventListener('pointerleave', left);
+    });
+    // While it matters, every frame: the wait after a shift counts from the shift, not from the click.
+    effect((onCleanup) => {
+      if (!this.hold()) return;
+      let frame = 0;
+      const each = () => {
+        this.lookAtRows();
+        frame = requestAnimationFrame(each);
+      };
+      this.zone.runOutsideAngular(() => (frame = requestAnimationFrame(each)));
+      onCleanup(() => cancelAnimationFrame(frame));
+    });
+  }
+
+  private refuseAim(target: string, now: number): false {
+    this.aim.name(target, now);
+    this.hint.set(
+      `Nothing sent: the rows moved. Now here: ${this.aimText(target)}. Wait a second, then click again.`,
+    );
+    return false;
+  }
+
+  private aimText(target: string): string {
+    const [kind, a, id] = target.split(':');
+    if (kind === 'market') return `${a} at market`;
+    if (kind === 'cancel') return `cancel ${a} ${id}`;
+    if (kind === 'drop') return `row ${(Number(a) * this.rowSize()).toFixed(this.digits())}`;
+    return `${kind} ${Number(a).toFixed(this.digits())}`;
+  }
+
+  /**
+   * True when a click by pointer may act. Armed: only on what was aimed at, otherwise nothing is sent and the ladder
+   * says why. With a dialog: it opens, and says that it is for something else. A key press has its own focus: it passes.
+   */
+  private aimedAt(target: string, e: MouseEvent | null, armed: boolean): boolean {
+    this.surprise.set(null);
+    if (!e || e.detail === 0) return true;
+    this.lookAtRows();
+    const now = performance.now();
+    if (!armed) {
+      if (this.aim.surprises(target, this.touchPress, now)) {
+        const was = this.aim.target();
+        this.surprise.set(
+          `The rows moved. This is for ${this.aimText(target)}` +
+            (was && was !== target ? `, not for ${this.aimText(was)}.` : '. Check it.'),
+        );
+      }
+      return true;
+    }
+    if (!this.aim.clickProblem(target, this.touchPress, now)) return true;
+    return this.refuseAim(target, now);
+  }
+
   readonly rows = computed<LadderRow[]>(() => {
     const v = this.view();
     const book = v.book;
     const q = v.quote;
     const rowSize = this.rowSize();
-    const centre = this.centre() ?? centreIndexFor(q.bid, q.ask, rowSize);
+    const centre = this.centre() ?? this.heldCentre() ?? centreIndexFor(q.bid, q.ask, rowSize);
     if (centre === null) return [];
     return buildLadder(
       { rowSize, centerIndex: centre, halfRows: HALF_ROWS },
@@ -1767,10 +1979,11 @@ export class LadderPanelComponent {
     // Auto re-centre when the market leaves the middle of the view.
     effect(() => {
       const q = this.view().quote;
+      const hold = this.hold();
       if (!this.autoCentre()) return;
       untracked(() => {
         const c = this.centre();
-        if (c === null) return;
+        if (c === null || hold) return;
         if (
           needsRecentre(
             { rowSize: this.rowSize(), centerIndex: c, halfRows: HALF_ROWS },
@@ -1849,6 +2062,7 @@ export class LadderPanelComponent {
       });
     });
 
+    this.followPointer();
     this.destroyRef.onDestroy(() => {
       this.drag = null;
       this.gone = true;
@@ -1892,6 +2106,7 @@ export class LadderPanelComponent {
 
   /** Armed for this account + symbol AND still fresh (idle and health checked now): the gate of every armed send. */
   private armedNow(): boolean {
+    if (!this.arming.available) return false;
     if (!this.armedHere()) return false;
     this.arming.checkIdle();
     const why = this.safety() ? this.oneClickProblem(this.accountId()) : null;
@@ -2027,12 +2242,14 @@ export class LadderPanelComponent {
   setRowTicks(raw: string): void {
     const v = Number(raw);
     if (this.zooms.includes(v)) {
+      this.aim.byHand(performance.now());
       this.rowTicks.set(v);
       this.centre.set(null);
     }
   }
 
   recentre(): void {
+    this.aim.byHand(performance.now());
     const q = this.view().quote;
     this.centre.set(q ? centreIndexFor(q.bid, q.ask, this.rowSize()) : null);
   }
@@ -2056,6 +2273,7 @@ export class LadderPanelComponent {
   private scrollRows(by: number): void {
     const current = this.centre() ?? this.rows()[HALF_ROWS]?.index ?? null;
     if (current === null) return;
+    this.aim.byHand(performance.now());
     this.autoCentre.set(false);
     this.centre.set(current + by);
   }
@@ -2180,6 +2398,7 @@ export class LadderPanelComponent {
       this.hint.set(old);
       return;
     }
+    if (!this.aimedAt(`${column}:${row.price}`, e, this.armedNow())) return;
 
     if (this.ocoMode()) {
       const first = this.ocoFirst();
@@ -2187,7 +2406,8 @@ export class LadderPanelComponent {
         this.ocoFirst.set(intent);
         this.ocoCtx = this.safety() ? ctx : null;
         this.hint.set(
-          `OCO leg 1: ${intent.direction} ${intent.kind} at ${intent.price}. Now click the other leg.`,
+          `OCO leg 1: ${intent.direction} ${intent.kind} at ${intent.price}. Now click the other leg.` +
+            (this.surprise() ? ` ${this.surprise()}` : ''),
         );
         return;
       }
@@ -2248,7 +2468,7 @@ export class LadderPanelComponent {
     );
   }
 
-  async market(direction: 'Buy' | 'Sell'): Promise<void> {
+  async market(direction: 'Buy' | 'Sell', e: MouseEvent | null = null): Promise<void> {
     if (this.resolving()) {
       this.hint.set(RESOLVING_HINT);
       return;
@@ -2274,6 +2494,7 @@ export class LadderPanelComponent {
       this.hint.set(why);
       return;
     }
+    if (!this.aimedAt(`market:${direction}`, e, ctx.mode === 'Live' && this.armedNow())) return;
     await this.exclusive(async () => {
       const request = await this.requestFor(direction, null, ctx);
       if (!request || this.droppedSince(ctx)) return;
@@ -2435,16 +2656,29 @@ export class LadderPanelComponent {
     if (o.isSignal || !this.auth.hasPermission(Permission.OrdersModify)) return;
     e.preventDefault();
     this.drag = { order: o, ctx: this.context() };
+    this.aim.rename(this.aimOf(e.target));
   }
 
   cancelDrag(): void {
+    this.endDrag(null);
+  }
+
+  private endDrag(under: EventTarget | null): void {
+    if (!this.drag) return;
     this.drag = null;
+    this.aim.rename(this.aimOf(under));
   }
 
   async onDrop(e: PointerEvent): Promise<void> {
     const d = this.drag;
-    this.drag = null;
     if (!d) return;
+    this.lookAtRows();
+    const landed = this.aimOf(e.target);
+    const shifted =
+      landed && this.aim.problem(landed, e.pointerType === 'touch', performance.now())
+        ? landed
+        : null;
+    this.endDrag(e.target);
     const changed = this.safety() ? this.contextProblem(d.ctx) : null;
     if (changed) {
       this.hint.set(changed);
@@ -2468,6 +2702,10 @@ export class LadderPanelComponent {
       return;
     }
     if (this.armedNow()) {
+      if (shifted) {
+        this.refuseAim(shifted, performance.now());
+        return;
+      }
       await this.exclusive(() => this.sendMove(d.order, row.price));
       return;
     }
@@ -2491,7 +2729,7 @@ export class LadderPanelComponent {
     }
   }
 
-  askCancel(o: LadderOrder): void {
+  askCancel(o: LadderOrder, e: MouseEvent | null = null): void {
     const key = o.ocoGroupId !== null ? Permission.AccessTrader : Permission.OrdersCancel;
     if (!this.auth.hasPermission(key)) {
       this.hint.set(`Cancelling needs the ${key} permission.`);
@@ -2503,6 +2741,7 @@ export class LadderPanelComponent {
       );
       return;
     }
+    if (!this.aimedAt(this.cancelAim(o), e, this.armedNow())) return;
     if (this.safety()) {
       const block = this.live.cancelBlock(cancelTarget(o));
       if (block) this.hint.set(block);
@@ -2672,6 +2911,8 @@ export class LadderPanelComponent {
   // ── The dialog ────────────────────────────────────────────────────────────
 
   private openAction(a: LadderAction): void {
+    // The warning belongs to the click that opens this dialog; arming and a drop have none.
+    if (a.type === 'arm' || a.type === 'move') this.surprise.set(null);
     this.actionError.set(null);
     this.action.set(a);
   }
@@ -2702,7 +2943,12 @@ export class LadderPanelComponent {
           }
         }
         const account = this.accountId();
-        if (account !== null) this.arming.arm(account, this.symbol());
+        // A pair started while every order asked must not be finished, and sent, without asking.
+        const started = this.ocoFirst() !== null;
+        this.ocoFirst.set(null);
+        this.ocoCtx = null;
+        if (started) this.hint.set('The started OCO pair was dropped. Click its first leg again.');
+        if (account !== null && this.arming.available) this.arming.arm(account, this.symbol());
         this.closeAction();
         return;
       }

@@ -80,10 +80,16 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
         [collapsed]="sidebarCollapsed()"
         (toggleCollapse)="sidebarCollapsed.set(!sidebarCollapsed())"
       />
-      <div class="main-area">
-        <app-offline-banner />
-        <app-realtime-status-banner />
-        <app-kill-switch-banner />
+      <div class="main-area" [class.notices-beside]="navigation.noticesBeside()">
+        <!-- These come and go by themselves. On the chart page, with its ladder, they stand beside
+             the breadcrumbs, where they take no height: nothing under the pointer may move because one appears. -->
+        <div class="notices" data-testid="shell-notices">
+          <div class="notices-row">
+            <app-kill-switch-banner class="first" />
+            <app-offline-banner />
+            <app-realtime-status-banner />
+          </div>
+        </div>
         @if (bffMode) {
           <app-impersonation-banner />
           <app-showcase-banner />
@@ -167,6 +173,78 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
       .content:has(> .fill-height) {
         display: flex;
         flex-direction: column;
+      }
+
+      /* Elsewhere they are lines above the page, in their old order. */
+      .notices-row {
+        display: flex;
+        flex-direction: column;
+      }
+      .notices-row > .first {
+        order: 1;
+      }
+      .main-area.notices-beside > .notices,
+      .main-area.notices-beside > app-header,
+      .main-area.notices-beside > .content,
+      .main-area.notices-beside > app-footer-version-pill {
+        order: 1;
+      }
+      .main-area.notices-beside > .notices {
+        position: relative;
+        height: 0;
+        z-index: 2;
+      }
+      /* The band between the header (56px) and the page: the content's padding, the breadcrumbs, their margin. */
+      .main-area.notices-beside .notices-row {
+        position: absolute;
+        top: 56px;
+        right: var(--space-8);
+        height: 58px;
+        max-width: calc(100% - 2 * var(--space-8) - 240px);
+        flex-flow: row wrap;
+        /* What is too high (the kill switch's full text) grows down over the page, never up under the header. */
+        align-content: safe center;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 4px 8px;
+        pointer-events: none;
+      }
+      .main-area.notices-beside .notices-row > * {
+        pointer-events: auto;
+        min-width: 0;
+        max-width: 100%;
+      }
+      .main-area.notices-beside .notices-row > .first {
+        order: -1;
+      }
+      /* A notice that is not there takes no gap: the others end at the page's edge. */
+      .main-area.notices-beside .notices-row > :empty {
+        display: none;
+      }
+      /* No room for all three in one line: the kill switch above, the two others below it, cut short rather than
+         wrapped. The band holds two lines, not three. */
+      @media (max-width: 1150px) {
+        .main-area.notices-beside .notices-row {
+          display: grid;
+          grid-template-columns: minmax(0, auto) minmax(0, auto);
+          justify-content: end;
+          justify-items: end;
+          gap: 2px 0;
+          max-width: calc(100% - 2 * var(--space-8) - 56px);
+        }
+        .main-area.notices-beside .notices-row > .first {
+          grid-column: 1 / -1;
+        }
+        .main-area.notices-beside .notices-row > :last-child {
+          margin-left: 8px;
+        }
+      }
+      @media (max-width: 768px) {
+        .main-area.notices-beside .notices-row {
+          right: var(--space-4);
+          height: 50px;
+          max-width: calc(100% - 2 * var(--space-4) - 56px);
+        }
       }
 
       .mobile-scrim {

@@ -21,6 +21,7 @@ export default defineConfig({
     'ladder-new-order-holds.spec.ts',
     'chart-link-trade-guard.spec.ts',
     'trading-boxes.spec.ts',
+    'chart-rows-stay.spec.ts',
     'a11y.spec.ts',
     'chart-dense.visual.spec.ts',
     'chart-lab-*.spec.ts',

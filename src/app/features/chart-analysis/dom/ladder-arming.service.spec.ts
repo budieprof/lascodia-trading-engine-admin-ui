@@ -7,6 +7,7 @@ import {
   ARM_IDLE_STORAGE_KEY,
   DEFAULT_ARM_IDLE_MINUTES,
   LadderArmingService,
+  ONE_CLICK_AVAILABLE,
   armingStaleReason,
   restoredIdleMinutes,
   type LadderArming,
@@ -21,12 +22,29 @@ describe('LadderArmingService (UF05)', () => {
     vi.useFakeTimers();
     vi.setSystemTime(T);
     appStorage.removeItem(ARM_IDLE_STORAGE_KEY);
-    TestBed.configureTestingModule({});
   });
 
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.useRealTimers();
+  });
+
+  it('switched off, nothing arms, and an arming that is there anyway does not count', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: ONE_CLICK_AVAILABLE, useValue: false }],
+    });
+    const s = TestBed.inject(LadderArmingService);
+    s.arm(17, 'EURUSD');
+    expect(s.arming()).toBeNull();
+    const at = Date.now();
+    (s as unknown as { state: { set(a: LadderArming): void } }).state.set({
+      accountId: 17,
+      symbol: 'EURUSD',
+      armedAt: at,
+      lastActivityAt: at,
+    });
+    expect(s.armed()).toBe(false);
+    expect(s.isArmedFor(17, 'EURUSD')).toBe(false);
   });
 
   it('expires after the idle timeout (default 5 min) and says why; activity restarts it', () => {

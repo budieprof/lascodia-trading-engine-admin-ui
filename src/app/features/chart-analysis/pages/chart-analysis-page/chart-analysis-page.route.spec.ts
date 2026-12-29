@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { convertToParamMap } from '@angular/router';
-import { Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { RequestSequencer } from '../../datafeed/quality/request-sequencer';
 import { SyntheticTicks } from '../../compare/synthetic';
@@ -664,5 +664,41 @@ describe('C26 main candle selection', () => {
       expect(p['session'].bars()).toEqual([]);
       expect(historyLoaded).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('chart page — the symbol list', () => {
+  function load(list: () => unknown) {
+    const p = Object.create(ChartAnalysisPageComponent.prototype) as Page;
+    Object.assign(p, {
+      instruments: { load: vi.fn(() => Promise.resolve()) },
+      pairs: { list },
+      destroyRef: { onDestroy: () => () => undefined },
+      symbols: signal([]),
+      symbolsFailed: signal(false),
+    });
+    p['loadSymbols']();
+    return p;
+  }
+
+  // Without an error branch RxJS throws the refusal at the page a moment later, and nobody is told.
+  it('a refused or empty-handed list is remembered as failed, and nothing is thrown', async () => {
+    const thrown = vi.fn();
+    process.once('uncaughtException', thrown);
+    const refused = load(() => throwError(() => new Error('404')));
+    await new Promise((done) => setTimeout(done, 5));
+    process.off('uncaughtException', thrown);
+    expect(thrown).not.toHaveBeenCalled();
+    expect(refused.symbolsFailed()).toBe(true);
+    expect(refused.symbols()).toEqual([]);
+    expect(load(() => of({ status: false, data: null })).symbolsFailed()).toBe(true);
+  });
+
+  it('keeps the active pairs of a list that arrived', () => {
+    const row = (symbol: string, isActive: boolean) => ({ symbol, isActive });
+    const data = { data: [row('EURUSD', true), row('GBPUSD', false)] };
+    const p = load(() => of({ status: true, data }));
+    expect(p.symbols().map((s) => s.symbol)).toEqual(['EURUSD']);
+    expect(p.symbolsFailed()).toBe(false);
   });
 });

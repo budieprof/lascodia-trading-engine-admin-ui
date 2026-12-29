@@ -118,7 +118,9 @@
                 {{
                   symbolSearch.remoteSearch.loading()
                     ? 'Searching the catalogue…'
-                    : 'No symbols match.'
+                    : symbolSearch.listFailed()
+                      ? 'The symbol list could not be loaded. The chart keeps working.'
+                      : 'No symbols match.'
                 }}
               </li>
             }
@@ -1327,17 +1329,34 @@
       (collapseChange)="overlaySettings.collapseExposure($event)"
       (show)="revealExposure()"
     >
-      @if (hiddenMarks()) {
-        <button type="button" class="btn btn-sm" (click)="inspectHidden()"
-          >{{ hiddenMarks() }} hidden marks</button
-        >
-      }
-      @if (requiredOverflow()) {
-        <span role="status"
-          >{{ requiredOverflow() }}
-          {{ requiredOverflow() === 1 ? 'label needs' : 'labels need' }} more space</span
-        >
-      }
+      <!-- Both counts come from the drawing, and the drawing from the chart's height: their place is always the same size,
+           so that a count can never wrap the strip and so change the height it was counted at. -->
+      <span class="drawn-count" data-testid="drawn-marks">
+        <span class="drawn-count__size" aria-hidden="true">999+ hidden marks</span>
+        @if (hiddenMarks(); as n) {
+          <button
+            type="button"
+            class="btn btn-sm"
+            [attr.aria-label]="n + ' hidden marks'"
+            [title]="n + ' hidden marks'"
+            (click)="inspectHidden()"
+            >{{ n > 999 ? '999+' : n }} hidden marks</button
+          >
+        }
+      </span>
+      <span class="drawn-count" data-testid="drawn-overflow">
+        <span class="drawn-count__size" aria-hidden="true">999+ cut</span>
+        <span role="status">
+          @if (requiredOverflow(); as n) {
+            <span [title]="n + (n === 1 ? ' label needs' : ' labels need') + ' more space'"
+              ><span aria-hidden="true">{{ n > 999 ? '999+' : n }} cut</span
+              ><span class="sr-only"
+                >{{ n }} {{ n === 1 ? 'label needs' : 'labels need' }} more space</span
+              ></span
+            >
+          }
+        </span>
+      </span>
       @if (hiddenEvents().length) {
         <details>
           <summary>{{ hiddenEvents().length }} hidden events</summary>

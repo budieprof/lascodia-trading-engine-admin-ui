@@ -216,7 +216,7 @@ The **price ladder** lets you place orders by clicking a price. Open it with the
 **OCO** means *one cancels the other*: two orders, and when one fills the other is cancelled. It is useful when you want to catch a move either up or down. OCO works for live orders only.
 
 1. Switch to **Live**, then click {{OCO}} ((4)).
-2. Click one price for a buy and one price for a sell. The button shows **leg 2…** while it waits for the second click.
+2. Click one price for a buy and one price for a sell. After the first click, the line above the prices names leg 1 and asks for the other leg.
 3. Check both legs in the confirmation and click {{Send OCO pair}}.
 
 > [!NOTE]
@@ -228,7 +228,13 @@ The **price ladder** lets you place orders by clicking a price. Open it with the
 
 1. Switch to **Live** and choose the account.
 2. Click {{One-click}} ((5)) and confirm.
-3. The button now reads **ARMED · one-click**. Click it to switch it off.
+3. The button now reads **ARMED**. Click it to switch it off.
+
+The ladder only sends what you pointed at. If the rows or buttons move while your pointer rests, for example because a notice appears or the ladder re-centres, the next click sends nothing. The line above the prices then names what is under the pointer now. Move the pointer to the price you want, or wait a second and click again if the named one is right. On a touch screen, wait a second after the rows have moved.
+
+While one-click is armed or your pointer is over the prices, the ladder does not re-centre by itself. If the market leaves the visible prices, the ladder says so: click {{⌖}} to re-centre.
+
+Without one-click, the confirmation tells you when it is for another price or order than the one you last pointed at.
 
 > [!DANGER] One-click sends real orders without asking
 > While it is armed, **every click on the ladder sends a live order** on that account for that symbol, straight away. Lascodia still checks each order, but there is no confirmation. It is forgotten when you reload the page, change the account or change the symbol.

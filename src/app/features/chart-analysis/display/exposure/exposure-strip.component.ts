@@ -11,13 +11,22 @@ import type { ExposureSummary } from './exposure-model';
       <div class="summary">
         <strong>{{ symbol() }}</strong>
         @for (message of collapsed() ? summary().compact : summary().messages; track message) {
-          <span>{{ message }}</span>
+          <span>{{ steady(message) }}</span>
         }
         <ng-content />
       </div>
       <div class="warnings" role="status">
         @for (warning of summary().warnings; track warning) {
-          <strong>{{ warning }}</strong>
+          @if (staleAge(warning); as w) {
+            <strong [title]="warning"
+              >{{ w.before
+              }}<span class="age"
+                ><span>{{ w.age }}</span></span
+              >{{ w.after }}</strong
+            >
+          } @else {
+            <strong>{{ warning }}</strong>
+          }
         }
         @if (summary().hiddenOrders || summary().hiddenPositions) {
           <button type="button" (click)="show.emit()" aria-label="Show hidden exposure on chart">
@@ -64,6 +73,18 @@ import type { ExposureSummary } from './exposure-model';
       .warnings:empty {
         display: none;
       }
+      /* The age of a stale snapshot counts on: its place is as wide as the longest text it can hold. */
+      .age {
+        display: inline-grid;
+      }
+      .age::before {
+        content: '99+';
+        visibility: hidden;
+        grid-area: 1 / 1;
+      }
+      .age > span {
+        grid-area: 1 / 1;
+      }
       section > button {
         margin-inline-start: auto;
       }
@@ -90,4 +111,15 @@ export class ExposureStripComponent {
   readonly collapsed = input(false);
   readonly collapseChange = output<boolean>();
   readonly show = output<void>();
+
+  /** An age below 10 s takes the width of two digits (a figure space): the strip must not wrap when it gets there. */
+  steady(message: string): string {
+    return message.replace(/\b(\d) s old/, '\u2007$1 s old');
+  }
+
+  /** A stale snapshot's age for its fixed place: "99+" from 100 s, the exact age stays in the title. */
+  staleAge(warning: string): { before: string; age: string; after: string } | null {
+    const m = /^(.*?)(\d+)( s old.*)$/.exec(warning);
+    return m && { before: m[1], age: Number(m[2]) > 99 ? '99+' : m[2], after: m[3] };
+  }
 }

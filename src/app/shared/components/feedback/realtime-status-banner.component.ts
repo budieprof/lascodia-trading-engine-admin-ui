@@ -36,10 +36,14 @@ import { RealtimeService } from '@core/realtime/realtime.service';
       >
         @if (reconnecting()) {
           <svg lucideRadioTower [size]="16" [strokeWidth]="2"></svg>
-          <span>Live updates reconnecting…</span>
+          <span class="long">Live updates reconnecting…</span>
+          <span class="short" aria-hidden="true">Reconnecting…</span>
         } @else {
           <svg lucideWifiOff [size]="16" [strokeWidth]="2"></svg>
-          <span>Live updates offline. Data may be stale until the connection recovers.</span>
+          <span class="long"
+            >Live updates offline. Data may be stale until the connection recovers.</span
+          >
+          <span class="short" aria-hidden="true">Live updates offline</span>
         }
       </div>
     }
@@ -64,6 +68,43 @@ import { RealtimeService } from '@core/realtime/realtime.service';
         background: rgba(255, 59, 48, 0.1);
         color: var(--loss);
         border-bottom-color: rgba(255, 59, 48, 0.2);
+      }
+
+      /* Beside the breadcrumbs of the chart page (LayoutComponent). */
+      :host-context(.notices-beside) .banner {
+        padding: 2px 10px;
+        border: 1px solid currentColor;
+        border-radius: var(--radius-sm);
+        font-size: var(--text-xs);
+        line-height: 18px;
+        white-space: nowrap;
+      }
+      .short {
+        display: none;
+      }
+      @media (max-width: 1500px) {
+        :host-context(.notices-beside) .long {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+        :host-context(.notices-beside) .short {
+          display: inline;
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+      }
+      :host-context(.notices-beside) .banner > svg {
+        flex: none;
+      }
+      @media (max-width: 768px) {
+        :host-context(.notices-beside) .banner {
+          padding: 2px 6px;
+          gap: 4px;
+        }
       }
     `,
   ],
