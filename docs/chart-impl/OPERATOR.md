@@ -1970,9 +1970,11 @@ e) Do not change exposure-model.ts apart from an order of importance if you
 need one, and no wording of a warning.
 f) Tests, red first where they can run here: which entries are shown and which
 go into More, the warning sign, focus and Escape. For the height, add to
-e2e/chart-rows-stay.spec.ts, with made-up data: fresh to stale, an order and a
-position appearing, a failed read, several accounts with warnings, each also
-during a drag of a line. The plot, the ladder rows and the price under a fixed
+e2e/chart-rows-stay.spec.ts, with made-up data: fresh to stale at 60 s, an
+order and a position opening and closing again, a failed read and its recovery,
+several accounts with warnings, each also during a drag of a line and at the
+moment the line is let go: the price sent for checking is the one under the
+pointer. The plot, the ladder rows and the price under a fixed
 point stay the same. Write it, do not run it; the integrator runs it.
 
 69. Two small texts.
