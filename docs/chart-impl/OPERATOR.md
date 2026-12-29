@@ -1877,3 +1877,132 @@ tests had to change; none should.
 Do not change the ladder's price or row code (another branch changes it) and
 keep the change in the arming service as small as possible. Machine rules as
 for 65 and 66. After 67, write READY-67 and stop the driver.
+
+## 67 needs corrections, then 68 to 70 · 29 December 2026
+
+Order: 67 corrections, 68, 69, then 70 on its own branch.
+
+Branch for 67, 68 and 69: work in ui-codex-console and create
+fix/after-ladder-aim from 147feabe (fix/ladder-aim-next). That line contains
+the live safety fix 97b81f19 and the ladder repair; console-7, on which 67 was
+written, has neither. Cherry-pick d6a5f67d first, with its conflicts resolved
+as described in a) and b), then one commit per item. No push. 147feabe is still
+in its last tests: if its branch moves on, say so in the READY note and do not
+rebase by yourself.
+
+67. Corrections. The comparison of release numbers, the page stamp, the latch
+until reload, the immediate disarm and the refusal to arm are right; keep them.
+a) Arming. The conflict in ladder-arming.service.ts must keep both guards:
+ONE_CLICK_AVAILABLE as it is on 147feabe, with its value unchanged, and the
+important release. Either one alone refuses. In arm(), armed, isArmedFor, the
+button's disabled state, its title and the arming dialog, neither may replace
+the other. Add a test with ONE_CLICK_AVAILABLE false and no mark, and one with
+it true and a mark: nothing is armed in either.
+b) No line that comes and goes. In the ladder panel the reason now stands in a
+paragraph of its own above the rows. On 147feabe such messages live in the
+fixed place ladder-say, so that the rows never move. Put it there. A refusal
+or an order message must still be readable while the mark stands.
+On the chart page the notice may not add a row above the chart: put it into
+the notices row of layout.component.ts, which takes no height there. On all
+other pages it stays a line above the page. Beside the breadcrumbs the band
+holds two lines: the kill switch on the first, the important notice with the
+offline and connection notices on the second. The important notice is short
+there ("Important update", Full text, Reload); Full text opens the sentence as
+the kill switch notice does. Where the second line is too narrow, the offline
+and connection notices shrink to their icon, with their words kept for screen
+readers and in the title. Kill switch and important notice never shrink to an
+icon, and Reload is always reachable. All four together must fit at 390 and
+360 px without covering a header, breadcrumb or toolbar button. Extend
+e2e/chart-rows-stay.spec.ts with this (the notice alone and with all others;
+1280, 820, 390 and 360 px; places, scroll and covered as in the existing
+cases). Write it, do not run it.
+c) An explicit mark is never dropped in silence. The tab stays tolerant, the
+scripts do not: ship-release.sh, deploy-ui.sh and release.sh stop with a clear
+message, before any build, upload or change of the live link, when --important
+is given with a sentence that would be refused (empty, over 160 characters,
+more than one line, control characters). In deploy-ui.sh three early exits
+("already live", "live is newer", "changes no bundle input") end with success
+and lose the mark: with --important they must fail and say that nothing was
+marked. --important together with --rollback or --status is refused.
+d) An ordinary release must not fail for a new reason. If the config.json of
+the live release is damaged, release.sh now stops, which it did not before.
+Treat it as no previous mark, print a warning, and publish.
+e) Publishing the same marked bundle again must not warn tabs that already
+have the fix. The present check looks only at the release before it. Failing
+case: marked A, ordinary B, then A again with --force: the mark gets a new,
+later number, and tabs on the first A and on B are disarmed for nothing. When
+the mark comes from the bundle, use the first number any release on disk has
+for the same build and sentence. An explicit --important at publish time still
+starts a new number. Damaged configs on disk are skipped.
+f) release.sh says in one line what it did: no mark, mark carried on from
+release X, or new mark, with the sentence. After a rollback to a release
+without the mark, or a failed check that swaps such a release back, the next
+ordinary release carries none. That may stay so, but the line must make it
+visible, and the usage text must say that the mark has to be given again.
+g) Tests, red first, for a), c), d), e) and f). Test the scripts themselves
+with a temporary folder as web root, a made-up bundle and no network, not only
+by searching their text. If a script cannot be tested without touching
+anything outside the temporary folder, leave that case out and name it.
+scripts/release-metadata.test.mjs is run by no npm script and no CI step: add
+an npm script for it and a step in the CI job that runs the unit tests.
+
+68. The strip above the chart keeps its height.
+The exposure strip wraps when its content changes: a snapshot becomes stale,
+a position or an order appears, a read fails. The chart then moves, also while
+a line is being dragged.
+a) At a given window width and text size the strip has a fixed number of
+lines, whatever it contains, from the first moment it is shown, loading
+included. At 1440 px it should need no more than two lines with the usual
+content; choose the smallest number that works per width and say in READY-68
+which and why. Only the person may change the height: with Collapse or Expand,
+the window or the text size.
+b) What does not fit goes into one place, "More" with the number of entries,
+which opens over the page and does not push the chart down. This includes the
+present hidden events list. The number changes without changing the width.
+c) Order of importance: positions without a stop, data that could not be read
+or is stale, hidden positions and orders with their Show button, then the
+counts, then the rest. If a warning is among the entries that do not fit, the
+More button says so in words and colour. Nothing is cut without this sign.
+Screen readers get each warning once, not again each time the layout changes.
+d) Keyboard: More opens with Enter and Space, closes with Escape and returns
+the focus. It must work at 390 and 360 px.
+e) Do not change exposure-model.ts apart from an order of importance if you
+need one, and no wording of a warning.
+f) Tests, red first where they can run here: which entries are shown and which
+go into More, the warning sign, focus and Escape. For the height, add to
+e2e/chart-rows-stay.spec.ts, with made-up data: fresh to stale, an order and a
+position appearing, a failed read, several accounts with warnings, each also
+during a drag of a line. The plot, the ladder rows and the price under a fixed
+point stay the same. Write it, do not run it; the integrator runs it.
+
+69. Two small texts.
+a) "1 hidden mark" in the singular: the button, its title and its spoken name.
+Its place keeps its fixed width.
+b) The longest message in the ladder does not fit its two lines and can be
+scrolled, but nothing shows it. Show it with a visible sign that is not only a
+shadow, only when there is more to read, without changing any height. The
+keyboard can reach and scroll the text; a new message starts at the top.
+
+70. The editor and the logs come into view (U222).
+This needs revealDock() from the console-9 layout, which is not on the branch
+above. Create fix/reveal-script-panels from 84e19058 (fix/console-9-layout).
+It is released with or after console-9, not with 68 and 69.
+In a low window the page scrolls to the panel when it is opened from the
+bottom bar or the script list, but not when it is opened from a script's line
+in the chart legend, by the assistant, or by a jump to a line. List all ways
+to open the editor, the logs or a script's output in READY-70, with file, and
+give those without it the same call. Only an opening asked for by a person or
+the assistant scrolls; restoring a saved layout does not. The focus behaves as
+today. Unit tests, red first, one for each way you change.
+
+Items 67 to 70 change nothing in: the order quote, the ticket, the price
+rows, the aim check (ladder-aim.ts) and the order lines. The chart area that
+stays scrolled after the ladder is first opened belongs to the integrator;
+leave it.
+
+Machine rules as for 65 and 66. Writing code is allowed while CODEX-HOLD
+exists; every type check, unit run and script test waits until it is gone.
+Never call a release script against the real web root or a real host. The
+repository is public: no home folder path, account number, host or e-mail.
+After each item write its READY note (READY-67 gets a section for the
+corrections). After 70, stop the driver with the STOP file.
