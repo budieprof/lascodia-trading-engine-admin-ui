@@ -1797,9 +1797,20 @@ The list owns main failures, retained plots, pending saves, recovery calculation
 
 **In progress and blocked** · Awaiting operator review of 60–63. The operator holds 54–57 until 60 and 61 are reviewed. The integrator owns combined checks against the [acceptance targets](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits), including the mocked browser flows in REPORT. No DONE.md.
 
+## Turn 90 · Second Focus and locked drawing rows · 29 December 2026
+
+**Done** · The [operator](OPERATOR.md#review-of-60-to-63--29-december-2026) accepted 60–63 and lifted the hold on 54–57. Both [64 corrections](READY-64.md) are on `origin/wip/feat/chart-readability` under the existing `chart-readability` flag. Its default is unchanged. [Review evidence](REPORT.md#review-of-64--29-december-2026) includes the failures before the fixes.
+
+- **64a** · `45fbfefa` · **2,015/2,015**. `chart-analysis-page.route.spec.ts` 517, `chart-analysis-page.runs.spec.ts` 1,334, `chart-secondary-recovery.spec.ts` 86, `replay-controller.spec.ts` 8, `replay-controller.c23.spec.ts` 10, `replay-cursor.spec.ts` 10, `tick-replay.spec.ts` 8, `replay-navigation.spec.ts` 6, `replay-isolation.spec.ts` 1, `replay-script-sessions.spec.ts` 11, `information-cut.spec.ts` 24. The 26 new route cases include a second Focus while waiting for Reload. All six first-tick combinations showed zero candles and made zero Pine requests. After two closes the 10:40 tick clock resumed at 10:40 and Pine ended at 10:00. Exit, restart, layout and reader changes retired the pending time.
+- **64b** · `9a4bc030` · **104/104**. `drawing-list-focus.component.spec.ts` 14, `object-tree.component.spec.ts` 8, `drawing-toolbar.component.spec.ts` 3, `drawing-infra.spec.ts` 44, `chart-drawing-scope.spec.ts` 33, `chart-context-menus.component.spec.ts` 2. The list’s disabled Remove button explains the lock in its title and accessible name. Unlocking clears the reason. The legacy control, toolbar and right-click menu retain their behaviour.
+
+**Measurements** · **2,119/2,119** across 17 targeted files, one at a time. Both type checks, scoped formatting, ESLint and Git whitespace checks passed. No previous assertion or count changed. The component tests verify the DOM. Browser accessibility, visual, frame and sustained measurements were not rerun under the combined-check rule. Historical mocked frame p95 was 18 ms against 20 ms. The [historical heap run](evidence/heap-instructions.json) still misses the no-monotonic-growth bar with an increase of 617,716 bytes from minute 10 to 30. HEAP owns current evidence.
+
+**In progress and blocked** · Awaiting operator review of 64 and the integrator’s combined [acceptance checks](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits). Native tooltip and screen-reader output still need browser verification. Item 58 is blocked pending the console-9 note. No DONE.md.
+
 ## Next
 
-The driver STOP marker was set after `5ad3d187`. No further chart work on this branch until a new operator note. Item 58 still requires a note confirming console-9 is on this branch. Preserve U185 and leave the order quote, ticket, ladder, order lines, P1-E, P2, memory work and shipping to their owners.
+The driver STOP marker is set after [64](READY-64.md). Wait for a new operator note before further chart work. Start 58 only after the operator confirms console-9 is on this branch. Preserve U185 and leave the order quote, ticket, ladder, order lines, P1-E, P2, memory work and shipping to their owners.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 

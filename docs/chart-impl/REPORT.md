@@ -1,5 +1,16 @@
 # Chart integration handoff · 29 December 2026
 
+## Review of 64 · 29 December 2026
+
+The [operator](OPERATOR.md#review-of-60-to-63--29-december-2026) accepted 60–63 and lifted the hold on 54–57.
+
+Both follow-ups are on `origin/wip/feat/chart-readability`. The [64 handoff](READY-64.md#tests) lists the exact files and controls. The `chart-readability` default stays unchanged.
+
+- **64a** · `45fbfefa` · **2,015/2,015**. On `a6104767`, `keeps the original time across symbol with Return refused` showed the full 11:00 close and allowed Pine through 11:00 at a 10:40 first tick. Twelve switch cases and one reader case failed. The second Focus now returns the original clock, with zero candles or Pine calls before the first close. A reader change retires it even on the same chart.
+- **64b** · `9a4bc030` · **104/104**. On `45fbfefa`, `explains the locked Remove action only in the Drawings list` failed with one and two charts. The object tree also lacked the reason in the accessible name. Both the title and accessible name now explain the lock. The old click test’s title selector would have clicked the unlocked row. The updated selector checks that the list control is disabled before clicking. All previous assertions and counts remain.
+
+**Handoff** · **2,119/2,119** across 17 serial files. Both type checks, scoped formatting, ESLint and Git whitespace checks passed. The integrator owns the combined mocked checks, including the replay cutoff and native tooltip and screen-reader behaviour. The driver is paused after 64. Item 58 awaits confirmation that console-9 is on this branch.
+
 ## Review of 60 to 63 · 29 December 2026
 
 [Operator review](OPERATOR.md#review-of-54-to-57-and-59-and-the-next-items-29-december-2026) closed 55, 57, 59 and the attachment document. Items 54–57 are held for review of 60 and 61. These four code commits are on `origin/wip/feat/chart-readability` in the order below. Each linked note includes exact spec filters, counts, controls, before-fix logs and risks.
