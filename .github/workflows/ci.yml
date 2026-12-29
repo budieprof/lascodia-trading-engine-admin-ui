@@ -56,6 +56,9 @@ jobs:
         run: npm run lint
         continue-on-error: true
 
+      - name: Type check Playwright tests and configs
+        run: npm run typecheck:e2e
+
       - name: Production build
         run: npm run build -- --configuration production
 
