@@ -1784,3 +1784,47 @@ and the right-click menu as it is.
 note and stop the driver with the .chart-driver/STOP file in the folder above
 this worktree. This repository is public: write no home folder path, account
 number, host or e-mail into any file.
+
+## 64 accepted, next work outside the chart · 29 December 2026
+
+Accepted: 64a (45fbfefa) and 64b (9a4bc030). 58 still waits for console-9.
+
+The next two items are general console work. Work in the sibling folder
+ui-codex-console (../ui-codex-console from here, branch fix/console-e2e-types),
+not in this worktree. It starts from the tip of console-7 (6ba0ba14) and its
+node_modules is a link to this one: install nothing. Commit there yourself,
+one commit per part, no push. Only the READY notes, PROGRESS and REPORT go
+into docs/chart-impl here.
+
+65. The browser tests have no type check.
+No tsconfig covers e2e and the Playwright configs, so "type check passed"
+never included them.
+a) Add tsconfig.e2e.json (no emit, same strictness as the unit tests) and an
+npm script for it. Add the step to the CI type check job, next to the existing
+one, without changing any other job.
+b) Run it and correct the errors it finds. Types only: no changed assertion,
+wait, selector, fixture value or screenshot. No any, no ts-ignore, no
+exclusion of a file. If an error shows that a test checks something wrong,
+leave that one, do not hide it, and describe it in READY-65 with file and
+line. If such cases keep the check red, say so; the CI step then stays out
+until they are decided.
+c) Proof: one deliberate type error in one spec turns the check red; removed
+again it is green.
+
+66. Tables the keyboard cannot scroll in the Research Studio.
+Console-7 fixed six tables in the study editor and five beside them with a
+labelled, focusable scroll area. Find the remaining wide tables under the
+Research Studio by reading, list all of them in READY-66 with file and
+verdict, and give those without one the same treatment as in console-7. Reuse
+what is there, no new component. Add a unit test for each changed template:
+the scroll area has a name and takes the focus. Do not touch files under
+chart-analysis. List which pages the browser accessibility check would have to
+open; do not run it.
+
+Machine rules: no browser, no ng build, no full test run, one type check or
+targeted unit run at a time. Before each of them, wait while the file
+CODEX-HOLD exists in the .chart-driver folder above these worktrees. The
+repository is public: no home folder path, account number, host or e-mail in
+any file or commit message.
+
+After 66, write the READY notes and stop the driver with the STOP file.
