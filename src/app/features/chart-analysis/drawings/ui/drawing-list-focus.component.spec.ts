@@ -174,8 +174,28 @@ describe('C13 and C14 · Drawings list focus on the main chart', () => {
       const { store, el, fixture, b } = mount(count);
       store.update(b.id, { locked: true });
       fixture.detectChanges();
-      el.querySelector<HTMLButtonElement>('button[title="Remove"]')!.click();
+      const remove = el.querySelector<HTMLButtonElement>(
+        'app-drawing-object-tree button.ot-icon.danger',
+      )!;
+      expect(remove.disabled).toBe(true);
+      remove.click();
       expect(store.symbolDrawings().map((d) => d.id)).toContain(b.id);
+    });
+    it('explains the locked Remove action only in the Drawings list', () => {
+      const { store, el, fixture, b } = mount(count);
+      store.update(b.id, { locked: true });
+      fixture.componentInstance.drawing = store.symbolDrawings().find((d) => d.id === b.id)!;
+      fixture.detectChanges();
+      const reason = 'Unlock this drawing to remove it';
+      const remove = el.querySelector<HTMLButtonElement>(
+        'app-drawing-object-tree button.ot-icon.danger',
+      )!;
+      expect.soft(remove.title).toBe(reason);
+      expect.soft(remove.getAttribute('aria-label')).toContain(reason);
+      const toolbar = el.querySelector<HTMLButtonElement>(
+        'app-drawing-toolbar button[title="Remove"]',
+      )!;
+      expect(toolbar.disabled).toBe(false);
     });
   });
 });

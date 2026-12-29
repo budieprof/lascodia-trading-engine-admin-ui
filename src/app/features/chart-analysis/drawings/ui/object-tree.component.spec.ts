@@ -77,6 +77,31 @@ describe('ObjectTreeComponent — grouping (C13)', () => {
     expect(el().querySelector('.ot-empty')!.textContent).toContain('No drawings on this symbol');
   });
 
+  it('keeps the drawing name with the lock reason and clears the reason on unlock', () => {
+    mount([drawing('guide', 1, { locked: true })]);
+    const remove = () => el().querySelector<HTMLButtonElement>('button.ot-icon.danger')!;
+    expect(remove().disabled).toBe(true);
+    expect.soft(remove().title).toBe('Unlock this drawing to remove it');
+    expect
+      .soft(remove().getAttribute('aria-label'))
+      .toBe('Remove Trend Line · guide. Unlock this drawing to remove it');
+    store.all.set([drawing('guide', 1)]);
+    fixture.detectChanges();
+    expect(remove().disabled).toBe(false);
+    expect(remove().title).toBe('Remove');
+    expect(remove().getAttribute('aria-label')).toBe('Remove Trend Line · guide');
+  });
+
+  it('keeps the enabled locked-row Remove control when readability is off', () => {
+    mount([drawing('guide', 1, { locked: true })], false);
+    const remove = el().querySelector<HTMLButtonElement>('button.ot-icon.danger')!;
+    expect(remove.disabled).toBe(false);
+    expect(remove.title).toBe('Remove');
+    expect(remove.getAttribute('aria-label')).toBe('Remove Trend Line · guide');
+    remove.click();
+    expect(store.remove).toHaveBeenCalledExactlyOnceWith('guide');
+  });
+
   it('leaves the tree flat with no grouping actions when readability is off', () => {
     mount([drawing('a', 1), drawing('b', 2)], false);
     TestBed.inject(DrawingGroups).group('EURUSD', ['a', 'b']);

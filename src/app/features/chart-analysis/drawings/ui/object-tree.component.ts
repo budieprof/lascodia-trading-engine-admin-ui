@@ -211,12 +211,14 @@ import { DrawingGroups } from './drawing-groups.service';
           >
             <app-chart-icon [name]="d.locked ? 'lock' : 'unlock'" [size]="16" />
           </button>
+          @let removeLocked = store.readability && d.locked;
+          @let reason = 'Unlock this drawing to remove it';
           <button
             type="button"
             class="ot-icon danger"
-            title="Remove"
-            [attr.aria-label]="'Remove ' + label(d)"
-            [disabled]="store.readability && d.locked"
+            [title]="removeLocked ? reason : 'Remove'"
+            [attr.aria-label]="'Remove ' + label(d) + (removeLocked ? '. ' + reason : '')"
+            [disabled]="removeLocked"
             (click)="store.readability ? store.removeUnlocked(d.id) : store.remove(d.id)"
           >
             <app-chart-icon name="trash" [size]="16" />
