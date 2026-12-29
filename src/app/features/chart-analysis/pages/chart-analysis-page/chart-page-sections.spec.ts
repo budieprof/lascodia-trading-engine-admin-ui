@@ -531,32 +531,36 @@ describe('ChartSeriesAdjustments', () => {
 });
 
 describe('ChartSymbolSearch', () => {
-  function search(query = '') {
+  function search(query = '', failed = false, master: { symbol: string }[] = []) {
     const selectSymbol = vi.fn();
     const s = TestBed.runInInjectionContext(
       () =>
         new ChartSymbolSearch({
           open: () => true,
           query: () => query,
-          symbols: () => [
-            {
-              symbol: 'EURUSD',
-              baseCurrency: 'EUR',
-              quoteCurrency: 'USD',
-              assetClass: 'Fx',
-            } as never,
-            {
-              symbol: 'GBPUSD',
-              baseCurrency: 'GBP',
-              quoteCurrency: 'USD',
-              assetClass: 'Fx',
-            } as never,
-          ],
+          symbolsFailed: () => failed,
+          symbols: () =>
+            failed
+              ? []
+              : [
+                  {
+                    symbol: 'EURUSD',
+                    baseCurrency: 'EUR',
+                    quoteCurrency: 'USD',
+                    assetClass: 'Fx',
+                  } as never,
+                  {
+                    symbol: 'GBPUSD',
+                    baseCurrency: 'GBP',
+                    quoteCurrency: 'USD',
+                    assetClass: 'Fx',
+                  } as never,
+                ],
           selectSymbol,
           instruments: {
             source: () => 'pairs',
             assetClasses: () => [],
-            all: () => [],
+            all: () => master,
             search: vi.fn(() => Promise.resolve({ rows: [], total: 0 })),
           } as never,
           destroyRef: TestBed.inject(DestroyRef),
@@ -573,6 +577,15 @@ describe('ChartSymbolSearch', () => {
     expect(s.symbolClasses()).toEqual([]);
     expect(s.symbolDescription('AUDCAD', 'AUDCAD')).toBe('AUD/CAD');
     expect(s.symbolDescription('AAPL', 'Apple Inc.')).toBe('Apple Inc.');
+  });
+
+  it('tells a list that could not be loaded from a search without a match', () => {
+    expect(search('XXX').s.listFailed()).toBe(false);
+    const { s } = search('', true);
+    expect(s.filteredSymbols()).toEqual([]);
+    expect(s.listFailed()).toBe(true);
+    // The instrument master alone fills the menu: nothing is missing there.
+    expect(search('', true, [{ symbol: 'EURUSD' }]).s.listFailed()).toBe(false);
   });
 
   it('Enter picks the best match', () => {

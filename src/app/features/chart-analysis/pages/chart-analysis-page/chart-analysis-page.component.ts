@@ -877,6 +877,8 @@ export class ChartAnalysisPageComponent {
   readonly catalogue = INDICATORS;
 
   readonly symbols = signal<CurrencyPairDto[]>([]);
+  /** The engine refused the currency pairs or did not answer: the symbol menu says so instead of "No symbols match". */
+  readonly symbolsFailed = signal(false);
   /**
    * US02b: the main series — symbol, timeframe, bars and whose they are, the forming bar, live prices, scroll-back —
    * lives in {@link ChartSessionStore}; the page reads it under the names it always had.
@@ -3027,6 +3029,7 @@ export class ChartAnalysisPageComponent {
     open: () => this.symbolMenuOpen(),
     query: () => this.symbolQuery(),
     symbols: () => this.symbols(),
+    symbolsFailed: () => this.symbolsFailed(),
     selectSymbol: (symbol) => this.selectSymbol(symbol),
     instruments: this.instruments,
     destroyRef: this.destroyRef,
@@ -3928,10 +3931,16 @@ export class ChartAnalysisPageComponent {
     this.pairs
       .list({ currentPage: 1, itemCountPerPage: 200, filter: {} })
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((res) => {
-        if (!res?.status || !res.data) return;
-        const rows = (res.data.data ?? []).filter((p) => p.isActive && p.symbol);
-        this.symbols.set(rows);
+      .subscribe({
+        next: (res) => {
+          if (!res?.status || !res.data) {
+            this.symbolsFailed.set(true);
+            return;
+          }
+          const rows = (res.data.data ?? []).filter((p) => p.isActive && p.symbol);
+          this.symbols.set(rows);
+        },
+        error: () => this.symbolsFailed.set(true),
       });
   }
 

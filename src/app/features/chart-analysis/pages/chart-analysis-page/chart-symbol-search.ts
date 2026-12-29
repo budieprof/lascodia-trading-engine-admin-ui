@@ -18,6 +18,8 @@ export interface ChartSymbolSearchDeps {
   open: () => boolean;
   query: () => string;
   symbols: () => CurrencyPairDto[];
+  /** The currency pairs could not be loaded. */
+  symbolsFailed: () => boolean;
   selectSymbol: (symbol: string) => void;
   instruments: Pick<InstrumentsService, 'source' | 'assetClasses' | 'all' | 'search'>;
   destroyRef: DestroyRef;
@@ -63,6 +65,9 @@ export class ChartSymbolSearch {
       assetClass: resolveInstrument(p.symbol, { assetClass: p.assetClass ?? null }).assetClass,
     }));
   });
+
+  /** Nothing to list because loading failed, not because nothing matches. The instrument master alone fills the menu too. */
+  readonly listFailed = computed(() => this.deps.symbolsFailed() && !this.searchable().length);
 
   /** The search row's second column: the master's description, or "AUD/CAD" where it only repeats an FX symbol. */
   symbolDescription(symbol: string, description: string | null | undefined): string {

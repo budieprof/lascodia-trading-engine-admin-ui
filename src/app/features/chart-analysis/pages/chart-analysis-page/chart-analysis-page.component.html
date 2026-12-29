@@ -106,7 +106,9 @@
                 {{
                   symbolSearch.remoteSearch.loading()
                     ? 'Searching the catalogue…'
-                    : 'No symbols match.'
+                    : symbolSearch.listFailed()
+                      ? 'The symbol list could not be loaded. The chart keeps working.'
+                      : 'No symbols match.'
                 }}
               </li>
             }
