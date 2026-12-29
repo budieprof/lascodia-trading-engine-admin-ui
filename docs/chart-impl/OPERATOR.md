@@ -1655,3 +1655,104 @@ Release, push to main and live requests stay forbidden as before.
 When 57 is committed, or nothing is left that you can do without an answer, stop
 the driver, so that no empty turns run:
 `touch "/Users/olabodeolaleye/Developments/Software Projects/personal/Lascodia Trading Engine/.chart-driver/STOP"`
+
+## Review of 54 to 57 and 59, and the next items (29 December 2026)
+
+Closed: 55 (66535401), 57 (1bd2baa5), 59 (5326065b) and SCRIPT-ATTACHMENTS.md
+(c63f337d). 54 (5b9daab1) and 56 (ff54505b) fix the reported faults, but each
+needs a correction: 60 and 61. Items 54 to 57 do not ship before 60 and 61 are
+reviewed.
+
+Do 60 to 63 in this order. Paths are under src/app/features/chart-analysis/.
+
+60. Watchlist corrections (watchlist/watchlist.service.ts and the panel).
+- remove() returns after any failed delete (line 265) and no longer reads the
+  lists. A list that was already deleted elsewhere answers "not found" (-14)
+  and stays. With an unsaved change the message can then never be cleared.
+- hide() skips a change whose newest text is being sent (line 121). The
+  browser can cancel that request when the page closes.
+- load() discards its answer when another list was edited meanwhile (line
+  157). After a delete, the deleted list then stays visible.
+- A failed create, copy or delete says nothing while a list is shown.
+Required:
+- "Not found" on delete counts as deleted: the list and its unsaved change go,
+  then the lists are read. After any other failed delete the list and its
+  unsaved change stay.
+- After a successful delete the list disappears at once, also when the read
+  that follows fails or is discarded.
+- If a save answers "not found", do not create the list again. Keep the
+  change and the message; Delete must then work.
+- When the page closes, the newest text of a stored list is sent once, also
+  while the same text is already being sent. A refused change is still not
+  sent.
+- A failed create, copy or delete shows one plain sentence in the panel, such
+  as "The watchlist could not be deleted. Try again." It goes away after the
+  next successful action. Do not repeat a create by itself.
+Tests, red first: each point above; delete of a list with a refused change;
+page close during a save. Controls: normal delete, delete of the last list,
+unsaved default list, another reader, flag off. Component test: the sentence
+is announced and shown while a list is visible.
+
+61. The Drawings list loses its selection (correction to 56).
+Every focus inside the main chart calls activate('main'), and
+retainActiveSelection (pages/chart-analysis-page/chart-linked-charts.ts, line
+307) then drops drawings that are hidden or not shown on this interval. The
+Drawings list shows exactly those. The wrapper in createKeyboard does the same
+before Delete. It happens with one chart as well.
+Required:
+- Focus that stays in the same chart, or moves into the Drawings list or the
+  drawing toolbar, does not remove drawings the user selected there.
+- In the Drawings list, Ctrl click and Shift click collect hidden drawings and
+  drawings of another interval. Hide followed by Show acts on the same
+  drawings. Delete by key and by button removes them, except locked ones.
+- Everything from 56 stays: after a real change of chart, symbol, interval or
+  copies, Delete never removes a drawing the active chart cannot edit.
+Tests, red first, with the real store, linked charts and Drawings list, and
+with real focus events: Hide then Show on two drawings; Ctrl click on two
+hidden drawings; a drawing of another interval and the Delete key; one chart
+and two charts. Controls: all cases of 56 unchanged. Do not edit
+chart-keyboard.ts.
+
+62. Clearing the last asset class default is not saved.
+workspace/asset-class-defaults.ts calls removeItem, which sends
+{ value: null }. By reading, the engine receives that as a missing value and
+refuses it, and the page repeats it every 15 s. The tests of 55 use a stand-in
+that accepts null.
+Required: store an empty object ('{}') instead of removing the key. No engine
+change. Leave removeItem itself as it is.
+Tests, red first: clear the last default with a stand-in that refuses null,
+one save, no repeat, still cleared after a reload. Controls: clear one of two
+defaults; set a default; flag off as today.
+
+63. Replay after a refused Return and Reload.
+A refused Return empties the candles and discards the recording. In tick
+replay before the first close, Reload then has no clock: the cursor becomes 1
+and the whole first candle shows, later than the replay time.
+Required:
+- Keep the replay time (only the time, no price or recording) through the
+  refusal, for bar and tick replay.
+- After Reload no candle, forming price or script goes beyond that time.
+  Before the first close, use the existing reanchorReplay(firstTick, true).
+- If the loaded candles do not reach that time, use the present behaviour for
+  a time outside the history, and never show anything later.
+- Leaving replay, starting it again, another layout or another reader drops
+  the kept time.
+Tests, red first: first tick, refusal, Reload, nothing after the original
+time. The same after at least one close: replay resumes at its old time.
+Controls: accepted Return, the cases of 51 and 59, live chart.
+
+58 still waits for a note that console-9 is on this branch.
+
+Rules as for 54 to 57: each new case red first, controls named, no existing
+assertion or count changed (report any that would have to). No engine change.
+Leave the order quote, ticket, ladder and order lines, P1-E, P2, the memory
+work and shipping alone. No builds or browser runs. New commits only. The
+repository is public: made-up names and numbers.
+
+60 and 61 belong to the set of 54 to 57. 62 and 63 are separate commits in the
+same set. Write a READY note for each and go on without waiting. After 63,
+stop the driver with the STOP file: there is no further chart work until a new
+note is written here.
+
+This replaces "Working alone until Tuesday 29 December 2026". The STOP file is:
+`/Users/olabodeolaleye/Developments/Software Projects/personal/Lascodia Trading Engine/.chart-driver/STOP`
