@@ -256,15 +256,15 @@ export class ChartTimeNavigator {
   }
 
   /** The series changed in replay: history back to the head's instant, and the head on its bar there. */
-  async reanchorReplay(anchor: number, beforeFirstClose = false, clock?: number): Promise<void> {
+  async reanchorReplay(anchor: number, keepTickClock = false, clock?: number): Promise<void> {
     const d = this.deps;
     d.stopReplayRuns();
-    if (beforeFirstClose) {
+    if (keepTickClock && clock === undefined) {
       d.replay.reanchorTick(anchor);
       return;
     }
     if (clock !== undefined) {
-      await this.reanchorClosed(clock);
+      await this.reanchorClosed(clock, keepTickClock);
       return;
     }
     d.replay.reanchor(anchor);
@@ -278,7 +278,7 @@ export class ChartTimeNavigator {
 
   /** The old opening can be many shorter bars behind the clock. Keep
    * the latest close available at that clock, even across repeated switches. */
-  private async reanchorClosed(clock: number): Promise<void> {
+  private async reanchorClosed(clock: number, keepTickClock: boolean): Promise<void> {
     const d = this.deps;
     const resolution = d.resolution();
     const closed = () => {
@@ -288,9 +288,15 @@ export class ChartTimeNavigator {
         if (barCloseMs(bars[i], resolution) <= clock) return bars[i].time;
       return null;
     };
+    const restore = (opening: number) => {
+      const last = d.bars().at(-1);
+      if (keepTickClock && last && clock <= barCloseMs(last, resolution))
+        d.replay.reanchorTick(clock);
+      else d.replay.reanchor(opening);
+    };
     const opening = closed();
     if (opening !== null) {
-      d.replay.reanchor(opening);
+      restore(opening);
       return;
     }
     // Hold a paused clock without the previous tape. Never expose the
@@ -307,7 +313,7 @@ export class ChartTimeNavigator {
       if (!current() || d.bars()[0]?.time === oldest) break;
       const earlier = closed();
       if (earlier !== null) {
-        d.replay.reanchor(earlier);
+        restore(earlier);
         return;
       }
     }

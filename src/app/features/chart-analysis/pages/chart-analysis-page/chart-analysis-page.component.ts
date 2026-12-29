@@ -4721,12 +4721,22 @@ export class ChartAnalysisPageComponent {
       // Replay can start or move while the request waits. Capture the
       // opening and the clock just before replacing the held series so
       // a rewind survives and an old recording cannot cross symbols.
-      const replayAnchor = this.readability ? this.replayHead() : legacyAnchor;
+      // The refused series is empty. Its stored time becomes usable only on
+      // a successful, non-empty reload and before any Pine run can resume.
+      const heldClock =
+        this.readability && this.replayActive() && bars.length ? this.replay.reloadClock() : null;
+      const replayAnchor = this.readability
+        ? (heldClock?.opening ?? this.replayHead())
+        : legacyAnchor;
       const firstTick =
-        this.readability && this.replayActive() ? this.replay.firstTickTime() : null;
+        heldClock?.opening === null
+          ? heldClock.clock
+          : this.readability && this.replayActive()
+            ? this.replay.firstTickTime()
+            : null;
       const replayClock =
         this.readability && replayAnchor !== null
-          ? (this.replay.tickHead() ?? this.replay.cut().until)
+          ? (heldClock?.clock ?? this.replay.tickHead() ?? this.replay.cut().until)
           : null;
       this.session.acceptBars(symbol, resolution, bars);
       if (this.readability) this.exportReader.set(this.readerIdentity());
@@ -4744,7 +4754,7 @@ export class ChartAnalysisPageComponent {
       if (this.replayActive()) {
         if (firstTick !== null) void this.timeNav.reanchorReplay(firstTick, true);
         else if (replayAnchor !== null && replayClock !== null)
-          void this.timeNav.reanchorReplay(replayAnchor, false, replayClock);
+          void this.timeNav.reanchorReplay(replayAnchor, heldClock?.tick ?? false, replayClock);
         else if (replayAnchor !== null) void this.timeNav.reanchorReplay(replayAnchor);
       }
       if (ticket && (synthetic?.waiting || synthetic?.gaps?.length))
@@ -4794,8 +4804,18 @@ export class ChartAnalysisPageComponent {
    * fills just after the page opens. Replace only that pending load: a loaded
    * chart needs no new POST. True when the load was started again. */
   private followCandleScope(): boolean {
+    // A refusal disposes the request ticket, but a reader change must
+    // still retire the saved time, even if the first reader comes back.
+    if (!this.candleRequests?.current) {
+      if (
+        this.selectedCandleReader !== undefined &&
+        this.selectedCandleReader !== this.readerIdentity()
+      )
+        this.replay?.discardFocusClock?.();
+      return false;
+    }
     const scope = this.candleScope();
-    if (!this.candleRequests?.current || this.candleRequests.current === scope) return false;
+    if (this.candleRequests.current === scope) return false;
     this.selectCandleReader();
     // A pending history page shares the busy bit, but only a pending
     // main load needs to be reissued for the new selection.
@@ -4872,6 +4892,7 @@ export class ChartAnalysisPageComponent {
     // Even a switch back to the original reader must not revive an old
     // return point. The account list can change under the same reader.
     if (this.selectedCandleReader !== undefined && this.selectedCandleReader !== reader) {
+      this.replay?.discardFocusClock?.();
       this.candleAccessVersion++;
       // A → B → A without an accepted B page still holds A's original
       // bars. Their old grant cannot authorise recovery or export again.
@@ -8352,6 +8373,7 @@ export class ChartAnalysisPageComponent {
   // return point. Cancel the render as well as the reads: a late reply
   // could otherwise be recorded by a new Focus with the same script id.
   private retireLayoutWork(): void {
+    this.replay?.discardFocusClock?.();
     if (this.focusSession.active()) {
       this.session.discardFocus();
       this.split.discardFocus();
@@ -8403,6 +8425,7 @@ export class ChartAnalysisPageComponent {
     const modeId = this.activeMode()?.id ?? null;
     const tracker = this.syntheticTicks;
     const pair = this.synthetic();
+    const focusReader = this.readerIdentity();
     let restoreReplay = this.replay.holdForFocus();
     let restoreTicks = this.holdSyntheticTicks();
     this.focusResults = this.scriptRuns();
@@ -8488,7 +8511,10 @@ export class ChartAnalysisPageComponent {
           this.session.discardFocus();
           this.session.resumeHeld(point.symbol, resolution, [], null);
         }
-        if (foreign || !resumed) restoreReplay(replayAnchor);
+        if (foreign || !resumed) {
+          const keepClock = !resumed && !!focusReader && focusReader === this.readerIdentity();
+          restoreReplay(replayAnchor, keepClock);
+        }
         restoreTicks();
         const head = this.scriptRunLimit();
         // The list at Return decides membership. A held result is evidence

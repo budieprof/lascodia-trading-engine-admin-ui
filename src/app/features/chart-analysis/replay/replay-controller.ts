@@ -102,6 +102,21 @@ export interface PaperRow {
  */
 export class ReplayController {
   readonly active = signal(false);
+  // A refused Focus Return may wait through several failed or empty loads.
+  // Keep UTC times only. A new replay, layout or reader retires even a
+  // return point that has not yet been applied.
+  private focusEpoch = 0;
+  private readonly refusedClock = signal<{
+    opening: number | null;
+    clock: number;
+    tick: boolean;
+  } | null>(null);
+  readonly reloadClock = this.refusedClock.asReadonly();
+
+  discardFocusClock(): void {
+    this.focusEpoch++;
+    this.refusedClock.set(null);
+  }
   /** Whole bars shown (see {@link ReplayCursor}). */
   readonly index = signal(0);
   /** Intrabar bars of the next bar revealed; null: none. */
@@ -287,7 +302,10 @@ export class ReplayController {
       forming: tick === null && this.cursor().sub !== null,
       playing: this.isPlaying(),
       speed: tick ? tick.speed() : this.speed(),
-      clockMs: tick ? tickHead : isLive(cut) || !this.deps.bars().length ? null : cut.until,
+      clockMs: tick
+        ? tickHead
+        : (this.refusedClock()?.clock ??
+          (isLive(cut) || !this.deps.bars().length ? null : cut.until)),
       lastClosedMs: this.closedHead()?.time ?? null,
     });
   });
@@ -394,6 +412,7 @@ export class ReplayController {
 
   /** Start (or restart) replay with the bar at `index` (whole bars shown) at the head. */
   start(index: number, trade?: ReplayTradeSelection): void {
+    this.discardFocusClock();
     this.pause();
     if (this.tickMode()) {
       this.tick?.stop();
@@ -417,6 +436,7 @@ export class ReplayController {
   }
 
   exit(): void {
+    this.discardFocusClock();
     this.pause();
     this.tick?.stop();
     this.tickMode.set(false);
@@ -674,14 +694,17 @@ export class ReplayController {
   /** The other chart can have a different interval or more history to
    * the left. Hold the UTC opening and only the partial fold in view.
    * A replay started on the temporary chart brings its own anchor. */
-  holdForFocus(): (fallback: number | null) => void {
+  holdForFocus(): (fallback: number | null, refused?: boolean) => void {
     const { index, sub } = this.cursor();
     const closed = this.active() ? this.deps.bars()[index - 1] : null;
     const first = index === 0 ? this.deps.bars()[0] : null;
     const forming = closed && sub !== null ? this.deps.bars()[index] : null;
     const minutes = forming && this.lookup(forming.time);
     const ticks = this.tickMode() ? this.tick?.holdForFocus(!!first) : null;
-    return (fallback) => {
+    const epoch = this.focusEpoch;
+    const tick = this.tickHead();
+    const clock = tick ?? (closed ? this.cut().until : null);
+    return (fallback, refused = false) => {
       // Invalidate the other chart's minute reads even if replay has
       // since ended. Return never prefetches candles or restarts replay.
       this.pause();
@@ -690,6 +713,11 @@ export class ReplayController {
       this.loadingIntrabar.set(false);
       // A refusal discards the candles. It must also discard their recording.
       if (!this.active()) return;
+      if (refused) {
+        if (this.deps.readability && epoch === this.focusEpoch && clock !== null)
+          this.refusedClock.set({ opening: closed?.time ?? null, clock, tick: tick !== null });
+        return;
+      }
       if (first ? this.deps.bars()[0] !== first : !closed || this.closedHead() !== closed) return;
       if (ticks) {
         ticks();
@@ -703,6 +731,7 @@ export class ReplayController {
   }
 
   private resetSeries(anchorMs: number): void {
+    this.refusedClock.set(null);
     this.waitingForBarStep.set(false);
     this.tradeFocus.set(null);
     if (this.tickMode()) {

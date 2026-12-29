@@ -4853,6 +4853,214 @@ describe('C26 main candle selection', () => {
       },
     );
 
+    async function refusedClock(mode: 'first' | 'bar' | 'tick', change = 'symbol') {
+      const fixture = await inFirst('tick');
+      const { p, replay, original, switchAway, pending } = fixture;
+      const longer = [candle(at(8), 12), candle(at(9), 13), ...original];
+      if (mode !== 'first') {
+        p.session.acceptBars('EURUSD', '60', longer);
+        replay.start(2);
+        if (mode === 'tick') {
+          replay.setTickMode(true);
+          await replay.tick!.seek(head);
+        }
+      }
+      const before = replay.cut();
+      await switchAway(change);
+      p['revokeCandleAccess']();
+      const reads = fixture.history.mock.calls.length;
+      p.returnFromFocus();
+      expect(fixture.history).toHaveBeenCalledTimes(reads);
+      expect(replay.view()).toEqual([]);
+      expect(replay.tick!.tape).toBeNull();
+      expect(replay.headTick()).toBeNull();
+      const reload = async (rows: Bar[]) => {
+        const request = p.reload();
+        pending.at(-1)!.resolve({ bars: rows });
+        await request;
+      };
+      return { ...fixture, before, longer, reload };
+    }
+
+    function pineRequest(p: Page) {
+      const runOnChart = vi.fn<ChartScriptService['runOnChart']>(
+        () => new Subject<ChartScriptRun['result']>(),
+      );
+      Object.assign(p, {
+        ...realtimePageState(),
+        chartBasis: () => 'standard',
+        bars: p.session.bars,
+        replayClosedHead: p.replay.closedHead,
+        chartScripts: { runOnChart },
+        destroyRef: { destroyed: false, onDestroy: () => () => undefined },
+      });
+      const { engine } = attachScriptEngine(p);
+      engine.runScript(
+        {
+          key: 'editor:clock',
+          source: 'mine',
+          kind: 'indicator',
+          name: 'Test',
+          description: '',
+          pineSource: 'plot(close)',
+        },
+        {},
+      );
+      engine.disposeRuns();
+      return runOnChart;
+    }
+
+    it.each(['first', 'bar', 'tick'] as const)(
+      'keeps only the %s clock until fresh candles arrive',
+      async (mode) => {
+        const { replay } = await refusedClock(mode);
+        expect(replay.headBar()).toBeNull();
+        expect(replay.cut().until).toBe(Number.MIN_SAFE_INTEGER);
+        expect(replay.status()?.clockMs).toBe(mode === 'bar' ? at(10) : head);
+      },
+    );
+
+    it.each(['symbol', 'interval', 'failed load', 'empty load', 'future only'])(
+      'retains only the first tick clock after refusal and Reload (%s)',
+      async (stage) => {
+        const { p, replay, history, pending, reload, original, before } = await refusedClock(
+          'first',
+          stage === 'interval' ? 'interval' : 'symbol',
+        );
+        const reanchor = vi.spyOn(p.timeNav, 'reanchorReplay');
+        if (stage === 'failed load') {
+          const failed = p.reload();
+          pending.at(-1)!.reject({ status: 500 });
+          await failed;
+        }
+        if (stage === 'empty load') {
+          Object.assign(p, { catalogueRow: () => null, resolutionLabel: () => '1 hour' });
+          await reload([]);
+        }
+        await reload(stage === 'future only' ? [candle(at(12), 93)] : original);
+        expect.soft(reanchor).toHaveBeenCalledExactlyOnceWith(head, true);
+        expect.soft(replay.cut()).toEqual(before);
+        expect.soft(replay.status()?.clockMs).toBe(head);
+        expect.soft(replay.view()).toEqual([]);
+        expect.soft(replay.closedHead()).toBeNull();
+        expect(replay.headTick()).toBeNull();
+        expect(replay.tick!.tape).toBeNull();
+        expect(history).toHaveBeenCalledTimes(2);
+        expect(pineRequest(p)).not.toHaveBeenCalled();
+      },
+    );
+
+    describe.each(['bar', 'tick'] as const)('after a close in %s replay', (mode) => {
+      it.each(['same', 'more candles', 'only later candles', 'only earlier candles'])(
+        'resumes at the original time using only fresh closed candles (%s)',
+        async (range) => {
+          const { p, replay, reload, before } = await refusedClock(mode);
+          const times =
+            range === 'same'
+              ? [8, 9, 10, 11]
+              : range === 'more candles'
+                ? [6, 7, 8, 9, 10, 11]
+                : range === 'only earlier candles'
+                  ? [6, 7]
+                  : [11, 12];
+          const rows = times.map((h) => candle(at(h), 40 + h));
+          const closed = rows.filter((row) => row.time + 3600000 <= at(10));
+          vi.spyOn(p.session, 'loadOlder').mockResolvedValue(undefined);
+          await reload(rows);
+          expect.soft(replay.view()).toEqual(closed);
+          expect.soft(replay.closedHead()).toEqual(closed.at(-1) ?? null);
+          expect(replay.headTick()).toBeNull();
+          expect(replay.tick!.tape).toBeNull();
+          if (range === 'same' || range === 'more candles') {
+            expect.soft(replay.cut()).toEqual(before);
+            expect.soft(replay.status()?.clockMs).toBe(mode === 'bar' ? at(10) : head);
+          }
+          const run = pineRequest(p);
+          if (!closed.length) expect(run).not.toHaveBeenCalled();
+          else {
+            expect(run).toHaveBeenCalledOnce();
+            expect(run.mock.calls[0][5]).toMatchObject({
+              liveBar: null,
+              toMs: closed.at(-1)!.time + 3600000,
+            });
+          }
+        },
+      );
+    });
+
+    it.each(['restart', 'reader change', 'reader round trip', 'live'])(
+      'cannot bring the original clock across %s in Focus',
+      async (stage) => {
+        const { p, identity, switchAway, replay, pending, original } = await inFirst('tick');
+        if (stage === 'live') replay.exit();
+        await switchAway('symbol');
+        if (stage === 'restart') replay.start(1);
+        if (stage.startsWith('reader')) {
+          identity.set('org2');
+          if (stage === 'reader round trip') {
+            p['selectCandleReader']();
+            identity.set('org1');
+          }
+        }
+        p['revokeCandleAccess']();
+        p.returnFromFocus();
+        const request = p.reload();
+        pending.at(-1)!.resolve({ bars: original });
+        await request;
+        expect(replay.tickHead()).toBeNull();
+        expect(replay.view()).toEqual(stage === 'live' ? original : original.slice(0, 1));
+      },
+    );
+
+    it.each(['in Focus', 'after Return'])(
+      'drops the clock when the reader changes without a current candle request (%s)',
+      async (stage) => {
+        const { p, identity, switchAway, replay, pending, original } = await inFirst('tick');
+        await switchAway('symbol');
+        // Distinguish the temporary chart's own time from the original clock.
+        await replay.tick!.seek(at(10, 50));
+        p['revokeCandleAccess']();
+        if (stage === 'after Return') {
+          p.returnFromFocus();
+          p['revokeCandleAccess']();
+        }
+        expect(p['candleRequests']?.current).toBeNull();
+        identity.set('org2');
+        p['followCandleScope']();
+        expect.soft(replay.status()?.clockMs).not.toBe(head);
+        identity.set('org1');
+        p['followCandleScope']();
+        if (stage === 'in Focus') p.returnFromFocus();
+        expect.soft(replay.status()?.clockMs).toBeNull();
+        const request = p.reload();
+        pending.at(-1)!.resolve({ bars: original });
+        await request;
+        expect(replay.tickHead()).toBeNull();
+        expect(replay.view()).toEqual(original.slice(0, 1));
+      },
+    );
+
+    it.each(['exit', 'restart', 'new layout', 'new reader', 'reader round trip'])(
+      'retires the refused first tick before Reload on %s',
+      async (change) => {
+        const { p, identity, reload, original, replay } = await refusedClock('first');
+        const reanchor = vi.spyOn(p.timeNav, 'reanchorReplay');
+        if (change === 'exit') replay.exit();
+        if (change === 'restart') replay.start(1);
+        if (change === 'new layout') p['retireLayoutWork']();
+        if (change === 'new reader') identity.set('org2');
+        if (change === 'reader round trip') {
+          identity.set('org2');
+          p['selectCandleReader']();
+          identity.set('org1');
+        }
+        await reload(original);
+        expect(reanchor).not.toHaveBeenCalled();
+        expect(replay.tickHead()).toBeNull();
+        expect(replay.view()).toEqual(change === 'exit' ? original : original.slice(0, 1));
+      },
+    );
+
     describe.each(['symbol', 'interval'])('Focus %s switch', (change) => {
       it.each(['pending', 'failed', 'empty', 'future', 'tick'])(
         'restores the first tick clock without revealing the full bar or rereading history (%s)',
