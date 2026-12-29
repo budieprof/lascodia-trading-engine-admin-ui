@@ -1654,7 +1654,7 @@ Release, push to main and live requests stay forbidden as before.
 
 When 57 is committed, or nothing is left that you can do without an answer, stop
 the driver, so that no empty turns run:
-`touch "/Users/olabodeolaleye/Developments/Software Projects/personal/Lascodia Trading Engine/.chart-driver/STOP"`
+`touch ".chart-driver/STOP"`
 
 ## Review of 54 to 57 and 59, and the next items (29 December 2026)
 
@@ -1755,4 +1755,32 @@ stop the driver with the STOP file: there is no further chart work until a new
 note is written here.
 
 This replaces "Working alone until Tuesday 29 December 2026". The STOP file is:
-`/Users/olabodeolaleye/Developments/Software Projects/personal/Lascodia Trading Engine/.chart-driver/STOP`
+`.chart-driver/STOP`
+
+## Review of 60 to 63 · 29 December 2026
+
+Accepted: 60 (06816476), 61 (82124b84), 62 (6f82f3f4), 63 (5ad3d187).
+Items 54 to 57 are no longer held for 60 and 61.
+
+64. Two small follow-ups, separate commits. Paths are under
+src/app/features/chart-analysis/.
+
+a) Focus entered again while the chart waits for Reload loses the kept replay
+time. holdForFocus in replay/replay-controller.ts records no time from an
+empty chart, and the load in Focus uses up the kept one. After Return and
+Reload the first candle shows in full.
+Required: a kept time survives a second Focus, with and without a change of
+symbol or interval, whether that Return is accepted or refused. Leaving or
+restarting replay, another layout or another reader still drops it.
+Tests, red first: first tick, refusal, Focus again, other symbol, Return,
+Reload: nothing after the original time. The same after at least one close.
+Controls: all cases of 63.
+
+b) The disabled Remove button on a locked row says why: "Unlock this drawing
+to remove it", also for screen readers. Leave Remove in the drawing toolbar
+and the right-click menu as it is.
+
+58 still waits for console-9. Rules as for 60 to 63. After 64, write the READY
+note and stop the driver with the .chart-driver/STOP file in the folder above
+this worktree. This repository is public: write no home folder path, account
+number, host or e-mail into any file.
