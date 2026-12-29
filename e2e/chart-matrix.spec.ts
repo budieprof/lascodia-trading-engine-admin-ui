@@ -129,8 +129,8 @@ test('readability the price label recorder forgets a wiped label and reports two
   expect.soft(twice.labels, 'the crosshair label once').toEqual(['1.14680']);
   expect.soft(twice.overlaps, 'one label painted twice').toEqual([]);
 
-  // Two different prices over each other in one paint.
-  await probe.evaluate((_, canvas) => {
+  // Two different prices over each other in one paint. This record too is read right there.
+  const collided = await probe.evaluate(({ axis, overlaps }, canvas) => {
     const ctx = canvas.getContext('2d')!;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -138,8 +138,9 @@ test('readability the price label recorder forgets a wiped label and reports two
     ctx.fillText('1.14680', 4, 200);
     ctx.fillText('1.14845', 4, 203);
     ctx.restore();
+    return overlaps(axis.get(canvas)?.rows ?? [], canvas.height);
   }, upper);
-  expect((await snapshot(probe)).errors, 'two labels in one place').toEqual(['axis collision 1.14680 1.14845 at 200/203']);
+  expect(collided, 'two labels in one place').toEqual(['axis collision 1.14680 1.14845 at 200/203']);
   expect(errors).toEqual([]);
 });
 
