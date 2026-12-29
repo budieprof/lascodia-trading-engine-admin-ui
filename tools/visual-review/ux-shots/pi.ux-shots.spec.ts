@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { type Page, expect, test } from '@playwright/test';
 
 import { signIn } from '../../../e2e/support/console-session';
-import { mockEngine } from '../../../e2e/support/pi-engine';
+import { type Engine, mockEngine } from '../../../e2e/support/pi-engine';
 import { mockAuthorEngine } from '../../../e2e/support/pi-author-engine';
 import { mockInvestigateEngine } from '../../../e2e/support/pi-investigate-engine';
 import { observeAnswer } from '../../../e2e/support/pi-observe-engine';
@@ -30,7 +30,7 @@ mkdirSync(SHOTS, { recursive: true });
 mkdirSync(METRICS, { recursive: true });
 
 type Mock = 'base' | 'full' | 'inv';
-type Extra = (c: { method: string; path: string; query: URLSearchParams }) => unknown;
+type Extra = NonNullable<Engine['extra']>;
 interface Shot {
   name: string;
   path: string;
@@ -270,12 +270,12 @@ for (const mode of MODES) {
         if (s.mock === 'full')
           await mockAuthorEngine(page, {
             ...s.init,
-            extra: (c: Parameters<Extra>[0]) => (userExtra?.(c) as never) ?? observeAnswer(c),
+            extra: (c) => userExtra?.(c) ?? observeAnswer(c),
           });
         if (s.mock === 'inv')
           await mockInvestigateEngine(page, {
             ...s.init,
-            extra: (c: Parameters<Extra>[0]) => (userExtra?.(c) as never) ?? observeAnswer(c),
+            extra: (c) => userExtra?.(c) ?? observeAnswer(c),
           });
 
         // Registered LAST = consulted FIRST. Nothing non-GET ever reaches a network:
