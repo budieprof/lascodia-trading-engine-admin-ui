@@ -484,9 +484,9 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
       if (!publish) throw new Error('The local feed has not connected');
       publish(JSON.stringify({ type: 1, target, arguments: [payload] }) + '\x1e');
     },
-    pushQuote: (bid: number) => {
+    pushQuote: (bid: number, age = 0) => {
       if (!publish) return false;
-      const timeUtc = epoch + Date.now() - started;
+      const serverUtc = epoch + Date.now() - started;
       publish(
         JSON.stringify({
           type: 1,
@@ -496,8 +496,8 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
               symbol: DENSE_SYMBOL,
               bid,
               ask: bid + 0.00012,
-              timeUtc,
-              serverUtc: timeUtc,
+              timeUtc: serverUtc - age,
+              serverUtc,
             },
           ],
         }) + '\x1e',

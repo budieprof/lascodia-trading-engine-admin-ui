@@ -1041,7 +1041,8 @@ for (const enabled of [true, false]) {
     await expect.poll(() => probe.evaluate(({ chartPage }) =>
       (chartPage as unknown as ChartAnalysisPageComponent).bars().length,
     )).toBe(400);
-    await expect.poll(() => mock.pushQuote(1.14858)).toBe(true);
+    // A minute old: a quote older than the last one is ignored, and the next one is 16.5 s old.
+    await expect.poll(() => mock.pushQuote(1.14858, 60_000)).toBe(true);
     const guard = await watchDisplayRequests(page);
     const chip = page.getByTestId('data-quality-chip');
     const details = page.getByTestId('data-quality-details');
@@ -2026,10 +2027,13 @@ for (const enabled of [true, false]) {
       const bounds = document.querySelector('app-chart-host .chart-host')!.getBoundingClientRect();
       const scale = host.chart.timeScale();
       const bars = host.scriptResults()[0].result.run!.bars;
+      const marks = (host as unknown as { readable(): { hit(x: number, y: number): unknown } | null }).readable();
       for (const b of bars) {
         const x = scale.timeToCoordinate(b.t / 1000 as UTCTimestamp);
         const y = host.price.priceToCoordinate(b.h);
-        if (x != null && y != null && x > scale.width() * 0.45 && x < scale.width() * 0.65 && y > 125 && y < bounds.height - 80)
+        if (x != null && y != null && x > scale.width() * 0.45 && x < scale.width() * 0.65 && y > 125 && y < bounds.height - 80 &&
+            // Not under a trade label: a click there opens the label's details.
+            !marks?.hit(bounds.x + host.chart.priceScale('left').width() + x, bounds.y + y))
           return {x: bounds.x + host.chart.priceScale('left').width() + x, y: bounds.y + y};
       }
       return null;
