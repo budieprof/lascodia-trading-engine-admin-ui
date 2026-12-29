@@ -702,6 +702,9 @@ export class ReplayController {
     const minutes = forming && this.lookup(forming.time);
     const ticks = this.tickMode() ? this.tick?.holdForFocus(!!first) : null;
     const epoch = this.focusEpoch;
+    // A second Focus can start on the empty chart left by a refusal.
+    // Loading the temporary series consumes this time in resetSeries.
+    const pending = this.refusedClock();
     const tick = this.tickHead();
     const clock = tick ?? (closed ? this.cut().until : null);
     return (fallback, refused = false) => {
@@ -713,6 +716,11 @@ export class ReplayController {
       this.loadingIntrabar.set(false);
       // A refusal discards the candles. It must also discard their recording.
       if (!this.active()) return;
+      if (pending) {
+        // Either an accepted empty snapshot or a refusal still needs Reload.
+        if (epoch === this.focusEpoch && !this.deps.bars().length) this.refusedClock.set(pending);
+        return;
+      }
       if (refused) {
         if (this.deps.readability && epoch === this.focusEpoch && clock !== null)
           this.refusedClock.set({ opening: closed?.time ?? null, clock, tick: tick !== null });

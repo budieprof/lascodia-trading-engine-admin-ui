@@ -4910,6 +4910,124 @@ describe('C26 main candle selection', () => {
       return runOnChart;
     }
 
+    async function focusAgain(mode: 'first' | 'bar' | 'tick', change: string, accepted: boolean) {
+      const fixture = await refusedClock(mode);
+      const { p, replay, reload } = fixture;
+      Object.assign(p.engine, { restoreSeries: vi.fn() });
+      TestBed.tick();
+      // An accepted empty retry restores access but still has no candle to anchor.
+      if (accepted) {
+        Object.assign(p, { catalogueRow: () => null, resolutionLabel: () => '1 hour' });
+        await reload([]);
+      }
+      expect(replay.status()?.clockMs).toBe(mode === 'bar' ? at(10) : head);
+      p.enterFocus();
+      expect(p.focusSession.active()).toBe(true);
+      if (change !== 'same') {
+        if (change === 'symbol') p.symbol.set('USDJPY');
+        else p.resolution.set('15');
+        const times =
+          change === 'symbol' ? [at(9), at(10), at(11)] : [at(10), at(10, 15), at(10, 30)];
+        const rows = times.map((time) => candle(time, 70));
+        await reload(rows);
+        expect(p.session.bars()).toBe(rows);
+      }
+      if (!accepted) p['revokeCandleAccess']();
+      return fixture;
+    }
+
+    describe.each(['first', 'bar', 'tick'] as const)(
+      'second Focus with a pending %s clock',
+      (mode) => {
+        it.each([
+          ['symbol', 'refused'],
+          ['symbol', 'accepted'],
+          ['interval', 'refused'],
+          ['interval', 'accepted'],
+          ['same', 'refused'],
+          ['same', 'accepted'],
+        ])('keeps the original time across %s with Return %s', async (change, result) => {
+          const accepted = result === 'accepted';
+          const { p, replay, identity, history, reload, before, original, longer } =
+            await focusAgain(mode, change, accepted);
+          const reads = history.mock.calls.length;
+          p.returnFromFocus();
+          expect(p['exportReader']()).toBe(accepted ? identity() : '');
+          expect(p.session.bars()).toEqual([]);
+          expect(replay.cut().until).toBe(Number.MIN_SAFE_INTEGER);
+          expect.soft(replay.status()?.clockMs).toBe(mode === 'bar' ? at(10) : head);
+          await reload(mode === 'first' ? original : longer);
+          expect.soft(replay.cut()).toEqual(before);
+          expect.soft(replay.view()).toEqual(mode === 'first' ? [] : longer.slice(0, 2));
+          expect(replay.headTick()).toBeNull();
+          expect(replay.tick!.tape).toBeNull();
+          expect(history).toHaveBeenCalledTimes(reads);
+          const run = pineRequest(p);
+          if (mode === 'first') expect(run).not.toHaveBeenCalled();
+          else {
+            expect(run).toHaveBeenCalledOnce();
+            expect(run.mock.calls[0][5]).toMatchObject({ liveBar: null, toMs: at(10) });
+          }
+        });
+      },
+    );
+
+    it.each([
+      'exit',
+      'restart',
+      'new layout',
+      'empty layout',
+      'new reader',
+      'reader round trip',
+      'reader on same chart',
+    ])('cannot revive a pending clock on %s during the second Focus', async (change) => {
+      const same = change === 'empty layout' || change === 'reader on same chart';
+      const { p, identity, replay, reload, original } = await focusAgain(
+        'first',
+        same ? 'same' : 'symbol',
+        false,
+      );
+      // Give the new layout a closed candle. With only later candles the
+      // navigator has to pause on a tick even for an ordinary series change.
+      const rows = change === 'new layout' ? [candle(at(9), 16), ...original] : original;
+      if (change === 'exit') replay.exit();
+      if (change === 'restart') replay.start(1);
+      if (change.endsWith('layout')) {
+        Object.assign(p.split, { discardFocus: vi.fn() });
+        Object.assign(p['compareState'], { discardFocus: vi.fn() });
+        p['retireLayoutWork']();
+        p.symbol.set('EURUSD');
+      }
+      if (change === 'new reader' || change === 'reader on same chart') identity.set('org2');
+      if (change === 'reader round trip') {
+        identity.set('org2');
+        p['followCandleScope']();
+        identity.set('org1');
+      }
+      p.returnFromFocus();
+      expect(replay.reloadClock()).toBeNull();
+      await reload(rows);
+      expect(replay.tickHead()).toBeNull();
+      expect(replay.view()).toEqual(change === 'exit' ? rows : rows.slice(0, 1));
+      expect(replay.status()?.clockMs).not.toBe(head);
+    });
+
+    it('keeps the active cutoff when the replacement layout has no eligible close', async () => {
+      const { p, replay, reload, original, before } = await focusAgain('first', 'symbol', false);
+      Object.assign(p.split, { discardFocus: vi.fn() });
+      Object.assign(p['compareState'], { discardFocus: vi.fn() });
+      p['retireLayoutWork']();
+      p.symbol.set('EURUSD');
+      p.returnFromFocus();
+      expect(replay.reloadClock()).toBeNull();
+      const anchor = vi.spyOn(p.timeNav, 'reanchorReplay');
+      await reload(original);
+      expect(anchor).toHaveBeenCalledExactlyOnceWith(at(9), false, head);
+      expect(replay.cut()).toEqual(before);
+      expect(replay.view()).toEqual([]);
+      expect(pineRequest(p)).not.toHaveBeenCalled();
+    });
+
     it.each(['first', 'bar', 'tick'] as const)(
       'keeps only the %s clock until fresh candles arrive',
       async (mode) => {

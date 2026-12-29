@@ -8496,6 +8496,8 @@ export class ChartAnalysisPageComponent {
       const foreign = !sameSeries(this.barsFor(), series);
       const runs = this.focusResults ?? [];
       this.focusResults = undefined;
+      // Return can beat the reader-change effect, even on the same empty chart.
+      if (!focusReader || focusReader !== this.readerIdentity()) this.replay?.discardFocusClock?.();
       if (switched || foreign) {
         if (switched) {
           this.candleAbort?.abort();
@@ -8511,10 +8513,7 @@ export class ChartAnalysisPageComponent {
           this.session.discardFocus();
           this.session.resumeHeld(point.symbol, resolution, [], null);
         }
-        if (foreign || !resumed) {
-          const keepClock = !resumed && !!focusReader && focusReader === this.readerIdentity();
-          restoreReplay(replayAnchor, keepClock);
-        }
+        if (foreign || !resumed) restoreReplay(replayAnchor, !resumed);
         restoreTicks();
         const head = this.scriptRunLimit();
         // The list at Return decides membership. A held result is evidence
