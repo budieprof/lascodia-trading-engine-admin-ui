@@ -1779,6 +1779,8 @@ describe('LadderPanelComponent moves and cancels', () => {
         await t.confirm();
         const [w] = ocoPosts();
         await t.advance(21);
+        // The dialog gave up waiting and closed while the request is still open.
+        expect(t.byId('ladder-dialog')).toBeNull();
         w.flush(ok({ message: 'OCO 12 created' }));
         await t.settle();
         expect(t.records()).toContain('answered late');
