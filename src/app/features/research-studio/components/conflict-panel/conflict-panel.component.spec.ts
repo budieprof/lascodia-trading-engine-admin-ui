@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { describe, expect, it } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 
@@ -55,6 +56,18 @@ describe('ConflictPanelComponent (every choice is confirmed first)', () => {
       expect(el.querySelector('[role="dialog"]')).toBeNull();
     });
   }
+
+  it('lets the keyboard reach the changed settings', async () => {
+    await setup();
+    expectTableFocus(el.querySelector('table.tbl'), 'Settings that differ');
+  });
+
+  it('lets the keyboard reach each source comparison by name', async () => {
+    await setup();
+    const diffs = el.querySelectorAll('app-rs-diff-view table');
+    expectTableFocus(diffs[0], 'Document differences');
+    expectTableFocus(diffs[1], 'Feature program differences');
+  });
 
   it('Cancel chooses nothing', async () => {
     await setup();

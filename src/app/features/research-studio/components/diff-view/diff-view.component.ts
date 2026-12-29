@@ -23,7 +23,7 @@ import { type DiffLine, summarize, toHunks } from '../../model/text-diff';
       }
     </p>
     @if (!s.identical) {
-      <div class="scroll" tabindex="0" [attr.aria-label]="label() + ' differences'">
+      <div class="scroll" tabindex="0" role="region" [attr.aria-label]="label() + ' differences'">
         <table class="diff">
           <caption class="sr-only">
             {{ label() }}:

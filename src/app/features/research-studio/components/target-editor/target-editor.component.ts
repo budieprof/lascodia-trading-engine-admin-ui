@@ -321,45 +321,56 @@ import type {
           <details>
             <summary>Expression vocabulary (from the engine's catalogue)</summary>
             <div class="grid2">
-              <table class="tbl">
-                <caption> Identifiers </caption>
-                <tbody>
-                  @for (x of c.expressionIdentifiers | keyvalue; track x.key) {
-                    <tr>
-                      <th scope="row">
-                        <code>{{ x.key }}</code>
-                      </th>
-                      <td>{{ x.value }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-              <table class="tbl">
-                <caption> Future operators </caption>
-                <tbody>
-                  @for (x of c.expressionFutureOperators | keyvalue; track x.key) {
-                    <tr>
-                      <th scope="row">
-                        <code>{{ x.key }}</code>
-                      </th>
-                      <td>{{ x.value }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-              <table class="tbl">
-                <caption> Functions (arity) </caption>
-                <tbody>
-                  @for (x of c.expressionFunctions | keyvalue; track x.key) {
-                    <tr>
-                      <th scope="row">
-                        <code>{{ x.key }}</code>
-                      </th>
-                      <td>{{ x.value }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Expression identifiers"
+              >
+                <table class="tbl">
+                  <caption> Identifiers </caption>
+                  <tbody>
+                    @for (x of c.expressionIdentifiers | keyvalue; track x.key) {
+                      <tr>
+                        <th scope="row">
+                          <code>{{ x.key }}</code>
+                        </th>
+                        <td>{{ x.value }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Future operators">
+                <table class="tbl">
+                  <caption> Future operators </caption>
+                  <tbody>
+                    @for (x of c.expressionFutureOperators | keyvalue; track x.key) {
+                      <tr>
+                        <th scope="row">
+                          <code>{{ x.key }}</code>
+                        </th>
+                        <td>{{ x.value }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Function arity">
+                <table class="tbl">
+                  <caption> Functions (arity) </caption>
+                  <tbody>
+                    @for (x of c.expressionFunctions | keyvalue; track x.key) {
+                      <tr>
+                        <th scope="row">
+                          <code>{{ x.key }}</code>
+                        </th>
+                        <td>{{ x.value }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
             </div>
           </details>
         }

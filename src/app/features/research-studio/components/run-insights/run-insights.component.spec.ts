@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -198,6 +199,44 @@ describe('RunInsightsComponent (W5 run insights)', () => {
   }
 
   afterEach(() => http.verify());
+
+  it('lets the keyboard reach run attempts', () => {
+    setup({ run: { ...RUN, attempts: [{ attempt: 1, claimedAtUtc: RUN.queuedAtUtc }] } });
+    expectTableFocus(testId('rs-run-attempts', open('resources')), 'Run attempts');
+  });
+
+  it('lets the keyboard reach the trial metrics and ranking', () => {
+    setup();
+    fixture.componentRef.setInput('trial', {
+      ...TRIAL,
+      metrics: {
+        task: { taskType: 'Regression', n: 10, ranking: { crossSections: 2 }, folds: [] },
+      },
+    });
+    fixture.detectChanges();
+    const tables = open('report').querySelectorAll('table');
+    expectTableFocus(tables[0], 'Value task metrics');
+    expectTableFocus(tables[1], 'Value task ranking');
+  });
+
+  it('lets the keyboard reach the matched champion comparison', () => {
+    TestBed.overrideComponent(ChartCardStubComponent, { add: { inputs: ['flush'] } });
+    setup();
+    const panel = open('champion');
+    http.expectOne(`${BASE}/trials/${TRIAL.id}/champion`).flush(
+      ok({
+        available: true,
+        matchedDecisions: 5,
+        studioBrier: 0.1,
+        championBrier: 0.2,
+        brierDelta: -0.1,
+        ciLow: -0.2,
+        ciHigh: 0,
+      }),
+    );
+    fixture.detectChanges();
+    expectTableFocus(panel.querySelector('table'), 'Brier scores on matched decisions');
+  });
 
   it('renders a closed disclosure per section and reads nothing until one opens', () => {
     setup();

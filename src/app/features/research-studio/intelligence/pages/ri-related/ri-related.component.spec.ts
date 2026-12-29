@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../../testing/table-focus';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 
@@ -20,6 +21,37 @@ describe('RiRelatedPageComponent (GET related)', () => {
   async function open(url = '/ri/related', perms = ['intel.read']): Promise<void> {
     p = await routedPage(RiRelatedPageComponent, 'related', url, perms);
   }
+
+  it('gives the recorded figures their own keyboard stop for each result', async () => {
+    await open();
+    typeInto(p.q('ri-related-q'), 'Earlier trials');
+    await p.render();
+    p.q('ri-related-submit')!.click();
+    await p.render();
+    const results = [
+      { variant: null, population: 'Validation', metric: 'brierSkill', value: 0.03, count: 12 },
+    ];
+    p.http.expectOne(`${RI_URL}/related?q=Earlier%20trials&take=10`).flush(
+      ok(
+        riRelated({
+          results: [
+            riRelatedItem({ results }),
+            riRelatedItem({ key: 'question:44', rank: 2, results }),
+          ],
+        }),
+      ),
+    );
+    await p.render();
+    const row = p.q('ri-related-item-ledger:TRIALS.md#T33')!;
+    expectTableFocus(
+      row.querySelector('details table'),
+      'Recorded figures of ledger:TRIALS.md#T33',
+    );
+    expectTableFocus(
+      p.q('ri-related-item-question:44')!.querySelector('details table'),
+      'Recorded figures of question:44',
+    );
+  });
 
   it('nothing is asked until there is a question or a record', async () => {
     await open();

@@ -116,7 +116,12 @@ import { StudioUtcPipe } from '../studio-pipes';
             data-testid="rs-manifest-pkg-search"
           />
         </label>
-        <div class="tbl-wrap">
+        <div
+          class="tbl-wrap rk-table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Notebook packages"
+        >
           <table class="tbl">
             <caption class="sr-only"> Packages </caption>
             <thead>
@@ -143,7 +148,12 @@ import { StudioUtcPipe } from '../studio-pipes';
 
       <details>
         <summary>Executed cells, in execution order ({{ cells().total }})</summary>
-        <div class="tbl-wrap">
+        <div
+          class="tbl-wrap rk-table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Executed notebook cells"
+        >
           <table class="tbl">
             <caption class="sr-only"> Executed cells </caption>
             <thead>
@@ -186,7 +196,12 @@ import { StudioUtcPipe } from '../studio-pipes';
 
       <details>
         <summary>Engine reads ({{ m.inputs.length }})</summary>
-        <div class="tbl-wrap">
+        <div
+          class="tbl-wrap rk-table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Notebook engine reads"
+        >
           <table class="tbl">
             <caption class="sr-only"> Engine reads </caption>
             <thead>

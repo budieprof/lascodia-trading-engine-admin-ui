@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -110,6 +111,11 @@ describe('PreflightPanelComponent — W10 retryable admission', () => {
     http?.verify();
     fixture.destroy();
     vi.useRealTimers();
+  });
+
+  it('lets the keyboard reach data per symbol before submission', async () => {
+    await setup();
+    expectTableFocus(el.querySelector('[aria-labelledby="rs-pf-data"] table'), 'Data per symbol');
   });
 
   it('a -429 is DEFERRED: request id and countdown, retry only after Retry-After, with the SAME idempotency key', async () => {

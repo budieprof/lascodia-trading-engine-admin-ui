@@ -17,7 +17,12 @@ import { StudioUtcPipe } from '../studio-pipes';
   template: `
     @let c = coverage();
     @let r = read();
-    <div class="tbl-wrap">
+    <div
+      class="tbl-wrap rk-table-wrap"
+      tabindex="0"
+      role="region"
+      [attr.aria-label]="'Feed coverage for ' + c.feed + ' ' + c.symbol + ' ' + c.timeframe"
+    >
       <table class="tbl" data-testid="rs-feed-coverage">
         <caption>
           {{ c.feed }}
@@ -65,7 +70,12 @@ import { StudioUtcPipe } from '../studio-pipes';
       <p class="note">Publication: {{ c.publication }}</p>
     }
     @if (c.sessions.length) {
-      <div class="tbl-wrap">
+      <div
+        class="tbl-wrap rk-table-wrap"
+        tabindex="0"
+        role="region"
+        [attr.aria-label]="'Sessions for ' + c.feed + ' ' + c.symbol + ' ' + c.timeframe"
+      >
         <table class="tbl">
           <caption> By session </caption>
           <thead>
@@ -96,24 +106,31 @@ import { StudioUtcPipe } from '../studio-pipes';
     @if (c.longestMissing.length) {
       <details>
         <summary>Longest missing intervals ({{ c.longestMissing.length }})</summary>
-        <table class="tbl">
-          <thead>
-            <tr>
-              <th scope="col">From (UTC)</th>
-              <th scope="col">To, exclusive (UTC)</th>
-              <th scope="col">Slots</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (m of c.longestMissing; track m.fromUtc) {
+        <div
+          class="rk-table-wrap"
+          tabindex="0"
+          role="region"
+          [attr.aria-label]="'Missing intervals for ' + c.feed + ' ' + c.symbol + ' ' + c.timeframe"
+        >
+          <table class="tbl">
+            <thead>
               <tr>
-                <td>{{ m.fromUtc | rsUtc: 'd MMM y HH:mm' }}</td>
-                <td>{{ m.toExclusiveUtc | rsUtc: 'd MMM y HH:mm' }}</td>
-                <td>{{ m.slots }}</td>
+                <th scope="col">From (UTC)</th>
+                <th scope="col">To, exclusive (UTC)</th>
+                <th scope="col">Slots</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (m of c.longestMissing; track m.fromUtc) {
+                <tr>
+                  <td>{{ m.fromUtc | rsUtc: 'd MMM y HH:mm' }}</td>
+                  <td>{{ m.toExclusiveUtc | rsUtc: 'd MMM y HH:mm' }}</td>
+                  <td>{{ m.slots }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       </details>
     }
   `,

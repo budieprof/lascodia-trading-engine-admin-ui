@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ɵresolveComponentResources as resolveComponentResources } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
@@ -171,6 +172,24 @@ describe('TargetEditorComponent (W4 targets)', () => {
   beforeEach(() => resolveComponentResources(() => Promise.resolve('')));
 
   afterEach(() => http.verify());
+
+  it('lets the keyboard reach each expression vocabulary table', async () => {
+    setup({ json: STUDY_JSON.replace('longBarrierFirst', 'customExpression') });
+    const family = {
+      type: 'customExpression',
+      family: 'expression',
+      description: 'Expression',
+      taskTypes: ['binary'],
+      parameters: ['expression'],
+      defaultClassMap: null,
+    };
+    req('/target-catalog').flush(ok({ ...CATALOG, families: [...CATALOG.families, family] }));
+    await render();
+    const tables = el.querySelectorAll('details .grid2 table');
+    expectTableFocus(tables[0], 'Expression identifiers');
+    expectTableFocus(tables[1], 'Future operators');
+    expectTableFocus(tables[2], 'Function arity');
+  });
 
   it('renders the catalogue-driven editor with the document’s target', async () => {
     setup();

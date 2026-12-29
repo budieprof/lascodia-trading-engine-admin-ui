@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -48,6 +49,26 @@ describe('NotebooksCardComponent — starting a session asks first (review 2026-
   }
 
   afterEach(() => http.verify());
+
+  it('lets the keyboard reach the notebook sessions table', async () => {
+    TestBed.configureTestingModule({
+      imports: [NotebooksCardComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideAuthWithPermissions('studio.read', 'studio.notebook'),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: new URL(BASE).origin } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(NotebooksCardComponent);
+    fixture.detectChanges();
+    http.expectOne(`${BASE}/notebooks`).flush(ok(QUOTA.sessions));
+    http.expectOne(`${BASE}/notebooks/quota`).flush(ok(QUOTA));
+    await render();
+    expectTableFocus(fixture.nativeElement.querySelector('table'), 'Notebook sessions');
+  });
 
   it('sends nothing on the first click; the confirmation names the quota, then starts', async () => {
     TestBed.configureTestingModule({

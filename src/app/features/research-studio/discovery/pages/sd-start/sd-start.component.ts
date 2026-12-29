@@ -484,38 +484,40 @@ function spaceSkeleton(sp: CommissionableStartingPoint): string {
         >
           @if (allowance().data; as a) {
             @let v = view(a);
-            <table class="rk-table">
-              <caption class="sr-only"> Compute allowance </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Window</th>
-                  <th scope="col" class="num">Used</th>
-                  <th scope="col" class="num">Limit</th>
-                  <th scope="col" class="num">Left</th>
-                  <th scope="col" class="num">Used (%)</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr data-testid="sd-allowance-today">
-                  <th scope="row">Today (UTC)</th>
-                  <td class="num">{{ dur(a.usedTodaySeconds) }}</td>
-                  <td class="num">{{ dur(a.dailyLimitSeconds) }}</td>
-                  <td class="num">{{ dur(v.todayLeftSeconds) }}</td>
-                  <td class="num">
-                    {{ v.todayUsedPct === null ? '—' : n(v.todayUsedPct, 0) + ' %' }}
-                  </td>
-                </tr>
-                <tr data-testid="sd-allowance-month">
-                  <th scope="row">This month (UTC)</th>
-                  <td class="num">{{ dur(a.usedMonthSeconds) }}</td>
-                  <td class="num">{{ dur(a.monthlyLimitSeconds) }}</td>
-                  <td class="num">{{ dur(v.monthLeftSeconds) }}</td>
-                  <td class="num">
-                    {{ v.monthUsedPct === null ? '—' : n(v.monthUsedPct, 0) + ' %' }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Compute allowance">
+              <table class="rk-table">
+                <caption class="sr-only"> Compute allowance </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Window</th>
+                    <th scope="col" class="num">Used</th>
+                    <th scope="col" class="num">Limit</th>
+                    <th scope="col" class="num">Left</th>
+                    <th scope="col" class="num">Used (%)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr data-testid="sd-allowance-today">
+                    <th scope="row">Today (UTC)</th>
+                    <td class="num">{{ dur(a.usedTodaySeconds) }}</td>
+                    <td class="num">{{ dur(a.dailyLimitSeconds) }}</td>
+                    <td class="num">{{ dur(v.todayLeftSeconds) }}</td>
+                    <td class="num">
+                      {{ v.todayUsedPct === null ? '—' : n(v.todayUsedPct, 0) + ' %' }}
+                    </td>
+                  </tr>
+                  <tr data-testid="sd-allowance-month">
+                    <th scope="row">This month (UTC)</th>
+                    <td class="num">{{ dur(a.usedMonthSeconds) }}</td>
+                    <td class="num">{{ dur(a.monthlyLimitSeconds) }}</td>
+                    <td class="num">{{ dur(v.monthLeftSeconds) }}</td>
+                    <td class="num">
+                      {{ v.monthUsedPct === null ? '—' : n(v.monthUsedPct, 0) + ' %' }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
             <p class="side">
               Active campaigns {{ a.activeCampaigns }} of {{ a.maxActiveCampaigns }} allowed ·
               {{ a.evidenceRefreshReservedSlots }} backtest slot(s) always kept for evidence refresh

@@ -99,30 +99,32 @@ const CAUSE: Record<DraftConflictState['cause'], string> = {
       @if (details()) {
         <h4>Settings that differ (saved → this tab)</h4>
         @if (c.mineVsTheirs.planChanges.length) {
-          <table class="tbl">
-            <thead>
-              <tr>
-                <th scope="col">Setting</th>
-                <th scope="col">Saved</th>
-                <th scope="col">This tab</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (ch of c.mineVsTheirs.planChanges; track ch.path) {
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Settings that differ">
+            <table class="tbl">
+              <thead>
                 <tr>
-                  <td>
-                    <code>{{ ch.path }}</code>
-                  </td>
-                  <td>
-                    <code>{{ show(ch.before) }}</code>
-                  </td>
-                  <td>
-                    <code>{{ show(ch.after) }}</code>
-                  </td>
+                  <th scope="col">Setting</th>
+                  <th scope="col">Saved</th>
+                  <th scope="col">This tab</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (ch of c.mineVsTheirs.planChanges; track ch.path) {
+                  <tr>
+                    <td>
+                      <code>{{ ch.path }}</code>
+                    </td>
+                    <td>
+                      <code>{{ show(ch.before) }}</code>
+                    </td>
+                    <td>
+                      <code>{{ show(ch.after) }}</code>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         } @else {
           <p class="muted small">No resolved setting differs.</p>
         }

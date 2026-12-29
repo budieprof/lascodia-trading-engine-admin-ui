@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -72,6 +73,11 @@ describe('ManifestViewComponent (W9 reproducibility manifest)', () => {
   const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 
   afterEach(() => http?.verify());
+
+  it('lets the keyboard reach the packages in a manifest', () => {
+    render({ packages: [{ name: 'sample', version: '1' }] });
+    expectTableFocus(el.querySelector('table'), 'Notebook packages');
+  });
 
   it('a kernel that ran the pinned image is fine; one that did not is a WARNING alert', () => {
     render({});

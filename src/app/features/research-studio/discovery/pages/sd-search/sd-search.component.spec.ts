@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../../testing/table-focus';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 
@@ -38,6 +39,11 @@ describe('SdSearchTabComponent', () => {
   afterEach(() => {
     teardownSd(s);
     s = null;
+  });
+
+  it('lets the keyboard reach campaign search progress', async () => {
+    s = await open(['sd.read']);
+    expectTableFocus(s.q('sd-s-families')!.closest('table'), 'Search progress');
   });
 
   it('families, attempts, rejections, compute, time and the next test; rejected attempts listed with their reason', async () => {

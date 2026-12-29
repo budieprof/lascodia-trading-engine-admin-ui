@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 
@@ -85,6 +86,11 @@ describe('ProposalCardComponent — an approval card, decided only by a person',
   const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('lets the keyboard reach the proposed budget comparison', () => {
+    setup(proposal());
+    expectTableFocus(el.querySelector('table.budget'), 'Proposal budgets');
+  });
 
   it('shows origin, on-behalf-of, generator, reason, base, expiry and the requested run', () => {
     setup(proposal());

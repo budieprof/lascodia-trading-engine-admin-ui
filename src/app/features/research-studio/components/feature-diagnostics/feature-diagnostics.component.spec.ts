@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ɵresolveComponentResources as resolveComponentResources } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
@@ -150,6 +151,14 @@ describe('FeatureDiagnosticsComponent (W4)', () => {
   // JIT serves `styleUrl` SCSS unresolved: resolve it as empty (the specs check behaviour, not styles).
   beforeEach(() => resolveComponentResources(() => Promise.resolve('')));
   afterEach(() => http.verify());
+
+  it('makes the summary and redundancy tables reachable by keyboard', async () => {
+    setup();
+    (await diagnose()).flush(ok(REPORT));
+    await render();
+    expectTableFocus(q('rs-fd-summary'), 'Feature diagnostics');
+    expectTableFocus(q('rs-fd-redundancy'), 'Feature redundancy');
+  });
 
   it('does nothing until asked (an audited command), then posts the draft and the horizons', async () => {
     setup();

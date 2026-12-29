@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { describe, expect, it } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 
@@ -43,6 +44,11 @@ describe('StudyGraphComponent (editable pipeline graph over the one document)', 
     node.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
     fixture.detectChanges();
   };
+
+  it('lets the keyboard reach the graph in table form', () => {
+    setup();
+    expectTableFocus(el.querySelector('details.sg__table table'), 'Study graph nodes');
+  });
 
   it('renders every stage as an accessible node with one tab stop, and the same graph as a table', () => {
     setup();

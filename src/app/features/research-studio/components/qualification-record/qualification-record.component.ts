@@ -87,27 +87,29 @@ import { StudioUtcPipe } from '../studio-pipes';
             </details>
           }
         } @else {
-          <table class="tbl" data-testid="rs-qualification-gates">
-            <caption> Gates </caption>
-            <thead>
-              <tr>
-                <th scope="col">Gate</th>
-                <th scope="col">Verdict</th>
-                <th scope="col">Detail</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (g of gates(); track g.gate) {
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Qualification gates">
+            <table class="tbl" data-testid="rs-qualification-gates">
+              <caption> Gates </caption>
+              <thead>
                 <tr>
-                  <th scope="row">{{ g.gate }}</th>
-                  <td>
-                    <rk-chip size="sm" [state]="gateState(g.verdict)" />
-                  </td>
-                  <td>{{ g.detail }}</td>
+                  <th scope="col">Gate</th>
+                  <th scope="col">Verdict</th>
+                  <th scope="col">Detail</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (g of gates(); track g.gate) {
+                  <tr>
+                    <th scope="row">{{ g.gate }}</th>
+                    <td>
+                      <rk-chip size="sm" [state]="gateState(g.verdict)" />
+                    </td>
+                    <td>{{ g.detail }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
 
           @if (rec.shadow; as sh) {
             <h4>Shadow evidence</h4>
@@ -152,53 +154,63 @@ import { StudioUtcPipe } from '../studio-pipes';
                 }}</span>
               </dd>
             </dl>
-            <table
-              class="tbl mt"
-              aria-label="Matched decisions against the binding's current revision"
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Comparison with the current revision"
             >
-              <caption>
-                Against the current revision ({{
-                  sh.champion.kind === 'none'
-                    ? 'nothing effective yet'
-                    : 'revision #' + sh.champion.revisionId + ', release #' + sh.champion.releaseId
-                }})
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Matched</th>
-                  <th scope="col">Candidate only</th>
-                  <th scope="col">Current only</th>
-                  <th scope="col">Disagreement</th>
-                  <th scope="col">Mean |Δp|</th>
-                  <th scope="col">Matched resolved</th>
-                  <th scope="col">Brier candidate / current</th>
-                  <th scope="col">Beats current</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>{{ sh.champion.matched }}</td>
-                  <td>{{ sh.champion.candidateOnly }}</td>
-                  <td>{{ sh.champion.championOnly }}</td>
-                  <td>{{ pct(sh.champion.disagreement) }}</td>
-                  <td>{{ num(sh.champion.meanAbsoluteDelta, 4) }}</td>
-                  <td>{{ sh.champion.matchedResolved }}</td>
-                  <td>
-                    {{ num(sh.champion.candidateBrier, 4) }} /
-                    {{ num(sh.champion.championBrier, 4) }}
-                  </td>
-                  <td>
-                    {{
-                      sh.champion.beatsChampion === null
-                        ? 'not shown yet'
-                        : sh.champion.beatsChampion
-                          ? 'yes'
-                          : 'no'
-                    }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+              <table
+                class="tbl mt"
+                aria-label="Matched decisions against the binding's current revision"
+              >
+                <caption>
+                  Against the current revision ({{
+                    sh.champion.kind === 'none'
+                      ? 'nothing effective yet'
+                      : 'revision #' +
+                        sh.champion.revisionId +
+                        ', release #' +
+                        sh.champion.releaseId
+                  }})
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Matched</th>
+                    <th scope="col">Candidate only</th>
+                    <th scope="col">Current only</th>
+                    <th scope="col">Disagreement</th>
+                    <th scope="col">Mean |Δp|</th>
+                    <th scope="col">Matched resolved</th>
+                    <th scope="col">Brier candidate / current</th>
+                    <th scope="col">Beats current</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>{{ sh.champion.matched }}</td>
+                    <td>{{ sh.champion.candidateOnly }}</td>
+                    <td>{{ sh.champion.championOnly }}</td>
+                    <td>{{ pct(sh.champion.disagreement) }}</td>
+                    <td>{{ num(sh.champion.meanAbsoluteDelta, 4) }}</td>
+                    <td>{{ sh.champion.matchedResolved }}</td>
+                    <td>
+                      {{ num(sh.champion.candidateBrier, 4) }} /
+                      {{ num(sh.champion.championBrier, 4) }}
+                    </td>
+                    <td>
+                      {{
+                        sh.champion.beatsChampion === null
+                          ? 'not shown yet'
+                          : sh.champion.beatsChampion
+                            ? 'yes'
+                            : 'no'
+                      }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
             @if (sh.platform; as pl) {
               <p class="muted small">
                 Platform model #{{ pl.modelId }} (information only, a different target):
@@ -281,39 +293,48 @@ import { StudioUtcPipe } from '../studio-pipes';
           }
 
           @if (rec.strategies?.length) {
-            <table class="tbl mt">
-              <caption> Strategies the switch affects (their own lifecycle is unchanged) </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Strategy</th>
-                  <th scope="col">Stage / status</th>
-                  <th scope="col">Latest gate evaluation</th>
-                  <th scope="col">Evidence</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (s of rec.strategies; track s.strategyId) {
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Strategies affected by the switch"
+            >
+              <table class="tbl mt">
+                <caption>
+                  Strategies the switch affects (their own lifecycle is unchanged)
+                </caption>
+                <thead>
                   <tr>
-                    <td>
-                      <a [routerLink]="['/strategies', s.strategyId]">#{{ s.strategyId }}</a>
-                      {{ s.name }}
-                    </td>
-                    <td>{{ s.stage }} / {{ s.status }}</td>
-                    <td>
-                      @if (s.latestGateEvaluation; as g) {
-                        #{{ g.id }} {{ g.passed ? 'passed' : 'failed' }}
-                        @if (g.backtestRunId) {
-                          (backtest #{{ g.backtestRunId }})
-                        }
-                      } @else {
-                        none
-                      }
-                    </td>
-                    <td class="small">{{ s.evidence }}</td>
+                    <th scope="col">Strategy</th>
+                    <th scope="col">Stage / status</th>
+                    <th scope="col">Latest gate evaluation</th>
+                    <th scope="col">Evidence</th>
                   </tr>
-                }
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  @for (s of rec.strategies; track s.strategyId) {
+                    <tr>
+                      <td>
+                        <a [routerLink]="['/strategies', s.strategyId]">#{{ s.strategyId }}</a>
+                        {{ s.name }}
+                      </td>
+                      <td>{{ s.stage }} / {{ s.status }}</td>
+                      <td>
+                        @if (s.latestGateEvaluation; as g) {
+                          #{{ g.id }} {{ g.passed ? 'passed' : 'failed' }}
+                          @if (g.backtestRunId) {
+                            (backtest #{{ g.backtestRunId }})
+                          }
+                        } @else {
+                          none
+                        }
+                      </td>
+                      <td class="small">{{ s.evidence }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           }
 
           @if (rec.refusals?.length) {

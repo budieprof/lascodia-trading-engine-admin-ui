@@ -74,7 +74,7 @@ import { StudioUtcPipe } from '../studio-pipes';
         </table>
       </div>
       @if (r.attempts?.length) {
-        <div class="scroll">
+        <div class="scroll rk-table-wrap" tabindex="0" role="region" aria-label="Run attempts">
           <table class="tbl" data-testid="rs-run-attempts">
             <caption> Attempts (each claim of the run) </caption>
             <thead>

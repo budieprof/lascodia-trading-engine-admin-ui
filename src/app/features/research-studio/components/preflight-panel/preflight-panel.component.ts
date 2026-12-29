@@ -156,32 +156,34 @@ import { engineUtcMs } from '../../model/studio-format';
           </section>
           <section aria-labelledby="rs-pf-data">
             <h4 id="rs-pf-data">Data per symbol (closed bars before the cutoff)</h4>
-            <table class="tbl">
-              <thead>
-                <tr>
-                  <th scope="col">Symbol</th>
-                  <th scope="col" class="num">Bars</th>
-                  <th scope="col">First (UTC)</th>
-                  <th scope="col">Last (UTC)</th>
-                  <th scope="col">Enough?</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (d of p.data; track d.symbol) {
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Data per symbol">
+              <table class="tbl">
+                <thead>
                   <tr>
-                    <th scope="row">{{ d.symbol }} {{ d.timeframe }}</th>
-                    <td class="num">{{ d.barsAvailable }}</td>
-                    <td>{{ d.firstBarUtc ? (d.firstBarUtc | rsUtc: 'd MMM y') : '—' }}</td>
-                    <td>
-                      {{ d.lastBarUtc ? (d.lastBarUtc | rsUtc: 'd MMM y, HH:mm') : '—' }}
-                    </td>
-                    <td [class]="d.enough ? 'ok' : 'err'">
-                      {{ d.enough ? 'yes' : 'no — missing data' }}
-                    </td>
+                    <th scope="col">Symbol</th>
+                    <th scope="col" class="num">Bars</th>
+                    <th scope="col">First (UTC)</th>
+                    <th scope="col">Last (UTC)</th>
+                    <th scope="col">Enough?</th>
                   </tr>
-                }
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  @for (d of p.data; track d.symbol) {
+                    <tr>
+                      <th scope="row">{{ d.symbol }} {{ d.timeframe }}</th>
+                      <td class="num">{{ d.barsAvailable }}</td>
+                      <td>{{ d.firstBarUtc ? (d.firstBarUtc | rsUtc: 'd MMM y') : '—' }}</td>
+                      <td>
+                        {{ d.lastBarUtc ? (d.lastBarUtc | rsUtc: 'd MMM y, HH:mm') : '—' }}
+                      </td>
+                      <td [class]="d.enough ? 'ok' : 'err'">
+                        {{ d.enough ? 'yes' : 'no — missing data' }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           </section>
           <section aria-labelledby="rs-pf-res">
             <h4 id="rs-pf-res">Resources and holdout</h4>

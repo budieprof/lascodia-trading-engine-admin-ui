@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../../testing/table-focus';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
@@ -78,6 +79,13 @@ describe('SdStartPageComponent', () => {
   afterEach(() => {
     teardownSd(s);
     s = null;
+  });
+
+  it('lets the keyboard reach the compute allowance', async () => {
+    s = setupSd(SdStartPageComponent, { permissions: ['sd.read'] });
+    flushReads(s);
+    await s.render();
+    expectTableFocus(s.q('sd-allowance-today')!.closest('table'), 'Compute allowance');
   });
 
   it('leads with module-off (everything ships off), lists every switch, and says confirmation needs capture', async () => {

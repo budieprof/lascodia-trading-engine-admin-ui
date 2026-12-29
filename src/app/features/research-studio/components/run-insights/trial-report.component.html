@@ -9,63 +9,67 @@
 @if (tk; as t) {
   <section aria-label="Value-task metrics" data-testid="rs-report-task">
     <h4>{{ t.taskType }} metrics (out of sample, {{ t.n }} rows)</h4>
-    <table class="tbl">
-      <thead>
-        <tr>
-          <th scope="col">RMSE</th>
-          <th scope="col">MAE</th>
-          <th scope="col">R²</th>
-          <th scope="col">Baseline MSE</th>
-          <th scope="col">Skill</th>
-          <th scope="col">Pearson</th>
-          <th scope="col">Spearman</th>
-          <th scope="col">Direction accuracy</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="n">{{ num(t.rmse, 5) }}</td>
-          <td class="n">{{ num(t.mae, 5) }}</td>
-          <td class="n">{{ num(t.r2) }}</td>
-          <td class="n">{{ num(t.baselineMse, 5) }}</td>
-          <td class="n">{{ num(t.skill) }}</td>
-          <td class="n">{{ num(t.pearson) }}</td>
-          <td class="n">{{ num(t.spearman) }}</td>
-          <td class="n">{{ pct(t.directionalAccuracy) }}</td>
-        </tr>
-      </tbody>
-    </table>
-    @if (t.ranking; as rk) {
+    <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Value task metrics">
       <table class="tbl">
-        <caption>
-          Ranking across
-          {{ rk.crossSections }}
-          cross-section(s) ({{ rk.cohortSplitExcluded }}
-          split across fold partitions, excluded)
-        </caption>
         <thead>
           <tr>
-            <th scope="col">Mean IC</th>
-            <th scope="col">IC std</th>
-            <th scope="col">IC t-stat</th>
-            <th scope="col">IC &gt; 0 share</th>
-            <th scope="col">NDCG@1</th>
-            <th scope="col">Top − bottom net R</th>
-            <th scope="col">Interval</th>
+            <th scope="col">RMSE</th>
+            <th scope="col">MAE</th>
+            <th scope="col">R²</th>
+            <th scope="col">Baseline MSE</th>
+            <th scope="col">Skill</th>
+            <th scope="col">Pearson</th>
+            <th scope="col">Spearman</th>
+            <th scope="col">Direction accuracy</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td class="n">{{ num(rk.meanIc) }}</td>
-            <td class="n">{{ num(rk.icStd) }}</td>
-            <td class="n">{{ num(rk.icTStat, 2) }}</td>
-            <td class="n">{{ pct(rk.icPositiveShare) }}</td>
-            <td class="n">{{ num(rk.meanNdcgAt1) }}</td>
-            <td class="n">{{ rk.topMinusBottomNetR | rsR: 3 }}</td>
-            <td>[{{ num(rk.topMinusBottomCiLow) }}, {{ num(rk.topMinusBottomCiHigh) }}]</td>
+            <td class="n">{{ num(t.rmse, 5) }}</td>
+            <td class="n">{{ num(t.mae, 5) }}</td>
+            <td class="n">{{ num(t.r2) }}</td>
+            <td class="n">{{ num(t.baselineMse, 5) }}</td>
+            <td class="n">{{ num(t.skill) }}</td>
+            <td class="n">{{ num(t.pearson) }}</td>
+            <td class="n">{{ num(t.spearman) }}</td>
+            <td class="n">{{ pct(t.directionalAccuracy) }}</td>
           </tr>
         </tbody>
       </table>
+    </div>
+    @if (t.ranking; as rk) {
+      <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Value task ranking">
+        <table class="tbl">
+          <caption>
+            Ranking across
+            {{ rk.crossSections }}
+            cross-section(s) ({{ rk.cohortSplitExcluded }}
+            split across fold partitions, excluded)
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Mean IC</th>
+              <th scope="col">IC std</th>
+              <th scope="col">IC t-stat</th>
+              <th scope="col">IC &gt; 0 share</th>
+              <th scope="col">NDCG@1</th>
+              <th scope="col">Top − bottom net R</th>
+              <th scope="col">Interval</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="n">{{ num(rk.meanIc) }}</td>
+              <td class="n">{{ num(rk.icStd) }}</td>
+              <td class="n">{{ num(rk.icTStat, 2) }}</td>
+              <td class="n">{{ pct(rk.icPositiveShare) }}</td>
+              <td class="n">{{ num(rk.meanNdcgAt1) }}</td>
+              <td class="n">{{ rk.topMinusBottomNetR | rsR: 3 }}</td>
+              <td>[{{ num(rk.topMinusBottomCiLow) }}, {{ num(rk.topMinusBottomCiHigh) }}]</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     }
     <div class="scroll" tabindex="0" role="region" aria-label="Value-task folds">
       <table class="tbl">
@@ -222,54 +226,58 @@
   </section>
 
   @if (r.regression; as rg) {
-    <table class="tbl">
-      <caption> Regression </caption>
-      <thead>
-        <tr>
-          <th scope="col" class="n">Rows</th>
-          <th scope="col" class="n">Signed bias</th>
-          <th scope="col" class="n">MAE</th>
-          <th scope="col" class="n">RMSE</th>
-          <th scope="col" class="n">R²</th>
-          <th scope="col" class="n">Correlation</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="n">{{ rg.n }}</td>
-          <td class="n">{{ num(rg.signedBias, 5) }}</td>
-          <td class="n">{{ num(rg.mae, 5) }}</td>
-          <td class="n">{{ num(rg.rmse, 5) }}</td>
-          <td class="n">{{ num(rg.r2) }}</td>
-          <td class="n">{{ num(rg.correlation) }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Regression metrics">
+      <table class="tbl">
+        <caption> Regression </caption>
+        <thead>
+          <tr>
+            <th scope="col" class="n">Rows</th>
+            <th scope="col" class="n">Signed bias</th>
+            <th scope="col" class="n">MAE</th>
+            <th scope="col" class="n">RMSE</th>
+            <th scope="col" class="n">R²</th>
+            <th scope="col" class="n">Correlation</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="n">{{ rg.n }}</td>
+            <td class="n">{{ num(rg.signedBias, 5) }}</td>
+            <td class="n">{{ num(rg.mae, 5) }}</td>
+            <td class="n">{{ num(rg.rmse, 5) }}</td>
+            <td class="n">{{ num(rg.r2) }}</td>
+            <td class="n">{{ num(rg.correlation) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   }
   @if (r.ranking; as rr) {
-    <table class="tbl">
-      <caption> Ranking </caption>
-      <thead>
-        <tr>
-          <th scope="col" class="n">Groups</th>
-          <th scope="col" class="n">Mean Spearman</th>
-          <th scope="col" class="n">Top hit rate</th>
-          <th scope="col" class="n">Turnover</th>
-          <th scope="col" class="n">Top mean net R</th>
-          <th scope="col" class="n">Bottom mean net R</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="n">{{ rr.groups }}</td>
-          <td class="n">{{ num(rr.meanSpearman) }}</td>
-          <td class="n">{{ pct(rr.topHitRate) }}</td>
-          <td class="n">{{ num(rr.turnover) }}</td>
-          <td class="n">{{ rr.topMeanNetR | rsR: 3 }}</td>
-          <td class="n">{{ rr.bottomMeanNetR | rsR: 3 }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Ranking metrics">
+      <table class="tbl">
+        <caption> Ranking </caption>
+        <thead>
+          <tr>
+            <th scope="col" class="n">Groups</th>
+            <th scope="col" class="n">Mean Spearman</th>
+            <th scope="col" class="n">Top hit rate</th>
+            <th scope="col" class="n">Turnover</th>
+            <th scope="col" class="n">Top mean net R</th>
+            <th scope="col" class="n">Bottom mean net R</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="n">{{ rr.groups }}</td>
+            <td class="n">{{ num(rr.meanSpearman) }}</td>
+            <td class="n">{{ pct(rr.topHitRate) }}</td>
+            <td class="n">{{ num(rr.turnover) }}</td>
+            <td class="n">{{ rr.topMeanNetR | rsR: 3 }}</td>
+            <td class="n">{{ rr.bottomMeanNetR | rsR: 3 }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   }
 
   <section aria-label="Economics" data-testid="rs-report-economics">

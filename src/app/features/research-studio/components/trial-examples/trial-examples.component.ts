@@ -246,7 +246,12 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
             </ul>
           }
           @if (d.rows.length) {
-            <div class="scroll">
+            <div
+              class="scroll rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Trial examples"
+            >
               <table class="tbl" data-testid="rs-ex-rows">
                 <caption class="sr-only">
                   {{ partitionLabel(d.partition) }}

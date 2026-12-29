@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../../testing/table-focus';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 
@@ -12,6 +13,16 @@ describe('RiBudgetComponent (spent vs remaining)', () => {
   afterEach(() => {
     fixture?.destroy();
     TestBed.resetTestingModule();
+  });
+
+  it('lets the keyboard reach budget use', () => {
+    const m = riMandate();
+    TestBed.configureTestingModule({ imports: [RiBudgetComponent] });
+    fixture = TestBed.createComponent(RiBudgetComponent);
+    fixture.componentRef.setInput('budget', m.budget);
+    fixture.componentRef.setInput('spent', m.spent);
+    fixture.detectChanges();
+    expectTableFocus(fixture.nativeElement.querySelector('table'), 'Mandate budgets');
   });
 
   it('shows each dimension with a labelled meter and the words', () => {

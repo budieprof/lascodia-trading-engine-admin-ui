@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ɵresolveComponentResources as resolveComponentResources } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
@@ -298,6 +299,53 @@ describe('DataTabComponent (W3 data & costs)', () => {
   const sources = () =>
     fixture.debugElement.query(By.directive(DataSourcesComponent))
       .componentInstance as DataSourcesComponent;
+
+  it('lets the keyboard reach the side input snapshots', async () => {
+    setup({ runs: [run(41)] });
+    sourcesReq().flush(ok(SOURCES));
+    catalog();
+    req('/runs/41/dataset').flush(
+      ok({
+        runId: 41,
+        snapshots: [SNAPSHOT],
+        sideInputs: [{ id: 1, inputId: 'Calendar', contentHash: 'sample' }],
+      }),
+    );
+    req('/runs/41/cost-scenarios').flush(ok([]));
+    await render();
+    expectTableFocus(q('rs-run-dataset')!.querySelector('table'), 'Side input snapshots');
+  });
+
+  it('names the keyboard stop for each feed', async () => {
+    setup({ runs: [run(41)] });
+    sourcesReq().flush(ok(SOURCES));
+    catalog();
+    const coverage = {
+      feed: 'Example',
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      calendar: 'fx-24x5',
+      warmupBars: 0,
+      present: 20,
+      closedSlots: 0,
+      missingSlots: 0,
+      staleBars: 0,
+      presentWhileClosed: 0,
+      recordedSpreadBars: 0,
+      sessions: [],
+      longestMissing: [],
+    };
+    req('/runs/41/dataset').flush(
+      ok({
+        runId: 41,
+        snapshots: [{ ...SNAPSHOT, coverage }],
+        sideInputs: [],
+      }),
+    );
+    req('/runs/41/cost-scenarios').flush(ok([]));
+    await render();
+    expectTableFocus(q('rs-feed-coverage'), 'Feed coverage for Example EURUSD H1');
+  });
 
   it('renders the data sources in the shared server-paged grid with the external dependencies', async () => {
     setup();

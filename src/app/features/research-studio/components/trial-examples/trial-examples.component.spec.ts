@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -190,6 +191,12 @@ describe('TrialExamplesComponent (W11d training examples)', () => {
   }
 
   afterEach(() => http.verify());
+
+  it('lets the keyboard reach the example rows', async () => {
+    setup();
+    await answer(ok(examples()));
+    expectTableFocus(q('rs-ex-rows'), 'Trial examples');
+  });
 
   it('loads the first fold’s fit rows, with a patient loading state, headers from columns and the verification badge', async () => {
     setup();

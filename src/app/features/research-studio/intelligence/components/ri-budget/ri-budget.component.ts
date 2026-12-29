@@ -10,7 +10,7 @@ import type { ResearchBudget } from '../../types/ri.types';
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   template: `
-    <div class="tbl-wrap">
+    <div class="tbl-wrap rk-table-wrap" tabindex="0" role="region" aria-label="Mandate budgets">
       <table class="tbl" data-testid="ri-budget">
         <caption class="sr-only"> Budgets: spent versus remaining </caption>
         <thead>

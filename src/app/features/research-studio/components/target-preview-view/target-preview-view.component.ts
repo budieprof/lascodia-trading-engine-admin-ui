@@ -141,76 +141,80 @@ import { resolvedText } from '../../model/studio-format';
           }
         </p>
         @if (r.inputs?.length) {
-          <table class="tbl" data-testid="rs-te-inputs">
-            <caption> Inputs this decision could read, and when each became available </caption>
-            <thead>
-              <tr>
-                <th scope="col">Input</th>
-                <th scope="col">Kind</th>
-                <th scope="col">Feed</th>
-                <th scope="col">Event (UTC)</th>
-                <th scope="col">Available (UTC)</th>
-                <th scope="col">Age</th>
-                <th scope="col">State</th>
-                <th scope="col">Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (x of r.inputs!; track x.kind + x.input) {
-                <tr [class.muted]="!usable(x)">
-                  <th scope="row">
-                    <code>{{ x.input }}</code>
-                  </th>
-                  <td>{{ kindLabel(x.kind) }}</td>
-                  <td>{{ x.feed ?? '—' }}</td>
-                  <td>
-                    {{ x.eventTimeUtc ? (x.eventTimeUtc | rsUtc: 'd MMM HH:mm') : '—' }}
-                  </td>
-                  <td>
-                    {{ x.availableAtUtc ? (x.availableAtUtc | rsUtc: 'd MMM HH:mm') : '—' }}
-                    @if (late(x, r)) {
-                      <span class="warn" role="alert">after the decision</span>
-                    }
-                  </td>
-                  <td>{{ x.ageMinutes === null ? '—' : fmt(x.ageMinutes, 1) + ' min' }}</td>
-                  <td>{{ x.state }}</td>
-                  <td>{{ x.value === null ? '—' : fmt(x.value, 6) }}</td>
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Decision inputs">
+            <table class="tbl" data-testid="rs-te-inputs">
+              <caption> Inputs this decision could read, and when each became available </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Input</th>
+                  <th scope="col">Kind</th>
+                  <th scope="col">Feed</th>
+                  <th scope="col">Event (UTC)</th>
+                  <th scope="col">Available (UTC)</th>
+                  <th scope="col">Age</th>
+                  <th scope="col">State</th>
+                  <th scope="col">Value</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (x of r.inputs!; track x.kind + x.input) {
+                  <tr [class.muted]="!usable(x)">
+                    <th scope="row">
+                      <code>{{ x.input }}</code>
+                    </th>
+                    <td>{{ kindLabel(x.kind) }}</td>
+                    <td>{{ x.feed ?? '—' }}</td>
+                    <td>
+                      {{ x.eventTimeUtc ? (x.eventTimeUtc | rsUtc: 'd MMM HH:mm') : '—' }}
+                    </td>
+                    <td>
+                      {{ x.availableAtUtc ? (x.availableAtUtc | rsUtc: 'd MMM HH:mm') : '—' }}
+                      @if (late(x, r)) {
+                        <span class="warn" role="alert">after the decision</span>
+                      }
+                    </td>
+                    <td>{{ x.ageMinutes === null ? '—' : fmt(x.ageMinutes, 1) + ' min' }}</td>
+                    <td>{{ x.state }}</td>
+                    <td>{{ x.value === null ? '—' : fmt(x.value, 6) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         }
         @if (r.path.length) {
-          <table class="tbl">
-            <caption>
-              Price path ({{ r.path.length }}
-              bar(s))
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Bar (UTC)</th>
-                <th scope="col">Open</th>
-                <th scope="col">High</th>
-                <th scope="col">Low</th>
-                <th scope="col">Close</th>
-                <th scope="col">Exit high</th>
-                <th scope="col">Exit low</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (b of r.path; track b.openTimeUtc) {
-                <tr [class.sel]="b.openTimeUtc === r.resolveBarOpenUtc">
-                  <th scope="row">{{ b.openTimeUtc | rsUtc: 'd MMM HH:mm' }}</th>
-                  <td>{{ fmt(b.open, 5) }}</td>
-                  <td>{{ fmt(b.high, 5) }}</td>
-                  <td>{{ fmt(b.low, 5) }}</td>
-                  <td>{{ fmt(b.close, 5) }}</td>
-                  <td>{{ fmt(b.exitHigh, 5) }}</td>
-                  <td>{{ fmt(b.exitLow, 5) }}</td>
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Decision price path">
+            <table class="tbl">
+              <caption>
+                Price path ({{ r.path.length }}
+                bar(s))
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Bar (UTC)</th>
+                  <th scope="col">Open</th>
+                  <th scope="col">High</th>
+                  <th scope="col">Low</th>
+                  <th scope="col">Close</th>
+                  <th scope="col">Exit high</th>
+                  <th scope="col">Exit low</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (b of r.path; track b.openTimeUtc) {
+                  <tr [class.sel]="b.openTimeUtc === r.resolveBarOpenUtc">
+                    <th scope="row">{{ b.openTimeUtc | rsUtc: 'd MMM HH:mm' }}</th>
+                    <td>{{ fmt(b.open, 5) }}</td>
+                    <td>{{ fmt(b.high, 5) }}</td>
+                    <td>{{ fmt(b.low, 5) }}</td>
+                    <td>{{ fmt(b.close, 5) }}</td>
+                    <td>{{ fmt(b.exitHigh, 5) }}</td>
+                    <td>{{ fmt(b.exitLow, 5) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         }
       </article>
     }

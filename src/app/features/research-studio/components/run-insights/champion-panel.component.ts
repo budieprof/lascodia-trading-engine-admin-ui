@@ -99,29 +99,36 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
               />
             }
           </div>
-          <table class="tbl">
-            <caption> Brier on the matched decisions (lower is better) </caption>
-            <thead>
-              <tr>
-                <th scope="col">This trial</th>
-                <th scope="col">Champion</th>
-                <th scope="col">Delta (trial − champion)</th>
-                <th scope="col">95% interval</th>
-                <th scope="col">Outcome</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td class="n">{{ num(c.studioBrier, 5) }}</td>
-                <td class="n">{{ num(c.championBrier, 5) }}</td>
-                <td class="n">{{ num(c.brierDelta, 5) }}</td>
-                <td>[{{ num(c.ciLow, 5) }}, {{ num(c.ciHigh, 5) }}]</td>
-                <td>
-                  <strong>{{ c.outcome }}</strong>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Brier scores on matched decisions"
+          >
+            <table class="tbl">
+              <caption> Brier on the matched decisions (lower is better) </caption>
+              <thead>
+                <tr>
+                  <th scope="col">This trial</th>
+                  <th scope="col">Champion</th>
+                  <th scope="col">Delta (trial − champion)</th>
+                  <th scope="col">95% interval</th>
+                  <th scope="col">Outcome</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="n">{{ num(c.studioBrier, 5) }}</td>
+                  <td class="n">{{ num(c.championBrier, 5) }}</td>
+                  <td class="n">{{ num(c.brierDelta, 5) }}</td>
+                  <td>[{{ num(c.ciLow, 5) }}, {{ num(c.ciHigh, 5) }}]</td>
+                  <td>
+                    <strong>{{ c.outcome }}</strong>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         }
         <p class="muted small">{{ c.note }}</p>
       </div>

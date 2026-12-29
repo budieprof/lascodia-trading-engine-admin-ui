@@ -83,55 +83,57 @@ type Lifecycle = 'pause' | 'resume' | 'cancel';
       @let r = remOf(v);
       <div class="pair">
         <rk-section title="Progress" testId="sd-search-progress">
-          <table class="rk-table">
-            <caption class="sr-only"> Search progress </caption>
-            <tbody>
-              <tr>
-                <th scope="row">Distinct families</th>
-                <td class="num" data-testid="sd-s-families">{{ v.progress.families }}</td>
-                <td class="cell-sub">of {{ v.space.space.caps.maxFamilies }} allowed</td>
-              </tr>
-              <tr>
-                <th scope="row">Attempted variants</th>
-                <td class="num" data-testid="sd-s-attempts">{{ v.progress.attempts }}</td>
-                <td class="cell-sub">
-                  of {{ r.attemptsCap }} allowed · {{ v.progress.evaluated }} evaluated
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Rejections</th>
-                <td class="num" data-testid="sd-s-rejected">{{ v.progress.rejected }}</td>
-                <td class="cell-sub">{{ rejectedShare() }} of attempts · each a counted trial</td>
-              </tr>
-              <tr>
-                <th scope="row">Compute</th>
-                <td class="num">{{ dur(v.progress.computeSeconds) }}</td>
-                <td class="cell-sub">of {{ dur(r.computeCapSeconds) }} campaign cap</td>
-              </tr>
-              <tr>
-                <th scope="row">Time remaining</th>
-                <td class="num" data-testid="sd-s-time">{{ hours(r) }}</td>
-                <td class="cell-sub">
-                  {{
-                    r.hoursLeft === null
-                      ? 'the start time was not sent'
-                      : 'of the ' + r.hoursCap + ' h elapsed-time cap'
-                  }}{{ r.binding ? ' · nearest limit: ' + r.binding : '' }}
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Generation</th>
-                <td class="num">{{ v.progress.generation ?? '—' }}</td>
-                <td class="cell-sub">checkpointed before each batch</td>
-              </tr>
-              <tr>
-                <th scope="row">Next test</th>
-                <td colspan="2" data-testid="sd-s-next">
-                  {{ v.progress.nextTest ?? 'none scheduled' }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Search progress">
+            <table class="rk-table">
+              <caption class="sr-only"> Search progress </caption>
+              <tbody>
+                <tr>
+                  <th scope="row">Distinct families</th>
+                  <td class="num" data-testid="sd-s-families">{{ v.progress.families }}</td>
+                  <td class="cell-sub">of {{ v.space.space.caps.maxFamilies }} allowed</td>
+                </tr>
+                <tr>
+                  <th scope="row">Attempted variants</th>
+                  <td class="num" data-testid="sd-s-attempts">{{ v.progress.attempts }}</td>
+                  <td class="cell-sub">
+                    of {{ r.attemptsCap }} allowed · {{ v.progress.evaluated }} evaluated
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Rejections</th>
+                  <td class="num" data-testid="sd-s-rejected">{{ v.progress.rejected }}</td>
+                  <td class="cell-sub">{{ rejectedShare() }} of attempts · each a counted trial</td>
+                </tr>
+                <tr>
+                  <th scope="row">Compute</th>
+                  <td class="num">{{ dur(v.progress.computeSeconds) }}</td>
+                  <td class="cell-sub">of {{ dur(r.computeCapSeconds) }} campaign cap</td>
+                </tr>
+                <tr>
+                  <th scope="row">Time remaining</th>
+                  <td class="num" data-testid="sd-s-time">{{ hours(r) }}</td>
+                  <td class="cell-sub">
+                    {{
+                      r.hoursLeft === null
+                        ? 'the start time was not sent'
+                        : 'of the ' + r.hoursCap + ' h elapsed-time cap'
+                    }}{{ r.binding ? ' · nearest limit: ' + r.binding : '' }}
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Generation</th>
+                  <td class="num">{{ v.progress.generation ?? '—' }}</td>
+                  <td class="cell-sub">checkpointed before each batch</td>
+                </tr>
+                <tr>
+                  <th scope="row">Next test</th>
+                  <td colspan="2" data-testid="sd-s-next">
+                    {{ v.progress.nextTest ?? 'none scheduled' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </rk-section>
 
         <rk-section

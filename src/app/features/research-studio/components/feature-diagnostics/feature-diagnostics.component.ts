@@ -149,7 +149,12 @@ import { StudioUtcPipe } from '../studio-pipes';
           @for (n of rep.notes; track n) {
             <p class="note">{{ n }}</p>
           }
-          <div class="tbl-wrap">
+          <div
+            class="tbl-wrap rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Feature diagnostics"
+          >
             <table class="tbl" data-testid="rs-fd-summary">
               <caption>
                 Summary per feature — rank correlation with interval; "no evidence" when the
@@ -247,24 +252,31 @@ import { StudioUtcPipe } from '../studio-pipes';
                   </p>
                   <details>
                     <summary>Histogram as a table</summary>
-                    <table class="tbl">
-                      <thead>
-                        <tr>
-                          <th scope="col">From</th>
-                          <th scope="col">To</th>
-                          <th scope="col">Rows</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (b of dist.histogram; track $index) {
+                    <div
+                      class="rk-table-wrap"
+                      tabindex="0"
+                      role="region"
+                      [attr.aria-label]="'Histogram for ' + f.name"
+                    >
+                      <table class="tbl">
+                        <thead>
                           <tr>
-                            <td>{{ fmt(b.lower, 6) }}</td>
-                            <td>{{ fmt(b.upper, 6) }}</td>
-                            <td>{{ b.count }}</td>
+                            <th scope="col">From</th>
+                            <th scope="col">To</th>
+                            <th scope="col">Rows</th>
                           </tr>
-                        }
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          @for (b of dist.histogram; track $index) {
+                            <tr>
+                              <td>{{ fmt(b.lower, 6) }}</td>
+                              <td>{{ fmt(b.upper, 6) }}</td>
+                              <td>{{ b.count }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
                   </details>
                 </div>
                 <div>
@@ -274,46 +286,60 @@ import { StudioUtcPipe } from '../studio-pipes';
                     last {{ f.lastUtc | rsUtc: 'd MMM y' }}.
                   </p>
                   @if (f.longestMissing.length) {
-                    <table class="tbl">
-                      <caption> Longest missing runs </caption>
-                      <thead>
-                        <tr>
-                          <th scope="col">From</th>
-                          <th scope="col">To</th>
-                          <th scope="col">Bars</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (m of f.longestMissing; track m.fromUtc) {
+                    <div
+                      class="rk-table-wrap"
+                      tabindex="0"
+                      role="region"
+                      [attr.aria-label]="'Longest missing runs for ' + f.name"
+                    >
+                      <table class="tbl">
+                        <caption> Longest missing runs </caption>
+                        <thead>
                           <tr>
-                            <td>{{ m.fromUtc | rsUtc: 'd MMM y HH:mm' }}</td>
-                            <td>{{ m.toUtc | rsUtc: 'd MMM y HH:mm' }}</td>
-                            <td>{{ m.bars }}</td>
+                            <th scope="col">From</th>
+                            <th scope="col">To</th>
+                            <th scope="col">Bars</th>
                           </tr>
-                        }
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          @for (m of f.longestMissing; track m.fromUtc) {
+                            <tr>
+                              <td>{{ m.fromUtc | rsUtc: 'd MMM y HH:mm' }}</td>
+                              <td>{{ m.toUtc | rsUtc: 'd MMM y HH:mm' }}</td>
+                              <td>{{ m.bars }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
                   }
                   @if (f.largestOutliers.length) {
-                    <table class="tbl">
-                      <caption> Largest outliers (robust z) </caption>
-                      <thead>
-                        <tr>
-                          <th scope="col">Bar (UTC)</th>
-                          <th scope="col">Value</th>
-                          <th scope="col">Robust z</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (o of f.largestOutliers; track o.timeUtc) {
+                    <div
+                      class="rk-table-wrap"
+                      tabindex="0"
+                      role="region"
+                      [attr.aria-label]="'Largest outliers for ' + f.name"
+                    >
+                      <table class="tbl">
+                        <caption> Largest outliers (robust z) </caption>
+                        <thead>
                           <tr>
-                            <td>{{ o.timeUtc | rsUtc: 'd MMM y HH:mm' }}</td>
-                            <td>{{ fmt(o.value, 6) }}</td>
-                            <td>{{ fmt(o.robustZ, 1) }}</td>
+                            <th scope="col">Bar (UTC)</th>
+                            <th scope="col">Value</th>
+                            <th scope="col">Robust z</th>
                           </tr>
-                        }
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          @for (o of f.largestOutliers; track o.timeUtc) {
+                            <tr>
+                              <td>{{ o.timeUtc | rsUtc: 'd MMM y HH:mm' }}</td>
+                              <td>{{ fmt(o.value, 6) }}</td>
+                              <td>{{ fmt(o.robustZ, 1) }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
                   }
                 </div>
               </div>
@@ -321,7 +347,12 @@ import { StudioUtcPipe } from '../studio-pipes';
                 <h5>{{ g.title }}</h5>
                 <p class="small">{{ g.summary }}</p>
                 @if (g.rows.length) {
-                  <div class="tbl-wrap">
+                  <div
+                    class="tbl-wrap rk-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    [attr.aria-label]="g.title + ' for ' + f.name"
+                  >
                     <table class="tbl">
                       <thead>
                         <tr>
@@ -351,7 +382,12 @@ import { StudioUtcPipe } from '../studio-pipes';
             </article>
           }
           @if (redundancy().length) {
-            <div class="tbl-wrap">
+            <div
+              class="tbl-wrap rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Feature redundancy"
+            >
               <table class="tbl" data-testid="rs-fd-redundancy">
                 <caption> Redundancy between features (same rows) </caption>
                 <thead>
@@ -399,7 +435,12 @@ import { StudioUtcPipe } from '../studio-pipes';
           </details>
         }
         @if (d.contracts.length) {
-          <div class="tbl-wrap">
+          <div
+            class="tbl-wrap rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Feature contracts"
+          >
             <table class="tbl" data-testid="rs-fd-contracts">
               <caption> Feature contracts </caption>
               <thead>

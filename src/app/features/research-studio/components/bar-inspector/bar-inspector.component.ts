@@ -98,39 +98,41 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
       <p class="small">{{ pr.reason }}</p>
 
       <h5>Feature values</h5>
-      <table class="tbl">
-        <caption class="sr-only"> Feature values on this bar </caption>
-        <thead>
-          <tr>
-            <th scope="col">Output</th>
-            <th scope="col">Value</th>
-            <th scope="col">Sets</th>
-            <th scope="col"><span class="sr-only">Definition</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (x of b.inputs; track x.name) {
+      <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Feature values on this bar">
+        <table class="tbl">
+          <caption class="sr-only"> Feature values on this bar </caption>
+          <thead>
             <tr>
-              <th scope="row">
-                <code>{{ x.name }}</code>
-              </th>
-              <td>
-                @if (x.value === null) {
-                  <span class="na">na (missing)</span>
-                } @else {
-                  {{ fmt(x.value, 6) }}
-                }
-              </td>
-              <td>{{ x.sets.join(', ') || '—' }}</td>
-              <td>
-                <button type="button" class="link" (click)="openFeature.emit(x.name)">
-                  Definition
-                </button>
-              </td>
+              <th scope="col">Output</th>
+              <th scope="col">Value</th>
+              <th scope="col">Sets</th>
+              <th scope="col"><span class="sr-only">Definition</span></th>
             </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (x of b.inputs; track x.name) {
+              <tr>
+                <th scope="row">
+                  <code>{{ x.name }}</code>
+                </th>
+                <td>
+                  @if (x.value === null) {
+                    <span class="na">na (missing)</span>
+                  } @else {
+                    {{ fmt(x.value, 6) }}
+                  }
+                </td>
+                <td>{{ x.sets.join(', ') || '—' }}</td>
+                <td>
+                  <button type="button" class="link" (click)="openFeature.emit(x.name)">
+                    Definition
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
 
       <h5>Target</h5>
       @let t = b.target;
@@ -256,78 +258,92 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
       </dl>
       @if (t.inputs.length) {
         <h5>Inputs and their availability</h5>
-        <table class="tbl" data-testid="rs-insp-inputs">
-          <caption class="sr-only">
-            Every input this decision could read, with the instant it became available (engine
-            trace)
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Input</th>
-              <th scope="col">Kind</th>
-              <th scope="col">Feed</th>
-              <th scope="col">Event (UTC)</th>
-              <th scope="col">Available (UTC)</th>
-              <th scope="col">Age</th>
-              <th scope="col">State</th>
-              <th scope="col">Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (x of t.inputs; track x.kind + x.input) {
-              <tr [class.na-row]="!usable(x)">
-                <th scope="row">
-                  <code>{{ x.input }}</code>
-                </th>
-                <td>{{ kindLabel(x.kind) }}</td>
-                <td>{{ x.feed ?? '—' }}</td>
-                <td>{{ x.eventTimeUtc ? (x.eventTimeUtc | rsUtc: 'd MMM HH:mm') : '—' }}</td>
-                <td>
-                  {{ x.availableAtUtc ? (x.availableAtUtc | rsUtc: 'd MMM HH:mm') : '—' }}
-                  @if (late(x)) {
-                    <span class="flag" role="alert">after the decision</span>
-                  }
-                </td>
-                <td>{{ x.ageMinutes === null ? '—' : fmt(x.ageMinutes, 1) + ' min' }}</td>
-                <td>{{ x.state }}</td>
-                <td>{{ x.value === null ? '—' : fmt(x.value, 6) }}</td>
+        <div
+          class="rk-table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Inspected decision inputs"
+        >
+          <table class="tbl" data-testid="rs-insp-inputs">
+            <caption class="sr-only">
+              Every input this decision could read, with the instant it became available (engine
+              trace)
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Input</th>
+                <th scope="col">Kind</th>
+                <th scope="col">Feed</th>
+                <th scope="col">Event (UTC)</th>
+                <th scope="col">Available (UTC)</th>
+                <th scope="col">Age</th>
+                <th scope="col">State</th>
+                <th scope="col">Value</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (x of t.inputs; track x.kind + x.input) {
+                <tr [class.na-row]="!usable(x)">
+                  <th scope="row">
+                    <code>{{ x.input }}</code>
+                  </th>
+                  <td>{{ kindLabel(x.kind) }}</td>
+                  <td>{{ x.feed ?? '—' }}</td>
+                  <td>{{ x.eventTimeUtc ? (x.eventTimeUtc | rsUtc: 'd MMM HH:mm') : '—' }}</td>
+                  <td>
+                    {{ x.availableAtUtc ? (x.availableAtUtc | rsUtc: 'd MMM HH:mm') : '—' }}
+                    @if (late(x)) {
+                      <span class="flag" role="alert">after the decision</span>
+                    }
+                  </td>
+                  <td>{{ x.ageMinutes === null ? '—' : fmt(x.ageMinutes, 1) + ' min' }}</td>
+                  <td>{{ x.state }}</td>
+                  <td>{{ x.value === null ? '—' : fmt(x.value, 6) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       }
       @if (t.path.length) {
         <details>
           <summary>
             Price path ({{ t.path.length }} bar{{ t.path.length === 1 ? '' : 's' }}, engine)
           </summary>
-          <table class="tbl">
-            <caption class="sr-only"> Price path of the target window </caption>
-            <thead>
-              <tr>
-                <th scope="col">Bar (UTC)</th>
-                <th scope="col">Open</th>
-                <th scope="col">High</th>
-                <th scope="col">Low</th>
-                <th scope="col">Close</th>
-                <th scope="col">Exit high</th>
-                <th scope="col">Exit low</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (p of t.path; track p.openUtc) {
-                <tr [class.sel]="p.openUtc === t.resolveBarOpenUtc">
-                  <th scope="row">{{ p.openUtc | rsUtc: 'd MMM HH:mm' }}</th>
-                  <td>{{ fmt(p.open, 5) }}</td>
-                  <td>{{ fmt(p.high, 5) }}</td>
-                  <td>{{ fmt(p.low, 5) }}</td>
-                  <td>{{ fmt(p.close, 5) }}</td>
-                  <td>{{ fmt(p.exitHigh, 5) }}</td>
-                  <td>{{ fmt(p.exitLow, 5) }}</td>
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Price path of the target window"
+          >
+            <table class="tbl">
+              <caption class="sr-only"> Price path of the target window </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Bar (UTC)</th>
+                  <th scope="col">Open</th>
+                  <th scope="col">High</th>
+                  <th scope="col">Low</th>
+                  <th scope="col">Close</th>
+                  <th scope="col">Exit high</th>
+                  <th scope="col">Exit low</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (p of t.path; track p.openUtc) {
+                  <tr [class.sel]="p.openUtc === t.resolveBarOpenUtc">
+                    <th scope="row">{{ p.openUtc | rsUtc: 'd MMM HH:mm' }}</th>
+                    <td>{{ fmt(p.open, 5) }}</td>
+                    <td>{{ fmt(p.high, 5) }}</td>
+                    <td>{{ fmt(p.low, 5) }}</td>
+                    <td>{{ fmt(p.close, 5) }}</td>
+                    <td>{{ fmt(p.exitHigh, 5) }}</td>
+                    <td>{{ fmt(p.exitLow, 5) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         </details>
       }
 
@@ -341,35 +357,37 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
         </p>
       }
       @if (b.folds.length) {
-        <table class="tbl">
-          <caption class="sr-only"> The bar's role in each fold </caption>
-          <thead>
-            <tr>
-              <th scope="col">Fold</th>
-              <th scope="col">Role</th>
-              <th scope="col">Counts?</th>
-              <th scope="col">Why</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (f of b.folds; track f.fold) {
+        <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Bar role by fold">
+          <table class="tbl">
+            <caption class="sr-only"> The bar's role in each fold </caption>
+            <thead>
               <tr>
-                <th scope="row">{{ f.fold | rsFold: 'n' }}</th>
-                <td>{{ f.role }}</td>
-                <td>
-                  {{
-                    f.exclusion === null
-                      ? 'yes'
-                      : f.exclusion === 'indeterminate'
-                        ? 'cannot tell here'
-                        : 'no — ' + f.exclusion
-                  }}
-                </td>
-                <td>{{ f.detail }}</td>
+                <th scope="col">Fold</th>
+                <th scope="col">Role</th>
+                <th scope="col">Counts?</th>
+                <th scope="col">Why</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (f of b.folds; track f.fold) {
+                <tr>
+                  <th scope="row">{{ f.fold | rsFold: 'n' }}</th>
+                  <td>{{ f.role }}</td>
+                  <td>
+                    {{
+                      f.exclusion === null
+                        ? 'yes'
+                        : f.exclusion === 'indeterminate'
+                          ? 'cannot tell here'
+                          : 'no — ' + f.exclusion
+                    }}
+                  </td>
+                  <td>{{ f.detail }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       }
     </section>
   `,

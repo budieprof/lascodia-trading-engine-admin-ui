@@ -225,7 +225,12 @@ import { StudioUtcPipe } from '../studio-pipes';
           </article>
         }
         @if (d.sideInputs.length) {
-          <div class="tbl-wrap">
+          <div
+            class="tbl-wrap rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Side input snapshots"
+          >
             <table class="tbl">
               <caption> Side-input snapshots </caption>
               <thead>
@@ -264,7 +269,7 @@ import { StudioUtcPipe } from '../studio-pipes';
         }
       }
       @if (!streams().length && listStreams().length) {
-        <div class="tbl-wrap">
+        <div class="tbl-wrap rk-table-wrap" tabindex="0" role="region" aria-label="Stream keys">
           <table class="tbl" data-testid="rs-rd-stream-keys">
             <caption>
               Streams of the run (data key
@@ -312,7 +317,12 @@ import { StudioUtcPipe } from '../studio-pipes';
               <app-rs-feed-coverage [coverage]="cc" />
             }
             @if (st.sideInputs.length) {
-              <div class="tbl-wrap">
+              <div
+                class="tbl-wrap rk-table-wrap"
+                tabindex="0"
+                role="region"
+                [attr.aria-label]="'Side inputs for ' + st.symbol"
+              >
                 <table class="tbl">
                   <caption> Side inputs joined point in time </caption>
                   <thead>
@@ -352,7 +362,12 @@ import { StudioUtcPipe } from '../studio-pipes';
               </div>
             }
             @if (st.context.length) {
-              <div class="tbl-wrap">
+              <div
+                class="tbl-wrap rk-table-wrap"
+                tabindex="0"
+                role="region"
+                [attr.aria-label]="'Context series alignment for ' + st.symbol"
+              >
                 <table class="tbl">
                   <caption> Context series alignment </caption>
                   <thead>
@@ -393,7 +408,12 @@ import { StudioUtcPipe } from '../studio-pipes';
               </div>
             }
             @if (st.featureValues.length) {
-              <div class="tbl-wrap">
+              <div
+                class="tbl-wrap rk-table-wrap"
+                tabindex="0"
+                role="region"
+                [attr.aria-label]="'Feature values for ' + st.symbol"
+              >
                 <table class="tbl">
                   <caption>
                     Feature values against their metadata (NaN = missing; 0 is a value)

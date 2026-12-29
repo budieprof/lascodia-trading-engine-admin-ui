@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 
@@ -160,6 +161,15 @@ describe('TargetPreviewViewComponent (W4 + W11c)', () => {
   }
   const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
   const rowsOf = () => Array.from(q('rs-te-rows')!.querySelectorAll('tbody tr'));
+
+  it('gives the inputs and price path separate keyboard stops', () => {
+    setup(preview());
+    rowsOf()[0].querySelector('button')!.click();
+    fixture.detectChanges();
+    const tables = q('rs-te-row-detail')!.querySelectorAll('table');
+    expectTableFocus(tables[0], 'Decision inputs');
+    expectTableFocus(tables[1], 'Decision price path');
+  });
 
   it('renders each decision with its ATR, barriers, outcome, class and the bar that resolved it', () => {
     setup(preview());

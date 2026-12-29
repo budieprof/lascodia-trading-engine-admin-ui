@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 
@@ -29,6 +30,15 @@ function render(m: MetricPopulation): HTMLElement {
 }
 
 describe('MetricPopulationComponent', () => {
+  it('gives exclusions and per-fold metrics separate keyboard stops', () => {
+    const el = render(
+      population({ exclusions: [{ reason: 'Missing', partition: 'Test', count: 2 }] }),
+    );
+    const tables = el.querySelectorAll('table');
+    expectTableFocus(tables[0], 'Excluded rows');
+    expectTableFocus(tables[1], 'Metric per fold');
+  });
+
   it('reads skill and rates as %, Brier on its 0–1 scale, R with its unit', () => {
     expect(metricUnit('Brier skill').percent).toBe(true);
     expect(metricUnit('Win rate').percent).toBe(true);

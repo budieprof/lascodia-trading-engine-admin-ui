@@ -89,66 +89,73 @@ import type { ResearchStudyRevisionSummary } from '../../research-studio.types';
           <dd>{{ p.queueRun ? 'requested on acceptance' : 'not requested (freeze only)' }}</dd>
         </div>
       </dl>
-      <table class="tbl budget">
-        <caption> Plan against the proposal's budgets </caption>
-        <thead>
-          <tr>
-            <th scope="col">Budget</th>
-            <th scope="col">Planned</th>
-            <th scope="col">Limit</th>
-            <th scope="col">Use</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row">Trials</th>
-            <td>{{ p.plannedTrials }} ({{ p.plannedFits }} fits)</td>
-            <td>{{ p.trialBudget }}</td>
-            <td>
-              <span
-                class="bar"
-                [class.bar--over]="b.overTrials"
-                role="img"
-                [attr.aria-label]="(b.trialsShare ?? 0 | percent) + ' of the trial budget'"
-                ><span
-                  [style.width.%]="
-                    (b.trialsShare ?? 0) * 100 > 100 ? 100 : (b.trialsShare ?? 0) * 100
-                  "
-                ></span
-              ></span>
-              {{ b.trialsShare === null ? '—' : (b.trialsShare | percent) }}
-            </td>
-          </tr>
-          <tr>
-            <th scope="row">Compute</th>
-            <td>
-              {{
-                p.estimatedSeconds === null
-                  ? 'no estimate'
-                  : (p.estimatedSeconds | number: '1.0-0') + ' s estimated'
-              }}
-              @if (p.actualSeconds !== null) {
-                · {{ p.actualSeconds | number: '1.0-0' }} s used
-              }
-            </td>
-            <td>{{ p.computeBudgetSeconds }} s</td>
-            <td>
-              <span
-                class="bar"
-                [class.bar--over]="b.overCompute"
-                role="img"
-                [attr.aria-label]="(b.computeShare ?? 0 | percent) + ' of the compute budget'"
-                ><span
-                  [style.width.%]="
-                    (b.computeShare ?? 0) * 100 > 100 ? 100 : (b.computeShare ?? 0) * 100
-                  "
-                ></span
-              ></span>
-              {{ b.computeShare === null ? '—' : (b.computeShare | percent) }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <div
+        class="rk-table-wrap"
+        tabindex="0"
+        role="region"
+        [attr.aria-label]="'Proposal budgets · #' + p.id"
+      >
+        <table class="tbl budget">
+          <caption> Plan against the proposal's budgets </caption>
+          <thead>
+            <tr>
+              <th scope="col">Budget</th>
+              <th scope="col">Planned</th>
+              <th scope="col">Limit</th>
+              <th scope="col">Use</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Trials</th>
+              <td>{{ p.plannedTrials }} ({{ p.plannedFits }} fits)</td>
+              <td>{{ p.trialBudget }}</td>
+              <td>
+                <span
+                  class="bar"
+                  [class.bar--over]="b.overTrials"
+                  role="img"
+                  [attr.aria-label]="(b.trialsShare ?? 0 | percent) + ' of the trial budget'"
+                  ><span
+                    [style.width.%]="
+                      (b.trialsShare ?? 0) * 100 > 100 ? 100 : (b.trialsShare ?? 0) * 100
+                    "
+                  ></span
+                ></span>
+                {{ b.trialsShare === null ? '—' : (b.trialsShare | percent) }}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Compute</th>
+              <td>
+                {{
+                  p.estimatedSeconds === null
+                    ? 'no estimate'
+                    : (p.estimatedSeconds | number: '1.0-0') + ' s estimated'
+                }}
+                @if (p.actualSeconds !== null) {
+                  · {{ p.actualSeconds | number: '1.0-0' }} s used
+                }
+              </td>
+              <td>{{ p.computeBudgetSeconds }} s</td>
+              <td>
+                <span
+                  class="bar"
+                  [class.bar--over]="b.overCompute"
+                  role="img"
+                  [attr.aria-label]="(b.computeShare ?? 0 | percent) + ' of the compute budget'"
+                  ><span
+                    [style.width.%]="
+                      (b.computeShare ?? 0) * 100 > 100 ? 100 : (b.computeShare ?? 0) * 100
+                    "
+                  ></span
+                ></span>
+                {{ b.computeShare === null ? '—' : (b.computeShare | percent) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <details class="diff" [open]="phase() === 'open'">
         <summary>Proposed changes</summary>
         @for (s of sections(); track s.label) {

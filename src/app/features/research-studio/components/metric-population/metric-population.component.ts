@@ -73,45 +73,49 @@ import { StudioFoldPipe } from '../studio-pipes';
       <p>{{ m.population }}</p>
       @if (m.exclusions.length) {
         <h4>Excluded rows</h4>
-        <table class="tbl">
-          <thead>
-            <tr>
-              <th scope="col">Reason</th>
-              <th scope="col">Partition</th>
-              <th scope="col" class="num">Rows</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (e of m.exclusions; track e.reason) {
+        <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Excluded rows">
+          <table class="tbl">
+            <thead>
               <tr>
-                <td>{{ e.reason }}</td>
-                <td>{{ e.partition }}</td>
-                <td class="num">{{ e.count }}</td>
+                <th scope="col">Reason</th>
+                <th scope="col">Partition</th>
+                <th scope="col" class="num">Rows</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (e of m.exclusions; track e.reason) {
+                <tr>
+                  <td>{{ e.reason }}</td>
+                  <td>{{ e.partition }}</td>
+                  <td class="num">{{ e.count }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       }
       @if (m.perFold.length) {
         <h4>Per fold</h4>
-        <table class="tbl">
-          <thead>
-            <tr>
-              <th scope="col">Fold</th>
-              <th scope="col" class="num">Rows</th>
-              <th scope="col" class="num">{{ m.title }}{{ unit().header }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (f of m.perFold; track f.fold) {
+        <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Metric per fold">
+          <table class="tbl">
+            <thead>
               <tr>
-                <td>{{ f.fold | rsFold: 'n' }}</td>
-                <td class="num">{{ f.n }}</td>
-                <td class="num">{{ show(f.value) }}</td>
+                <th scope="col">Fold</th>
+                <th scope="col" class="num">Rows</th>
+                <th scope="col" class="num">{{ m.title }}{{ unit().header }}</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (f of m.perFold; track f.fold) {
+                <tr>
+                  <td>{{ f.fold | rsFold: 'n' }}</td>
+                  <td class="num">{{ f.n }}</td>
+                  <td class="num">{{ show(f.value) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       }
       @for (n of m.notes; track $index) {
         <p class="muted small">{{ n }}</p>

@@ -346,35 +346,37 @@ const PAD = 12;
 
         <details class="sg__table">
           <summary class="small">The graph as a table</summary>
-          <table class="tbl" data-testid="rs-graph-table">
-            <caption> Nodes of the study graph, what feeds them and what they feed </caption>
-            <thead>
-              <tr>
-                <th scope="col">Node</th>
-                <th scope="col">Stage</th>
-                <th scope="col">Detail</th>
-                <th scope="col">Fed by</th>
-                <th scope="col">Feeds</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (n of g.nodes; track n.id) {
-                @let c = connectionsFor(n.id);
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Study graph nodes">
+            <table class="tbl" data-testid="rs-graph-table">
+              <caption> Nodes of the study graph, what feeds them and what they feed </caption>
+              <thead>
                 <tr>
-                  <th scope="row">
-                    {{ n.label }}
-                    @if (n.sourceOnly) {
-                      (source-only)
-                    }
-                  </th>
-                  <td>{{ g.columns[n.column] }}</td>
-                  <td>{{ n.detail }}</td>
-                  <td>{{ c.into.join('; ') || '—' }}</td>
-                  <td>{{ c.out.join('; ') || '—' }}</td>
+                  <th scope="col">Node</th>
+                  <th scope="col">Stage</th>
+                  <th scope="col">Detail</th>
+                  <th scope="col">Fed by</th>
+                  <th scope="col">Feeds</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (n of g.nodes; track n.id) {
+                  @let c = connectionsFor(n.id);
+                  <tr>
+                    <th scope="row">
+                      {{ n.label }}
+                      @if (n.sourceOnly) {
+                        (source-only)
+                      }
+                    </th>
+                    <td>{{ g.columns[n.column] }}</td>
+                    <td>{{ n.detail }}</td>
+                    <td>{{ c.into.join('; ') || '—' }}</td>
+                    <td>{{ c.out.join('; ') || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         </details>
       </section>
     } @else {

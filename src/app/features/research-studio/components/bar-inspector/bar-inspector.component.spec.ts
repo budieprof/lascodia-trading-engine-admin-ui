@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ɵresolveComponentResources as resolveComponentResources } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
@@ -138,6 +139,11 @@ describe('BarInspectorComponent (W11c engine trace)', () => {
 
   beforeEach(() => resolveComponentResources(() => Promise.resolve('')));
   afterEach(() => http.verify());
+
+  it('lets the keyboard reach the inspected feature values', () => {
+    setup(['studio.read']);
+    expectTableFocus(el.querySelector('table'), 'Feature values on this bar');
+  });
 
   it('reads the engine trace of the selected decision and emits it (draft version sent)', async () => {
     setup();

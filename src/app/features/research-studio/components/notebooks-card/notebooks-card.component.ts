@@ -131,57 +131,59 @@ const POLL_MS = 5000;
       }
 
       @if (sessions().length) {
-        <table class="tbl">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Status</th>
-              <th>Study</th>
-              <th>Requested</th>
-              <th>Expires</th>
-              <th>URL</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (s of sessions(); track s.id) {
+        <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Notebook sessions">
+          <table class="tbl">
+            <thead>
               <tr>
-                <td>#{{ s.id }}</td>
-                <td>
-                  <span [class]="'chip chip--' + tone(s.status)">{{ s.status }}</span>
-                  @if (s.stopReason) {
-                    <div class="muted small">{{ s.stopReason }}</div>
-                  }
-                </td>
-                <td>{{ s.researchStudyId ? '#' + s.researchStudyId : '—' }}</td>
-                <td>{{ s.requestedAtUtc | rsUtc: 'd MMM, HH:mm' }}</td>
-                <td>{{ s.expiresAtUtc | rsUtc: 'd MMM, HH:mm' }}</td>
-                <td>
-                  @if (canOpen(s)) {
-                    <a [href]="s.url" target="_blank" rel="noopener noreferrer">{{ s.url }}</a>
-                    <div class="muted small">
-                      add <code>?token=</code> with the access token shown at the start
-                    </div>
-                  } @else {
-                    <span class="muted">—</span>
-                  }
-                </td>
-                <td>
-                  @if (canStop(s.status)) {
-                    <button
-                      type="button"
-                      class="link"
-                      [disabled]="stopping() === s.id"
-                      (click)="stop(s)"
-                    >
-                      Stop
-                    </button>
-                  }
-                </td>
+                <th>#</th>
+                <th>Status</th>
+                <th>Study</th>
+                <th>Requested</th>
+                <th>Expires</th>
+                <th>URL</th>
+                <th></th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (s of sessions(); track s.id) {
+                <tr>
+                  <td>#{{ s.id }}</td>
+                  <td>
+                    <span [class]="'chip chip--' + tone(s.status)">{{ s.status }}</span>
+                    @if (s.stopReason) {
+                      <div class="muted small">{{ s.stopReason }}</div>
+                    }
+                  </td>
+                  <td>{{ s.researchStudyId ? '#' + s.researchStudyId : '—' }}</td>
+                  <td>{{ s.requestedAtUtc | rsUtc: 'd MMM, HH:mm' }}</td>
+                  <td>{{ s.expiresAtUtc | rsUtc: 'd MMM, HH:mm' }}</td>
+                  <td>
+                    @if (canOpen(s)) {
+                      <a [href]="s.url" target="_blank" rel="noopener noreferrer">{{ s.url }}</a>
+                      <div class="muted small">
+                        add <code>?token=</code> with the access token shown at the start
+                      </div>
+                    } @else {
+                      <span class="muted">—</span>
+                    }
+                  </td>
+                  <td>
+                    @if (canStop(s.status)) {
+                      <button
+                        type="button"
+                        class="link"
+                        [disabled]="stopping() === s.id"
+                        (click)="stop(s)"
+                      >
+                        Stop
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       } @else if (loaded()) {
         <p class="muted text-sm">No notebook sessions yet.</p>
       }

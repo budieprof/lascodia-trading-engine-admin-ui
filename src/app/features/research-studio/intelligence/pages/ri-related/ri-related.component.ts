@@ -536,34 +536,41 @@ const EXAMPLES = [
                                 <div>
                                   <h4>Recorded figures</h4>
                                   @if (it.results.length) {
-                                    <table class="rk-table rk-table--compact">
-                                      <caption class="sr-only"
-                                        >Recorded figures of {{ it.key }}</caption
-                                      >
-                                      <thead>
-                                        <tr>
-                                          <th scope="col">Population</th>
-                                          <th scope="col">Metric</th>
-                                          <th scope="col" class="num">Value</th>
-                                          <th scope="col" class="num">n</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        @for (f of it.results; track $index) {
+                                    <div
+                                      class="rk-table-wrap"
+                                      tabindex="0"
+                                      role="region"
+                                      [attr.aria-label]="'Recorded figures of ' + it.key"
+                                    >
+                                      <table class="rk-table rk-table--compact">
+                                        <caption class="sr-only"
+                                          >Recorded figures of {{ it.key }}</caption
+                                        >
+                                        <thead>
                                           <tr>
-                                            <th scope="row"
-                                              >{{ f.population
-                                              }}{{ f.variant ? ' · ' + f.variant : '' }}</th
-                                            >
-                                            <td>{{ label(f.metric) }}</td>
-                                            <td class="num">{{ n(f.value, 4) }}</td>
-                                            <td class="num">{{
-                                              f.count === null ? '—' : n(f.count)
-                                            }}</td>
+                                            <th scope="col">Population</th>
+                                            <th scope="col">Metric</th>
+                                            <th scope="col" class="num">Value</th>
+                                            <th scope="col" class="num">n</th>
                                           </tr>
-                                        }
-                                      </tbody>
-                                    </table>
+                                        </thead>
+                                        <tbody>
+                                          @for (f of it.results; track $index) {
+                                            <tr>
+                                              <th scope="row"
+                                                >{{ f.population
+                                                }}{{ f.variant ? ' · ' + f.variant : '' }}</th
+                                              >
+                                              <td>{{ label(f.metric) }}</td>
+                                              <td class="num">{{ n(f.value, 4) }}</td>
+                                              <td class="num">{{
+                                                f.count === null ? '—' : n(f.count)
+                                              }}</td>
+                                            </tr>
+                                          }
+                                        </tbody>
+                                      </table>
+                                    </div>
                                   } @else {
                                     <p class="na">No figures recorded.</p>
                                   }

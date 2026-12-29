@@ -1,3 +1,4 @@
+import { expectTableFocus } from '../../testing/table-focus';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -204,6 +205,31 @@ describe('QualifyPanelComponent (W6 qualification)', () => {
   afterEach(() => {
     flushCandidates();
     http.verify();
+  });
+
+  it('lets the keyboard reach the qualification gates', async () => {
+    setup();
+    q('rs-qualify-open')!.click();
+    await render();
+    type('rs-qualify-release', '88');
+    await render();
+    q('rs-qualify-preview')!.click();
+    await render();
+    req('/bindings/61/evidence').flush(
+      ok({
+        bindingId: 61,
+        releaseId: 88,
+        phase: 'Paper',
+        shadow: SHADOW,
+        paper: null,
+        evaluatedAtUtc: '2026-12-16T09:00:00Z',
+        wouldPass: false,
+        problems: [],
+      }),
+    );
+    req('/releases/88').flush(ok({ id: 88, trialId: 501, bundleHash: 'sample' }));
+    await render();
+    expectTableFocus(q('rs-qualification-gates'), 'Qualification gates');
   });
 
   it("offers the engine's releasable candidates when the dialog opens; picking one fills the id and its phase", async () => {
