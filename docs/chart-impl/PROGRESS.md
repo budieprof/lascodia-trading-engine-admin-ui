@@ -1808,9 +1808,20 @@ The list owns main failures, retained plots, pending saves, recovery calculation
 
 **In progress and blocked** · Awaiting operator review of 64 and the integrator’s combined [acceptance checks](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits). Native tooltip and screen-reader output still need browser verification. Item 58 is blocked pending the console-9 note. No DONE.md.
 
+## Turn 91 · Console browser types and Research Studio tables · 29 December 2026
+
+**Done** · The [operator](OPERATOR.md#64-accepted-next-work-outside-the-chart--29-december-2026) accepted 64a and 64b and assigned two console items. The three code commits are local to `ui-codex-console` on `fix/console-e2e-types` from `6ba0ba14`. No push, install or chart code changes. [Review handoff](REPORT.md#review-of-65-and-66--29-december-2026).
+
+- [65](READY-65.md) · `01e3b6e1` then `a59dcb50`. The new no-emit check covers **81/81** TypeScript entries including all three Playwright configurations. Six initial diagnostics fell to zero. A deliberate type error in `e2e/chart-dense.spec.ts` caused exactly one TS2322 and exit 2. Removing it returned exit 0. The portfolio screenshot script produced identical JavaScript. A blocking CI step precedes the existing Angular build because there is no separate type-check job here.
+- [66](READY-66.md) · `a281f029`. **192/192 passed** in 19 serial TestBed runs. `bar-inspector.component.spec.ts` 8, `conflict-panel.component.spec.ts` 6, `feature-diagnostics.component.spec.ts` 5, `data-tab.component.spec.ts` 27, `manifest-view.component.spec.ts` 5, `metric-population.component.spec.ts` 4, `notebooks-card.component.spec.ts` 3, `preflight-panel.component.spec.ts` 6, `proposal-card.component.spec.ts` 11, `qualify-panel.component.spec.ts` 19, `run-insights.component.spec.ts` 11, `study-graph.component.spec.ts` 9, `target-editor.component.spec.ts` 18, `target-preview-view.component.spec.ts` 7, `trial-examples.component.spec.ts` 21, `sd-search.component.spec.ts` 7, `sd-start.component.spec.ts` 13, `ri-budget.component.spec.ts` 3, `ri-related.component.spec.ts` 9. All 23 new cases failed on the original templates. The [inventory](READY-66.md#file-inventory) lists 49 corrected scrollers, 196 existing named regions and five narrow tables. No new component or global style.
+
+**Measurements** · 245/245 potentially wide native tables have a named region and tab stop by source inspection. All 250 table declarations retained their headers, captions and column counts. App, spec and E2E type checks, scoped formatting, ESLint and Git whitespace checks passed. No build, browser, visual or sustained run. Chart measurements are historical and unchanged. The mocked frame p95 was 18 ms against 20 ms. The [historical heap run](evidence/heap-instructions.json) missed the no-monotonic-growth bar with a 617,716-byte increase between minutes 10 and 30. HEAP owns current evidence.
+
+**In progress and blocked** · The operator reviews 65–66. The integrator owns the [seven-route browser check](READY-66.md#browser-checks-for-integration), including scrolling and focus visibility, and combined chart acceptance. Item 58 remains blocked on console-9. No DONE.md.
+
 ## Next
 
-The driver STOP marker is set after [64](READY-64.md). Wait for a new operator note before further chart work. Start 58 only after the operator confirms console-9 is on this branch. Preserve U185 and leave the order quote, ticket, ladder, order lines, P1-E, P2, memory work and shipping to their owners.
+The driver STOP marker is set after 66. Wait for a new operator note before further work. Item 58 requires confirmation that console-9 is on this branch. Preserve U185 and leave the order quote, ticket, ladder, order lines, P1-E, P2, memory work and shipping to their owners.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 

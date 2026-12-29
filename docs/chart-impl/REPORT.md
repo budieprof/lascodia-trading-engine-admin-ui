@@ -1,5 +1,14 @@
 # Chart integration handoff · 29 December 2026
 
+## Review of 65 and 66 · 29 December 2026
+
+The [operator](OPERATOR.md#64-accepted-next-work-outside-the-chart--29-december-2026) accepted both parts of 64. The new work is local to `ui-codex-console`, branch `fix/console-e2e-types`, based on `6ba0ba14`. Review through **`a281f029e66b3dfb7490b3ccc40460d64cf7f050`**. No push or install. Only handoff documents changed on the chart branch.
+
+- [65](READY-65.md) · `01e3b6e1` then `a59dcb50`. Six diagnostics corrected with declarations and the existing mock callback type. All **81/81** TypeScript entries covered. A temporary error at `e2e/chart-dense.spec.ts:3` produced TS2322 and exit 2. Removal restored exit 0. The portfolio spec transpiled identically. The branch has no dedicated type-check job, so the blocking step precedes the Angular production build in `build-test`. No other CI job changed.
+- [66](READY-66.md#tests) · `a281f029`. **23 failed and 169 passed before, 192/192 passed after** in 19 serial component specs. For example, `gives the recorded figures their own keyboard stop for each result` found an ordinary div inside an already focusable outer table. Both nested results now have separate named scrollers. [All 250 tables](READY-66.md#file-inventory) are accounted for across 106 templates. 49 changed in 23 templates, 196 already had named keyboard stops and five short two-column tables stayed unchanged.
+
+App and spec type checks passed before each console commit. The E2E type check passed again after 66. Scoped formatting, ESLint and Git whitespace checks passed. No browser, build or full suite ran. The [mocked browser checklist](READY-66.md#browser-checks-for-integration) covers the seven routes, nested regions, dialogs and reflow. The driver is paused. Item 58 still awaits the console-9 note.
+
 ## Review of 64 · 29 December 2026
 
 The [operator](OPERATOR.md#review-of-60-to-63--29-december-2026) accepted 60–63 and lifted the hold on 54–57.
