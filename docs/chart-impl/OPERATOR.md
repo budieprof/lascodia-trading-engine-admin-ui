@@ -1828,3 +1828,52 @@ repository is public: no home folder path, account number, host or e-mail in
 any file or commit message.
 
 After 66, write the READY notes and stop the driver with the STOP file.
+
+## 65 and 66 accepted, next: a notice for an important release · 29 December 2026
+
+Accepted: 65 (01e3b6e1, a59dcb50) and 66 (a281f029).
+
+67. An open tab must notice an important release.
+Work in ui-codex-console again, on the branch fix/important-release-notice (it
+starts from a281f029). Commit there, no push.
+
+Today a tab asks every two minutes for the deployed release and shows a small
+"Update available" button in the footer, the same for every release. After the
+safety fix of 27 December, one-click trading therefore stayed armed in old
+tabs. Read first: core/services/release-watch.service.ts, the footer version
+pill, features/chart-analysis/dom/ladder-arming.service.ts, and the release
+scripts (scripts/release.sh, ship-release.sh, deploy-ui.sh).
+
+Required:
+a) A release can carry an importance mark and one plain sentence. They travel
+with what the tab already asks for. The mark names the first release that
+contains the fix, so a tab that skipped releases in between still sees it, and
+a tab that already runs that release or a newer one does not. Say in READY-67
+how that comparison works; a build time or release number that is part of the
+build is safer than comparing commit names. The release scripts take the mark
+as an explicit option; without the option nothing changes. A missing, broken
+or overlong mark is treated as no mark; the sentence is shown as text only.
+b) With a mark that applies: a clear notice in the place of the other notices,
+on every page, with the sentence and a Reload button. It cannot be dismissed.
+It is announced once to screen readers and does not take the focus, does not
+cover a dialog or the order controls, and works at 390 px width.
+c) In the same moment one-click is disarmed on every ladder and stays refused
+until the reload, with the reason shown where it is armed. Everything that
+closes, cancels or protects keeps working: cancel, flatten, kill switch, stop
+and target edits with their dialog. An order dialog that is already open stays
+usable, since a person confirms it. No request that is already on its way is
+cancelled.
+d) No automatic reload. Unsaved chart changes keep their present protection on
+Reload.
+e) A failed check changes nothing: neither a new notice nor the removal of one
+that is shown.
+f) A normal release without the mark behaves exactly as today.
+
+Tests, red first: each point above, plus two releases in a row (first marked,
+second not), a rollback to an older release, a tab opened during the change,
+and arming in the same moment as the mark arrives. List which existing arming
+tests had to change; none should.
+
+Do not change the ladder's price or row code (another branch changes it) and
+keep the change in the arming service as small as possible. Machine rules as
+for 65 and 66. After 67, write READY-67 and stop the driver.
