@@ -1,4 +1,19 @@
-# Chart integration handoff · 27 December 2026
+# Chart integration handoff · 29 December 2026
+
+## Review of 60 to 63 · 29 December 2026
+
+[Operator review](OPERATOR.md#review-of-54-to-57-and-59-and-the-next-items-29-december-2026) closed 55, 57, 59 and the attachment document. Items 54–57 are held for review of 60 and 61. These four code commits are on `origin/wip/feat/chart-readability` in the order below. Each linked note includes exact spec filters, counts, controls, before-fix logs and risks.
+
+| Item | Commit | Evidence before and after |
+| --- | --- | --- |
+| [60](READY-60.md#tests) | `06816476` | `keeps a failed edit until Delete confirms the list is gone` left a missing row pending. The page-close test sent no keepalive during a PUT. Now the missing row goes immediately, a refusal keeps the edit and the newest stored text gets one keepalive. The panel announces failed actions. **110/110** |
+| [61](READY-61.md#tests) | `82124b84` | `keeps both drawings through Hide, focus on the toolbar and Show` lost both selections. The list could remove locked rows. One and two charts now preserve both selections and skip locks. All original 56/57 scope cases still pass. **698/698** |
+| [62](READY-62.md#tests) | `6f82f3f4` | `persists a default against a server that refuses null (last)` made three attempts and the old setting returned. One accepted empty map now survives a clean reload. **104/104** |
+| [63](READY-63.md#tests) | `5ad3d187` | `retains only the first tick clock after refusal and Reload` exposed 11:00 at a 10:40 head. The [earlier risk for 51](#review-of-54-and-55--27-december-2026) is reproduced and corrected. No visible price or Pine call before the first close. No clock survives a reader change without a current request. **1,989/1,989** |
+
+**Checks** · Counting the latest result per spec, **2,437/2,437** passed in 26 files. Route ran for both 61 and 63. Only imports were replaced in existing specs. All previous assertions and counts remain. Both tsconfigs, scoped formatting, ESLint and Git whitespace checks passed. No build, browser, visual or sustained run here.
+
+**Handoff** · The driver STOP marker is present after 63. Review the set before shipping. Include the watchlist notice, list and toolbar focus, last default on reload and both replay modes after refused Return in the combined mocked checks, with the flag off as a control. The driver remains paused for a new note. Item 58 still requires console-9 on this branch.
 
 ## Review of 56 and 57 · 27 December 2026
 

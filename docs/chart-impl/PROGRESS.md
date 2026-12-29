@@ -1784,9 +1784,22 @@ The list owns main failures, retained plots, pending saves, recovery calculation
 
 **In progress and blocked** · Items 54–57 await Tuesday review. The integrator owns the combined checks, including a refused Return followed by Reload before the first replay close, the linked keyboard and pointer flows, the flag off and the [acceptance targets](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits). No build, browser, visual or sustained run this turn. No DONE.md.
 
+## Turn 89 · Save, drawing selection and replay corrections · 29 December 2026
+
+**Done** · The [operator](OPERATOR.md#review-of-54-to-57-and-59-and-the-next-items-29-december-2026) closed 55, 57, 59 and the attachment document. The four requested code commits are backed up on `origin/wip/feat/chart-readability`. The flag default remains unchanged. [Review evidence](REPORT.md#review-of-60-to-63--29-december-2026) includes the failures before each fix and the passing controls.
+
+- [60](READY-60.md) · `06816476` · **110/110**. `watchlist.service.spec.ts` 88, `watchlist-panel.c12.component.spec.ts` 19, `watchlist-panel.component.spec.ts` 3. Successful and already-missing deletes drop the row before the read. A refusal keeps the edit. One keepalive on close during a stored save, zero automatic repeats of a failed manual create. Failed actions have an announced message.
+- [61](READY-61.md) · `82124b84` · **698/698**. `drawing-list-focus.component.spec.ts` 12, `object-tree.component.spec.ts` 6, `drawing-toolbar.component.spec.ts` 3, `drawing-infra.spec.ts` 44, `drawing-panes.spec.ts` 20, `chart-drawing-scope.spec.ts` 33, `chart-linked-charts.spec.ts` 74, `chart-keyboard.spec.ts` 42 and `chart-analysis-page.route.spec.ts` 464. Both selections survived Hide, toolbar focus and Show on one and two charts. Zero locked rows deleted.
+- [62](READY-62.md) · `6f82f3f4` · **104/104**. `asset-class-defaults.spec.ts` 6, `chart-prefs-recovery.spec.ts` 30, `chart-prefs.service.spec.ts` 8 and `chart-save-reader.spec.ts` 60. The last default cleared with one save and zero retries over 45 seconds. A clean reload kept it cleared.
+- [63](READY-63.md) · `5ad3d187` · **1,989/1,989**. `chart-analysis-page.route.spec.ts` 491, `chart-analysis-page.runs.spec.ts` 1,334, `chart-secondary-recovery.spec.ts` 86, `replay-controller.spec.ts` 8, `replay-controller.c23.spec.ts` 10, `replay-cursor.spec.ts` 10, `tick-replay.spec.ts` 8, `replay-navigation.spec.ts` 6, `replay-isolation.spec.ts` 1, `replay-script-sessions.spec.ts` 11 and `information-cut.spec.ts` 24. The previous first-tick risk was reproduced. The five refusal cases now show no later candle or forming price and make zero Pine requests before the first close. After a close, a 10:40 tick resumes at 10:40 and Pine ends at 10:00.
+
+**Measurements** · **2,437/2,437** across 26 targeted files using the latest serial run of each. Scoped formatting, ESLint, both type checks and Git whitespace checks passed. No existing assertion or count changed. No combined build, browser, visual or sustained measurement this turn. The historical mocked frame p95 was 18 ms against 20 ms. The [historical 30-minute heap run](evidence/heap-instructions.json) still misses the no-monotonic-growth bar with a 617,716-byte increase between minutes 10 and 30. HEAP owns current evidence.
+
+**In progress and blocked** · Awaiting operator review of 60–63. The operator holds 54–57 until 60 and 61 are reviewed. The integrator owns combined checks against the [acceptance targets](../CHARTING_IMPLEMENTATION_PLAN.md#66-acceptance-targets-exits), including the mocked browser flows in REPORT. No DONE.md.
+
 ## Next
 
-The [operator stop](OPERATOR.md#working-alone-until-tuesday-29-december-2026) is in place after `1bd2baa5`. No further chart work on this branch until a new operator note. Review of 54/55 and 56/57 is scheduled for Tuesday 29 December. Hold 58 until an explicit note confirms console-9 is on this branch. Preserve U185, `chart-keyboard.ts`, `liveQuote`, ticket, ladder and order lines. Leave P1-E, P2, HEAP and shipping to their owners.
+The driver STOP marker was set after `5ad3d187`. No further chart work on this branch until a new operator note. Item 58 still requires a note confirming console-9 is on this branch. Preserve U185 and leave the order quote, ticket, ladder, order lines, P1-E, P2, memory work and shipping to their owners.
 
 ## P1 integration (operator, 2026-12-25) — wired, and what is left open
 
