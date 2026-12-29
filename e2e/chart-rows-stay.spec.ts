@@ -157,6 +157,19 @@ const covered = (page: Page) =>
       .map((o) => o.getAttribute('aria-label') ?? o.textContent?.trim().slice(0, 40) ?? o.tagName);
   });
 
+/** Notices that reach up under the header. */
+const underHeader = (page: Page) =>
+  page.evaluate(() => {
+    const edge = document.querySelector('app-header header')!.getBoundingClientRect().bottom;
+    return [...document.querySelectorAll('.main-area .banner')]
+      .map((b) => ({
+        top: b.getBoundingClientRect().top,
+        header: edge,
+        text: b.textContent?.trim(),
+      }))
+      .filter((b) => b.top < b.header - 0.01);
+  });
+
 test.describe('readability chart rows stay', () => {
   test.use({ serviceWorkers: 'block' });
   for (const [width, height] of SIZES) {
@@ -278,6 +291,9 @@ test.describe('readability chart rows stay', () => {
       });
 
       test('offline and connection notices come and go', async ({ page, baseURL }) => {
+        // The first visit opens the ladder with a click, which may scroll the chart area out of view. Compare on the second.
+        await new Shell().open(page, baseURL!);
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
         const shell = new Shell();
         await shell.open(page, baseURL!);
         const before = await start(page, width);
@@ -287,6 +303,7 @@ test.describe('readability chart rows stay', () => {
           expect(await scrolled(page), what).toEqual(at);
           expect(await places(page), what).toEqual(before);
           expect(await covered(page), what).toEqual([]);
+          expect(await underHeader(page), what).toEqual([]);
         };
         await online(page, false);
         await expect(notice(page, 'offline')).toBeVisible();
@@ -325,6 +342,7 @@ test.describe('readability chart rows stay', () => {
           expect(await scrolled(page), 'alone').toEqual(at);
           expect(await places(page), 'alone').toEqual(before);
           expect(await covered(page), 'alone').toEqual([]);
+          expect(await underHeader(page), 'alone').toEqual([]);
           await online(page, false);
           await shell.connection(false);
           await expect(notice(page, 'offline')).toBeVisible();
@@ -333,6 +351,7 @@ test.describe('readability chart rows stay', () => {
           expect(await scrolled(page), 'all three').toEqual(at);
           expect(await places(page), 'all three').toEqual(before);
           expect(await covered(page), 'all three').toEqual([]);
+          expect(await underHeader(page), 'all three').toEqual([]);
           // First of the three, and its full text one press away.
           const tops = await page
             .locator('.main-area .banner')
@@ -346,6 +365,7 @@ test.describe('readability chart rows stay', () => {
           expect(await words.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
           expect(await scrolled(page), 'full text').toEqual(at);
           expect(await places(page), 'full text').toEqual(before);
+          expect(await underHeader(page), 'full text').toEqual([]);
         });
     });
   }
