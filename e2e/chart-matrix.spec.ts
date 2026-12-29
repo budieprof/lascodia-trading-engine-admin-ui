@@ -2263,6 +2263,14 @@ for (const [name, size, doubled] of [
     const probe = await instrumentChart(page, true);
     const guard = await watchDisplayRequests(page);
     await page.setViewportSize(size);
+    // A smaller window folds the side menu away in 0.3 s. Until then the page is narrower than it will be.
+    const main = await page.locator('.main-area').evaluate(async el => {
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+      const slides = () => el.getAnimations().filter(a => (a as CSSTransition).transitionProperty === 'margin-left');
+      await Promise.allSettled(slides().map(a => a.finished));
+      return { margin: getComputedStyle(el).marginLeft, sliding: slides().length };
+    });
+    expect(main).toEqual({ margin: name === 'laptop' ? '260px' : '0px', sliding: 0 });
     if (doubled)
       await scroller.evaluate(el => {
         const texts = [...el.querySelectorAll<HTMLElement | SVGElement>('*')].filter(node => !node.closest('app-chart-host'));
