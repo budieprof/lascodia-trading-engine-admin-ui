@@ -1,4 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
 import type { InstrumentAssetClass } from '@core/instruments/instrument.types';
 import { isSupportedResolution, type TvResolution } from '../datafeed/resolution';
 import { ChartPrefsService } from './chart-prefs.service';
@@ -81,6 +82,8 @@ export const ASSET_CLASS_NAME: Record<InstrumentAssetClass, string> = {
 @Injectable({ providedIn: 'root' })
 export class AssetClassDefaultsService {
   private readonly prefs = inject(ChartPrefsService);
+  private readonly readability =
+    inject(FeatureFlagsService, { optional: true })?.isOn('chart-readability') ?? false;
   readonly defaults = signal<AssetClassDefaults>(
     parseAssetClassDefaults(this.prefs.getItem(ASSET_CLASS_DEFAULTS_KEY)),
   );
@@ -103,7 +106,8 @@ export class AssetClassDefaultsService {
     if (Object.keys(entry).length) next[cls] = entry;
     else delete next[cls];
     this.defaults.set(next);
-    if (Object.keys(next).length)
+    // The preference endpoint requires a value, even for an empty defaults map.
+    if (this.readability || Object.keys(next).length)
       this.prefs.setItem(ASSET_CLASS_DEFAULTS_KEY, JSON.stringify(next));
     else this.prefs.removeItem(ASSET_CLASS_DEFAULTS_KEY);
   }
