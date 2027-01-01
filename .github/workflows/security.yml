@@ -121,7 +121,7 @@ jobs:
         id: refresh
         run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - name: Build the console image (not pushed)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
