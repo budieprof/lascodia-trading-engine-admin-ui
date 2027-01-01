@@ -77,14 +77,14 @@ jobs:
 
       - name: Upload Lighthouse report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: lighthouse-report
           path: .lighthouseci/
           retention-days: 14
 
       - name: Upload dist
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: lascodia-admin-dist
           path: dist/lascodia-admin/browser/
@@ -128,7 +128,7 @@ jobs:
 
       - name: Upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-${{ matrix.shard }}
           path: playwright-report/
@@ -137,7 +137,7 @@ jobs:
       # Per failed attempt: the error text with the page's content, a screenshot, and the trace of the first retry.
       - name: Upload errors and traces
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results-${{ matrix.shard }}
           path: test-results/
@@ -176,7 +176,7 @@ jobs:
 
       - name: Upload pictures that differ
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: chart-pictures
           path: test-results/
@@ -230,7 +230,7 @@ jobs:
 
       - name: Upload pictures that differ
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: page-pictures
           path: test-results/
